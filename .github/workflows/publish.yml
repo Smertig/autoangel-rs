@@ -73,7 +73,7 @@ jobs:
             python_arch: x64
 
           - name: macOS uni
-            os: macos-14
+            os: macos-15
             maturin_extra_args: --universal2
 
     name: Build Wheel (${{matrix.name}})
