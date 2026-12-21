@@ -22,7 +22,7 @@ jobs:
           toolchain: '1.94.1'
 
       - name: Build documentation
-        run: uv run scripts/rebuild_docs.py
+        run: uv run --locked scripts/rebuild_docs.py
 
       - name: Check for documentation changes
         run: |
