@@ -1,6 +1,9 @@
 /** Binary frame encoding and chunked JSON/byte transfer helpers. */
 
+import { Gunzip, gzipSync } from 'fflate';
 import type { PeerConnection } from './transport';
+
+export type JsonEncoding = 'raw' | 'gzip';
 
 export const FRAME_KIND_BINARY = 1;
 export const FRAME_KIND_JSON = 2;
@@ -148,11 +151,47 @@ export async function sendJsonMessage(
     conn.send(json);
     return;
   }
+  const compressed = gzipSync(encoded);
+  const useGzip = compressed.byteLength < encoded.byteLength;
+  const payload = useGzip ? compressed : encoded;
+  const encoding: JsonEncoding = useGzip ? 'gzip' : 'raw';
   const msgId = nextMsgId();
-  conn.send(JSON.stringify({ t: 'json_start', msgId, byteLength: encoded.byteLength }));
-  await sendChunked(conn, FRAME_KIND_JSON, msgId, encoded, opts);
+  conn.send(
+    JSON.stringify({ t: 'json_start', msgId, byteLength: payload.byteLength, encoding }),
+  );
+  await sendChunked(conn, FRAME_KIND_JSON, msgId, payload, opts);
+}
+
+/** Decompress gzip bytes while enforcing an upper bound on output size. */
+export function gunzipBounded(bytes: Uint8Array, maxBytes: number): Uint8Array {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const gunzip = new Gunzip((chunk) => {
+    total += chunk.byteLength;
+    if (total > maxBytes) {
+      throw new Error(`Decompressed JSON exceeds limit (${maxBytes} bytes)`);
+    }
+    chunks.push(chunk);
+  });
+  gunzip.push(bytes, true);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 export function decodeJsonBytes(bytes: Uint8Array): unknown {
   return JSON.parse(textDecoder.decode(bytes));
+}
+
+export function decodeJsonPayload(
+  bytes: Uint8Array,
+  encoding: JsonEncoding,
+  maxBytes: number = MAX_JSON_STREAM_BYTES,
+): unknown {
+  const plain = encoding === 'gzip' ? gunzipBounded(bytes, maxBytes) : bytes;
+  return decodeJsonBytes(plain);
 }

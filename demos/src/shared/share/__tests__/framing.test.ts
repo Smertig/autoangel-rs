@@ -3,10 +3,13 @@ import {
   FRAME_KIND_BINARY,
   StreamAssembler,
   decodeFrame,
+  decodeJsonPayload,
   encodeFrame,
+  gunzipBounded,
   sendChunked,
   sendJsonMessage,
 } from '../framing';
+import { gzipSync } from 'fflate';
 import type { PeerConnection } from '../transport';
 
 function createRecordingConn() {
@@ -80,12 +83,24 @@ describe('share framing', () => {
 
     const { conn: conn2, sent: sent2 } = createRecordingConn();
     const big = { items: Array.from({ length: 1000 }, (_, i) => `models/very/long/path/${i}.smd`) };
-    await sendJsonMessage(conn2, big, () => ++msgId, { chunkSize: 4096 });
-    expect(typeof sent2[0]).toBe('string');
-    expect(JSON.parse(sent2[0] as string)).toMatchObject({ t: 'json_start', msgId: 1 });
+    await sendJsonMessage(conn2, big, () => ++msgId, { chunkSize: 1024 });
+    const header = JSON.parse(sent2[0] as string) as { t: string; msgId: number; byteLength: number; encoding: string };
+    expect(header).toMatchObject({ t: 'json_start', msgId: 1, encoding: 'gzip' });
+    expect(header.byteLength).toBeLessThan(JSON.stringify(big).length / 3);
     expect(sent2.length).toBeGreaterThan(2);
+
+    const asm = new StreamAssembler(header.byteLength);
     for (let i = 1; i < sent2.length; i++) {
       expect(sent2[i]).toBeInstanceOf(Uint8Array);
+      const frame = decodeFrame((sent2[i] as Uint8Array).buffer as ArrayBuffer);
+      asm.push(frame.offset, frame.payload);
     }
+    expect(decodeJsonPayload(asm.buffer, 'gzip')).toEqual(big);
+  });
+
+  it('rejects gzip payloads exceeding the decompressed byte limit', () => {
+    const repeated = new TextEncoder().encode('a'.repeat(50_000));
+    const gz = gzipSync(repeated);
+    expect(() => gunzipBounded(gz, 1024)).toThrow(/exceeds limit/);
   });
 });
