@@ -1867,7 +1867,7 @@ autoangel    </h1>
 <p>Now you can load any <code>elements.data</code> you want using <code><a href="#read_elements">read_elements</a></code>:</p>
 
 <div class="pdoc-code codehilite">
-<pre><span></span><code><span class="n">data</span> <span class="o">=</span> <span class="n"><a href="#read_elements">autoangel.read_elements</a></span><span class="p">(</span><span class="s1">&#39;/path/to/elements.data&#39;</span><span class="p">)</span>
+<pre><span></span><code><span class="n">data</span> <span class="o">=</span> <span class="n"><a href="#read_elements">autoangel.read_elements</a></span><span class="p">(</span><span class="s1">'/path/to/elements.data'</span><span class="p">)</span>
 </code></pre>
 </div>
 
@@ -1877,8 +1877,8 @@ This should work for you, if you don't use exotic game version (otherwise, you s
 <p>You can inspect <code>data</code>:</p>
 
 <div class="pdoc-code codehilite">
-<pre><span></span><code><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Version: </span><span class="si">{</span><span class="n">data</span><span class="o">.</span><span class="n">version</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Number of lists: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+<pre><span></span><code><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Version: </span><span class="si">{</span><span class="n">data</span><span class="o">.</span><span class="n">version</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Number of lists: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
 </code></pre>
 </div>
 
@@ -1888,12 +1888,12 @@ This should work for you, if you don't use exotic game version (otherwise, you s
 <pre><span></span><code><span class="n">weapons_list</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span>
 
 <span class="c1"># print list name</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;List: </span><span class="si">{</span><span class="n">weapons_list</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">caption</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'List: </span><span class="si">{</span><span class="n">weapons_list</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">caption</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
 
 <span class="c1"># print first 10 entries in list</span>
 <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">):</span>
   <span class="n">weapon</span> <span class="o">=</span> <span class="n">weapons_list</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
-  <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;ID: </span><span class="si">{</span><span class="n">weapon</span><span class="o">.</span><span class="n">ID</span><span class="si">}</span><span class="s1">, name: </span><span class="si">{</span><span class="n">weapon</span><span class="o">.</span><span class="n">Name</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+  <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'ID: </span><span class="si">{</span><span class="n">weapon</span><span class="o">.</span><span class="n">ID</span><span class="si">}</span><span class="s1">, name: </span><span class="si">{</span><span class="n">weapon</span><span class="o">.</span><span class="n">Name</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
 </code></pre>
 </div>
 
@@ -1908,7 +1908,7 @@ This should work for you, if you don't use exotic game version (otherwise, you s
 <p>All the modifications won't affect original <code>elements.data</code> until you save it:</p>
 
 <div class="pdoc-code codehilite">
-<pre><span></span><code><span class="n">data</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s1">&#39;elements2.data&#39;</span><span class="p">)</span>
+<pre><span></span><code><span class="n">data</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s1">'elements2.data'</span><span class="p">)</span>
 </code></pre>
 </div>
 
@@ -1920,10 +1920,10 @@ This should work for you, if you don't use exotic game version (otherwise, you s
 <pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">autoangel</span>
 
 <span class="c1"># Load a single pck file</span>
-<span class="n">package</span> <span class="o">=</span> <span class="n"><a href="#read_pck">autoangel.read_pck</a></span><span class="p">(</span><span class="s1">&#39;/path/to/package.pck&#39;</span><span class="p">)</span>
+<span class="n">package</span> <span class="o">=</span> <span class="n"><a href="#read_pck">autoangel.read_pck</a></span><span class="p">(</span><span class="s1">'/path/to/package.pck'</span><span class="p">)</span>
 
 <span class="c1"># Load a pck file with its corresponding pkx file</span>
-<span class="n">package</span> <span class="o">=</span> <span class="n"><a href="#read_pck">autoangel.read_pck</a></span><span class="p">(</span><span class="s1">&#39;/path/to/package.pck&#39;</span><span class="p">,</span> <span class="s1">&#39;/path/to/package.pkx&#39;</span><span class="p">)</span>
+<span class="n">package</span> <span class="o">=</span> <span class="n"><a href="#read_pck">autoangel.read_pck</a></span><span class="p">(</span><span class="s1">'/path/to/package.pck'</span><span class="p">,</span> <span class="s1">'/path/to/package.pkx'</span><span class="p">)</span>
 </code></pre>
 </div>
 
@@ -1932,18 +1932,18 @@ This should work for you, if you don't use exotic game version (otherwise, you s
 <div class="pdoc-code codehilite">
 <pre><span></span><code><span class="c1"># Get a list of all files in the package</span>
 <span class="n">file_list</span> <span class="o">=</span> <span class="n">package</span><span class="o">.</span><span class="n">file_list</span><span class="p">()</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Number of files: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">file_list</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Number of files: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">file_list</span><span class="p">)</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
 
 <span class="c1"># Find files with a specific prefix</span>
-<span class="n">textures</span> <span class="o">=</span> <span class="n">package</span><span class="o">.</span><span class="n">find_prefix</span><span class="p">(</span><span class="s1">&#39;textures/&#39;</span><span class="p">)</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;Number of texture files: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">textures</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+<span class="n">textures</span> <span class="o">=</span> <span class="n">package</span><span class="o">.</span><span class="n">find_prefix</span><span class="p">(</span><span class="s1">'textures/'</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'Number of texture files: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">textures</span><span class="p">)</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
 
 <span class="c1"># Get the content of a specific file</span>
-<span class="n">file_content</span> <span class="o">=</span> <span class="n">package</span><span class="o">.</span><span class="n">get_file</span><span class="p">(</span><span class="s1">&#39;path/to/file.txt&#39;</span><span class="p">)</span>
+<span class="n">file_content</span> <span class="o">=</span> <span class="n">package</span><span class="o">.</span><span class="n">get_file</span><span class="p">(</span><span class="s1">'path/to/file.txt'</span><span class="p">)</span>
 <span class="k">if</span> <span class="n">file_content</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">&#39;File content: </span><span class="si">{</span><span class="n">file_content</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">&quot;utf-8&quot;</span><span class="p">)</span><span class="si">}</span><span class="s1">&#39;</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s1">'File content: </span><span class="si">{</span><span class="n">file_content</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span><span class="si">}</span><span class="s1">'</span><span class="p">)</span>
 <span class="k">else</span><span class="p">:</span>
-    <span class="nb">print</span><span class="p">(</span><span class="s1">&#39;File not found&#39;</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s1">'File not found'</span><span class="p">)</span>
 </code></pre>
 </div>
 </div>
@@ -1955,7 +1955,7 @@ This should work for you, if you don't use exotic game version (otherwise, you s
                         <div class="pdoc-code codehilite"><pre><span></span><span id="L-1"><a href="#L-1"><span class="linenos">1</span></a><span class="kn">from</span><span class="w"> </span><span class="nn">.autoangel</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
 </span><span id="L-2"><a href="#L-2"><span class="linenos">2</span></a>
 </span><span id="L-3"><a href="#L-3"><span class="linenos">3</span></a><span class="vm">__doc__</span> <span class="o">=</span> <span class="n">autoangel</span><span class="o">.</span><span class="vm">__doc__</span>
-</span><span id="L-4"><a href="#L-4"><span class="linenos">4</span></a><span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">autoangel</span><span class="p">,</span> <span class="s2">&quot;__all__&quot;</span><span class="p">):</span>
+</span><span id="L-4"><a href="#L-4"><span class="linenos">4</span></a><span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">autoangel</span><span class="p">,</span> <span class="s2">"__all__"</span><span class="p">):</span>
 </span><span id="L-5"><a href="#L-5"><span class="linenos">5</span></a>    <span class="n">__all__</span> <span class="o">=</span> <span class="n">autoangel</span><span class="o">.</span><span class="n">__all__</span>
 </span></pre></div>
 
