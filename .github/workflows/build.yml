@@ -63,7 +63,7 @@ jobs:
             os: ubuntu-24.04
 
           - name: macOS
-            os: macos-14
+            os: macos-15
 
     name: Rust Tests (${{matrix.name}})
     needs: changes
@@ -85,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, ubuntu-24.04, macos-14]
+        os: [windows-2022, ubuntu-24.04, macos-15]
         python-version: ['3.10', '3.13']
 
     name: Python Tests (${{matrix.os}}, py${{matrix.python-version}})
