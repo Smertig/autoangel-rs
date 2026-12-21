@@ -10,13 +10,14 @@ import {
   MAX_JSON_STREAM_BYTES,
   StreamAssembler,
   decodeFrame,
-  decodeJsonBytes,
+  decodeJsonPayload,
   sendChunked,
   sendJsonMessage,
+  type JsonEncoding,
 } from './framing';
 import type { HostTransport, PeerConnection, ShareTransportFactory, TransportOptions } from './transport';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 const MAX_CONCURRENT_JSON_STREAMS = 4;
 const MAX_AGGREGATE_JSON_BYTES = 32 * 1024 * 1024;
@@ -101,9 +102,18 @@ function isShareAppId(value: unknown): value is ShareAppId {
   return value === 'pck' || value === 'elements' || value === 'pck-diff';
 }
 
-function totalAssemblerBytes(map: Map<number, StreamAssembler>): number {
+interface JsonStreamEntry {
+  assembler: StreamAssembler;
+  encoding: JsonEncoding;
+}
+
+function isJsonEncoding(value: unknown): value is JsonEncoding | undefined {
+  return value === undefined || value === 'raw' || value === 'gzip';
+}
+
+function totalAssemblerBytes(map: Map<number, JsonStreamEntry>): number {
   let total = 0;
-  for (const a of map.values()) total += a.totalLength;
+  for (const entry of map.values()) total += entry.assembler.totalLength;
   return total;
 }
 
@@ -114,7 +124,7 @@ type ClientControlMsg =
   | { t: 'req'; reqId: number; method: string; params?: unknown }
   | { t: 'cancel'; reqId: number }
   | { t: 'bye' }
-  | { t: 'json_start'; msgId: number; byteLength: number };
+  | { t: 'json_start'; msgId: number; byteLength: number; encoding?: JsonEncoding };
 
 type HostControlMsg =
   | { t: 'welcome'; protocolVersion: number; app: ShareAppId; guestLabel: string }
@@ -123,7 +133,7 @@ type HostControlMsg =
   | { t: 'res_bytes_start'; reqId: number; byteLength: number }
   | { t: 'res_err'; reqId: number; code: ShareErrorCode; message: string }
   | { t: 'bye'; reason?: string }
-  | { t: 'json_start'; msgId: number; byteLength: number };
+  | { t: 'json_start'; msgId: number; byteLength: number; encoding?: JsonEncoding };
 
 // --- Host ---
 
@@ -164,7 +174,7 @@ interface ConnectedGuest {
   closed: boolean;
   msgIdCounter: number;
   inFlight: Map<number, AbortController>;
-  jsonAssemblers: Map<number, StreamAssembler>;
+  jsonAssemblers: Map<number, JsonStreamEntry>;
   unsubs: Array<() => void>;
 }
 
@@ -375,12 +385,16 @@ export class ShareHostSession {
       this.rejectGuest(guest);
       return;
     }
-    const assembler = guest.jsonAssemblers.get(frame.streamId);
-    if (!assembler) return;
+    const entry = guest.jsonAssemblers.get(frame.streamId);
+    if (!entry) return;
     try {
-      if (assembler.push(frame.offset, frame.payload)) {
+      if (entry.assembler.push(frame.offset, frame.payload)) {
         guest.jsonAssemblers.delete(frame.streamId);
-        this.handleControl(guest, decodeJsonBytes(assembler.buffer));
+        const maxBytes = this.opts.maxJsonStreamBytes ?? MAX_JSON_STREAM_BYTES;
+        this.handleControl(
+          guest,
+          decodeJsonPayload(entry.assembler.buffer, entry.encoding, maxBytes),
+        );
       }
     } catch (err) {
       guest.jsonAssemblers.delete(frame.streamId);
@@ -468,7 +482,11 @@ export class ShareHostSession {
 
     if (msg.t === 'json_start') {
       const maxBytes = this.opts.maxJsonStreamBytes ?? MAX_JSON_STREAM_BYTES;
-      if (!isPositiveStreamId(msg.msgId) || !isValidByteLength(msg.byteLength, maxBytes)) {
+      if (
+        !isPositiveStreamId(msg.msgId) ||
+        !isValidByteLength(msg.byteLength, maxBytes) ||
+        !isJsonEncoding(msg.encoding)
+      ) {
         this.sendError(guest, 0, 'BAD_PROTOCOL', 'Invalid json_start header');
         this.rejectGuest(guest);
         return;
@@ -487,7 +505,10 @@ export class ShareHostSession {
         return;
       }
       try {
-        guest.jsonAssemblers.set(msg.msgId, new StreamAssembler(msg.byteLength, maxBytes));
+        guest.jsonAssemblers.set(msg.msgId, {
+          assembler: new StreamAssembler(msg.byteLength, maxBytes),
+          encoding: msg.encoding ?? 'raw',
+        });
       } catch (err) {
         this.sendError(guest, 0, 'BAD_PROTOCOL', err instanceof Error ? err.message : String(err));
         this.rejectGuest(guest);
@@ -688,7 +709,7 @@ export class ShareClientSession {
   private msgIdCounter = 0;
   private pending = new Map<number, PendingClientRequest>();
   private eventHandlers = new Map<string, Set<(payload: unknown) => void>>();
-  private jsonAssemblers = new Map<number, StreamAssembler>();
+  private jsonAssemblers = new Map<number, JsonStreamEntry>();
   private unsubs: Array<() => void> = [];
   private closed = false;
   private welcomeResolver: {
@@ -905,12 +926,15 @@ export class ShareClientSession {
     }
 
     if (frame.kind === FRAME_KIND_JSON) {
-      const assembler = this.jsonAssemblers.get(frame.streamId);
-      if (!assembler) return;
+      const entry = this.jsonAssemblers.get(frame.streamId);
+      if (!entry) return;
       try {
-        if (assembler.push(frame.offset, frame.payload)) {
+        if (entry.assembler.push(frame.offset, frame.payload)) {
           this.jsonAssemblers.delete(frame.streamId);
-          this.handleControl(decodeJsonBytes(assembler.buffer));
+          const maxBytes = this.opts.maxJsonStreamBytes ?? MAX_JSON_STREAM_BYTES;
+          this.handleControl(
+            decodeJsonPayload(entry.assembler.buffer, entry.encoding, maxBytes),
+          );
         }
       } catch (err) {
         this.jsonAssemblers.delete(frame.streamId);
@@ -949,6 +973,7 @@ export class ShareClientSession {
       if (
         !isPositiveStreamId(msg.msgId) ||
         !isValidByteLength(msg.byteLength, maxBytes) ||
+        !isJsonEncoding(msg.encoding) ||
         this.jsonAssemblers.has(msg.msgId) ||
         this.jsonAssemblers.size >= MAX_CONCURRENT_JSON_STREAMS ||
         totalAssemblerBytes(this.jsonAssemblers) + msg.byteLength > MAX_AGGREGATE_JSON_BYTES
@@ -957,7 +982,10 @@ export class ShareClientSession {
         return;
       }
       try {
-        this.jsonAssemblers.set(msg.msgId, new StreamAssembler(msg.byteLength, maxBytes));
+        this.jsonAssemblers.set(msg.msgId, {
+          assembler: new StreamAssembler(msg.byteLength, maxBytes),
+          encoding: msg.encoding ?? 'raw',
+        });
       } catch (err) {
         this.handleDisconnect(err instanceof Error ? err.message : 'Invalid JSON stream');
       }
