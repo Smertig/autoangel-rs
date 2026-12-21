@@ -7,21 +7,28 @@ import styles from './PackageChipRow.module.css';
 interface PackageChipRowProps {
   slots: PackageSlot[];
   loadingEntries: LoadingEntry[];
-  onRemove: (pkgId: number) => void;
-  onDrop: (items: PickedItem[]) => void;
+  onRemove?: (pkgId: number) => void;
+  onDrop?: (items: PickedItem[]) => void;
+  readOnly?: boolean;
   /** Resolves a slot's indexer details for chip display + popover.
    *  Returns null when the indexer hasn't seen this pkgId yet. */
   getIndexDetails?: (pkgId: number) => IndexDetails | null;
 }
+
+const NOOP_DROP = () => {};
 
 export function PackageChipRow({
   slots,
   loadingEntries,
   onRemove,
   onDrop,
+  readOnly = false,
   getIndexDetails,
 }: PackageChipRowProps) {
-  const { over, dragProps, inputProps, triggerPicker } = useFileDrop({ onFiles: onDrop, multiple: true });
+  const { over, dragProps, inputProps, triggerPicker } = useFileDrop({
+    onFiles: onDrop ?? NOOP_DROP,
+    multiple: true,
+  });
 
   // Merge loaded slots and loading entries into a single list sorted by stem,
   // so a chip keeps its position through its lifecycle (loading -> loaded)
@@ -37,7 +44,7 @@ export function PackageChipRow({
           color: slot.color,
           fileCount: slot.fileCount,
           version: slot.version,
-          onRemove: () => onRemove(slot.pkgId),
+          onRemove: !readOnly && onRemove ? () => onRemove(slot.pkgId) : undefined,
           indexDetails: getIndexDetails?.(slot.pkgId) ?? null,
         },
       });
@@ -55,25 +62,27 @@ export function PackageChipRow({
     }
     items.sort((a, b) => a.key.localeCompare(b.key));
     return items;
-  }, [slots, loadingEntries, onRemove, getIndexDetails]);
+  }, [slots, loadingEntries, onRemove, readOnly, getIndexDetails]);
 
   return (
     <div className={styles.row}>
       {chips.map((item) => (
         <PackageChip key={item.key} {...item.props} />
       ))}
-      <button
-        type="button"
-        className={styles.add}
-        data-over={over ? 'true' : undefined}
-        data-testid="package-add"
-        aria-label="Add packages"
-        onClick={triggerPicker}
-        {...dragProps}
-      >
-        <span className={styles.addLabel}>+ Add packages</span>
-        <input {...inputProps} className={styles.fileInput} />
-      </button>
+      {!readOnly && onDrop && (
+        <button
+          type="button"
+          className={styles.add}
+          data-over={over ? 'true' : undefined}
+          data-testid="package-add"
+          aria-label="Add packages"
+          onClick={triggerPicker}
+          {...dragProps}
+        >
+          <span className={styles.addLabel}>+ Add packages</span>
+          <input {...inputProps} className={styles.fileInput} />
+        </button>
+      )}
     </div>
   );
 }
