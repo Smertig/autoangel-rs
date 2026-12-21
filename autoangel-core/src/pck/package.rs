@@ -263,11 +263,13 @@ impl FileGbkEntry {
     const SIZE_V2: usize = 276;
     const SIZE_V2_WITHOUT_RESERVED: usize = 272;
     const SIZE_V3: usize = 288;
+    // Some V3 packages (e.g. from private-server builds) omit the trailing 8 reserved bytes.
+    const SIZE_V3_WITHOUT_RESERVED: usize = 280;
 
     fn min_parse_size(version: PckVersion) -> usize {
         match version {
             PckVersion::V2 => Self::SIZE_V2_WITHOUT_RESERVED,
-            PckVersion::V3 => Self::SIZE_V3,
+            PckVersion::V3 => Self::SIZE_V3_WITHOUT_RESERVED,
         }
     }
 
@@ -299,10 +301,13 @@ impl FileGbkEntry {
                 })
             }
             PckVersion::V3 => {
-                if data.size() != Self::SIZE_V3 as u64 {
+                if data.size() != Self::SIZE_V3 as u64
+                    && data.size() != Self::SIZE_V3_WITHOUT_RESERVED as u64
+                {
                     eyre::bail!(
-                        "Invalid FileGbkEntry size: got {}, expected {}",
+                        "Invalid FileGbkEntry size: got {}, expected {} or {}",
                         data.size(),
+                        Self::SIZE_V3_WITHOUT_RESERVED,
                         Self::SIZE_V3
                     );
                 }
@@ -927,6 +932,33 @@ mod tests {
                 guard2: 5,
             }
         );
+    }
+
+    #[test]
+    fn parse_file_gbk_entry_v3_with_and_without_reserved() {
+        let mut full = vec![0u8; FileGbkEntry::SIZE_V3];
+        full[0..5].copy_from_slice(b"a.txt");
+        full[264..272].copy_from_slice(&0x1_0000_0002u64.to_le_bytes());
+        full[272..276].copy_from_slice(&3u32.to_le_bytes());
+        full[276..280].copy_from_slice(&4u32.to_le_bytes());
+
+        for len in [
+            FileGbkEntry::SIZE_V3,
+            FileGbkEntry::SIZE_V3_WITHOUT_RESERVED,
+        ] {
+            let entry =
+                pollster::block_on(FileGbkEntry::parse(&ds(&full[..len]), PckVersion::V3)).unwrap();
+            assert_eq!(&entry.filename[..6], b"a.txt\0");
+            assert_eq!(entry.offset, 0x1_0000_0002);
+            assert_eq!(entry.size, 3);
+            assert_eq!(entry.compressed_size, 4);
+        }
+
+        for len in [276, 284] {
+            assert!(
+                pollster::block_on(FileGbkEntry::parse(&ds(&full[..len]), PckVersion::V3)).is_err()
+            );
+        }
     }
 
     #[test]
