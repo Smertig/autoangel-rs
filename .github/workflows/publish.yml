@@ -150,8 +150,17 @@ jobs:
     if: ${{ needs.bump_tag.outputs.new_tag }}
     name: Publish to npm
     runs-on: ubuntu-24.04
+    permissions:
+      id-token: write # npm trusted publishing (OIDC)
+      contents: read
     steps:
       - uses: actions/checkout@v4
+
+      # Trusted publishing needs npm >= 11.5.1 (bundled with Node 24)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -169,9 +178,7 @@ jobs:
           sed -i 's/"name": "autoangel-wasm"/"name": "autoangel"/' autoangel-wasm/pkg/package.json
 
       - name: Publish to npm
-        run: |
-          echo "//registry.npmjs.org/:_authToken=${{ secrets.NPM_TOKEN }}" > autoangel-wasm/pkg/.npmrc
-          cd autoangel-wasm/pkg && npm publish
+        run: cd autoangel-wasm/pkg && npm publish
 
       - name: Write npm link to summary
         run: |
