@@ -94,6 +94,16 @@ The `?local` parameter still works for loading WASM from the local build.
 
 Demo source is in `demos/src/` (TypeScript + React). Run `cd demos && npx vitest` for unit tests.
 
+### Debugging PCK archives with Playwright
+
+Both local and remote (`#share=<code>`) PCK viewer modes expose a read-only `window.__autoangelPck` handle so Playwright agents can inspect archives and pull raw bytes without fighting the file tree UI:
+
+- `mode` — `'local' | 'remote'` (remote reads go over WebRTC and appear in the host's activity log)
+- `getSlots()` — open package metadata and `fileList`
+- `findFiles(query, { pkgId?, limit? })` — case-insensitive substring search (default limit 50)
+- `readFile(pkgId, path)` / `readText(pkgId, path, encoding?)` — read decompressed bytes or text
+- `downloadFile(pkgId, path)` — trigger a browser download of raw bytes; pair with Playwright's `page.waitForEvent('download')` and `download.saveAs(...)` to write directly to disk without base64 encoding.
+
 ### Three.js + GFX runtime invariants (demos)
 
 These are non-obvious rules that bite anyone adding a new 3D pane or texture-decoding code path:

@@ -26,6 +26,7 @@ import { RecentEntries } from './components/RecentEntries';
 import type { TaggedTreeFile } from './merge-tree';
 import { usePackageSlots, type PackageSlot } from './usePackageSlots';
 import { usePackageView } from './usePackageView';
+import { usePckDebugHandle } from './usePckDebugHandle';
 import { configurePckShareHost } from './share/host';
 import { PCK_EVENT_MANIFEST, PCK_SHARE_APP, buildPckManifest } from './share/protocol';
 import { useRemotePackageSlots } from './share/useRemotePackageSlots';
@@ -304,6 +305,7 @@ function LocalPckApp() {
   }, [selectedPkgId]);
 
   const { mergedTree, slotLookup, pathIndex, pkg } = usePackageView(slots, selectedPkgId, getFile);
+  usePckDebugHandle('local', slots, getFile);
 
   // P2P host sharing (lazy PeerJS transport)
   const shareTransport = useMemo(() => createPeerJsTransport(), []);
@@ -701,6 +703,7 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
   }, [selectedPkgId]);
 
   const { mergedTree, slotLookup, pathIndex, pkg } = usePackageView(slots, selectedPkgId, getFile);
+  usePckDebugHandle('remote', slots, getFile);
 
   const handleSelectFile = useCallback((file: TreeFile) => {
     const pkgId = (file as TaggedTreeFile).pkgIndex;
