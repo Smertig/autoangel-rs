@@ -685,10 +685,9 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
   const transport = useMemo(() => createPeerJsTransport(), []);
 
-  const { slots, connectionState, error: connError, getFile, reconnect } = useRemotePackageSlots(
-    roomCode,
-    transport,
-  );
+  const {
+    slots, manifestReceived, connectionState, error: connError, getFile, reconnect,
+  } = useRemotePackageSlots(roomCode, transport);
 
   useEffect(() => {
     if (selectedFile && !slots.some((s) => s.pkgId === selectedFile.pkgId)) {
@@ -766,7 +765,9 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
           {connectionState === 'connecting'
             ? `Connecting to shared session ${roomCode}…`
             : connectionState === 'connected'
-              ? 'Host has no packages open.'
+              ? manifestReceived
+                ? 'Host has no packages open.'
+                : 'Loading package list…'
               : 'Disconnected from shared session.'}
         </div>
       )}
