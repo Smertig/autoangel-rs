@@ -19,6 +19,7 @@ export type RemoteConnectionState = 'connecting' | 'connected' | 'disconnected' 
 
 export interface UseRemotePackageSlotsResult {
   slots: PackageSlot[];
+  manifestReceived: boolean;
   connectionState: RemoteConnectionState;
   error: string | null;
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>;
@@ -62,6 +63,7 @@ export function useRemotePackageSlots(
   transport: ShareTransportFactory,
 ): UseRemotePackageSlotsResult {
   const [slots, setSlots] = useState<PackageSlot[]>([]);
+  const [manifestReceived, setManifestReceived] = useState(false);
   const [connectionState, setConnectionState] = useState<RemoteConnectionState>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -76,6 +78,7 @@ export function useRemotePackageSlots(
     setConnectionState('connecting');
     setError(null);
     setSlots([]);
+    setManifestReceived(false);
 
     const client = new ShareClientSession({
       app: PCK_SHARE_APP,
@@ -98,6 +101,7 @@ export function useRemotePackageSlots(
       }
       if (raw.seq <= lastSeqRef.current) return;
       lastSeqRef.current = raw.seq;
+      setManifestReceived(true);
       setSlots(
         raw.slots.map((m) => ({
           ...m,
@@ -155,5 +159,5 @@ export function useRemotePackageSlots(
     setAttempt((n) => n + 1);
   }, []);
 
-  return { slots, connectionState, error, getFile, reconnect, disconnect };
+  return { slots, manifestReceived, connectionState, error, getFile, reconnect, disconnect };
 }

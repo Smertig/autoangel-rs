@@ -247,8 +247,15 @@ export class ShareHostSession {
           name,
         });
       },
-      () => {
-        // Guest likely closed mid-send; onClose handles cleanup.
+      (err) => {
+        if (guest.closed) return;
+        this.emitActivity({
+          guestId: guest.info.id,
+          guestLabel: guest.info.label,
+          action: 'request_error',
+          name,
+          error: err instanceof Error ? err.message : String(err),
+        });
       },
     );
   }
