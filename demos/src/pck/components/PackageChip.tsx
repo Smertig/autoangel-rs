@@ -21,7 +21,7 @@ interface LoadedProps extends BaseProps {
   state: 'loaded';
   fileCount: number;
   version: number;
-  onRemove: () => void;
+  onRemove?: () => void;
   /** Optional indexer details for this slot. Drives both the inline
    *  progress strip (when in flight) and the hover popover. Null when
    *  the indexer hasn't been told about this slot yet. */
@@ -107,7 +107,7 @@ export function PackageChip(props: PackageChipProps) {
             data-testid="package-chip-index-progress"
           />
         )}
-        {!isLoading && (
+        {!isLoading && props.onRemove && (
           <button
             type="button"
             className={styles.remove}

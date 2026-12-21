@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-21-pck-p2p-share',
+    date: '2026-12-21',
+    scope: 'pck',
+    title: 'Share open PCK archives via P2P link',
+    body: 'Send a read-only #share invite link from the header, with a confirmation warning and host activity log.',
+  },
+  {
     id: '2026-05-03-bon-v6-embedded-animations',
     date: '2026-05-03',
     scope: 'pck',
