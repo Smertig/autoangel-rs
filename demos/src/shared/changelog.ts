@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-reflect-textures-opaque',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Opaque models with r_ reflection textures',
+    body: 'Weapons and other skins whose r_ texture alpha is a shine mask no longer render see-through.',
+  },
+  {
     id: '2026-12-22-pck-share-join-progress',
     date: '2026-12-22',
     scope: 'pck',
