@@ -172,4 +172,81 @@ describe('useShareHost reconnect', () => {
     const ids = result.current.activity.map((e) => e.id);
     expect(new Set(ids).size).toBe(2);
   });
+
+  it('logs guests joining and leaving, but not the presence snapshot after a reconnect', async () => {
+    succeed();
+    const { result } = render();
+    await act(() => result.current.start());
+    expect(result.current.guests).toBeNull();
+
+    act(() => hosts[0].opts.onGuests?.(['g1']));
+    act(() => hosts[0].opts.onGuests?.(['g1', 'g2']));
+    act(() => hosts[0].opts.onGuests?.(['g2']));
+    expect(result.current.guests).toEqual(['g2']);
+    expect(result.current.guestLabels).toEqual({ g1: 'Guest A', g2: 'Guest B' });
+    const log = () => result.current.activity.map((e) => `${e.action}:${e.guest}`).reverse();
+    expect(log()).toEqual(['guest_joined:g1', 'guest_joined:g2', 'guest_left:g1']);
+
+    succeed();
+    act(() => dropConnection(hosts[0]));
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    // Guest streams were closed during the outage: the relay reports nobody, then they rejoin.
+    act(() => hosts[1].opts.onGuests?.([]));
+    act(() => hosts[1].opts.onGuests?.(['g2']));
+    expect(log()).toEqual([
+      'guest_joined:g1',
+      'guest_joined:g2',
+      'guest_left:g1',
+      'guest_joined:g2',
+    ]);
+    expect(result.current.guestLabels.g2).toBe('Guest B');
+  });
+
+  it('counts requests and bytes for the whole session', async () => {
+    succeed();
+    const { result } = render();
+    await act(() => result.current.start());
+    const at = Date.now();
+    act(() => {
+      hosts[0].opts.onActivity?.({ id: 1, at, action: 'request', bytes: 100, guest: 'g9' });
+      hosts[0].opts.onActivity?.({ id: 2, at, action: 'request_error', error: 'x' });
+      hosts[0].opts.onActivity?.({ id: 3, at, action: 'manifest_changed' });
+    });
+    act(() => result.current.clearActivity());
+    expect(result.current.stats).toMatchObject({ requests: 2, bytesSent: 100 });
+    expect(result.current.guestLabels).toEqual({ g9: 'Guest A' });
+
+    act(() => result.current.stop());
+    expect(result.current.stats).toBeNull();
+  });
+
+  it('keeps guest labels across sessions so earlier log rows stay labelled', async () => {
+    succeed();
+    const { result } = render();
+    await act(() => result.current.start());
+    act(() => hosts[0].opts.onGuests?.(['g1', 'g2']));
+    act(() => result.current.stop());
+
+    succeed();
+    await act(() => result.current.start());
+    act(() => hosts[1].opts.onGuests?.(['g3', 'g2']));
+    expect(result.current.guestLabels).toEqual({ g1: 'Guest A', g2: 'Guest B', g3: 'Guest C' });
+    expect(result.current.activity.every((e) => !e.guest || result.current.guestLabels[e.guest])).toBe(
+      true,
+    );
+  });
+});
+
+describe('guestLabel', () => {
+  it('continues past Z with two letters', async () => {
+    const { guestLabel } = await import('../useShareHost');
+    expect([0, 25, 26, 27, 701, 702].map(guestLabel)).toEqual([
+      'Guest A',
+      'Guest Z',
+      'Guest AA',
+      'Guest AB',
+      'Guest ZZ',
+      'Guest AAA',
+    ]);
+  });
 });

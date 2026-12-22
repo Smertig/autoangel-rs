@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ToastStack, useToasts } from '@shared/components/Toasts';
 import { useNow } from '@shared/hooks/useNow';
 import { formatSize } from '@shared/util/files';
 import type { ShareActivityEntry } from './relay';
@@ -9,6 +10,17 @@ export interface SharePanelProps {
   share: ShareHostState;
   canStart?: boolean;
   disabledHint?: string;
+  /** Names of what is currently shared (e.g. open packages), listed in the popover. */
+  sharedItems?: string[];
+  sharedItemsTitle?: string;
+}
+
+function formatDuration(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
 function formatTime(ts: number): string {
@@ -25,6 +37,10 @@ function describeActivity(entry: ShareActivityEntry): string {
       return 'notified guests of updated package list';
     case 'cancelled':
       return 'cancelled request';
+    case 'guest_joined':
+      return 'connected';
+    case 'guest_left':
+      return 'disconnected';
     case 'request_error':
       return `${entry.target ?? entry.op ?? 'request'} failed: ${entry.error ?? 'error'}`;
     case 'request': {
@@ -47,12 +63,21 @@ function statusText(share: ShareHostState, now: number): string {
       const secs = Math.max(0, Math.ceil((r.nextAt - now) / 1000));
       return `Reconnecting… (attempt ${r.attempt}, next in ${secs}s)`;
     }
-    default:
-      return 'Live · sharing read-only';
+    default: {
+      const n = share.guests?.length;
+      if (n === undefined) return 'Live · sharing read-only';
+      return `Live · ${n} ${n === 1 ? 'guest' : 'guests'} connected`;
+    }
   }
 }
 
-export function SharePanel({ share, canStart = true, disabledHint }: SharePanelProps) {
+export function SharePanel({
+  share,
+  canStart = true,
+  disabledHint,
+  sharedItems,
+  sharedItemsTitle = 'Shared',
+}: SharePanelProps) {
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -65,7 +90,26 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
   const isActive =
     share.status === 'active' || share.status === 'starting' || share.status === 'reconnecting';
   const isReconnecting = share.status === 'reconnecting';
-  const now = useNow(open && isReconnecting);
+  const now = useNow(open && isActive);
+  const guestCount = share.status === 'active' ? (share.guests?.length ?? 0) : 0;
+
+  // Announce guests joining or leaving; entries are newest-first with increasing ids.
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+  const lastAnnouncedRef = useRef(0);
+  useEffect(() => {
+    const fresh = share.activity.filter((e) => e.id > lastAnnouncedRef.current);
+    if (fresh.length === 0) return;
+    lastAnnouncedRef.current = fresh[0].id;
+    for (const e of fresh.reverse()) {
+      if (e.action !== 'guest_joined' && e.action !== 'guest_left') continue;
+      const label = (e.guest && share.guestLabels[e.guest]) || 'Guest';
+      pushToast(
+        e.action === 'guest_joined'
+          ? { kind: 'success', title: `${label} connected` }
+          : { kind: 'neutral', title: `${label} disconnected` },
+      );
+    }
+  }, [share.activity, share.guestLabels, pushToast]);
 
   // Sync the native <dialog> top-layer modal with React state.
   useEffect(() => {
@@ -159,6 +203,11 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
           <path d="M6.8 9l6.4-3.5M6.8 11l6.4 3.5" />
         </svg>
         <span>Share</span>
+        {guestCount > 0 && (
+          <span className={styles.badge} data-testid="share-guest-count">
+            {guestCount}
+          </span>
+        )}
       </button>
 
       {open && (
@@ -215,6 +264,27 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
                 </div>
               )}
 
+              {share.stats && (
+                <div
+                  className={styles.stats}
+                  data-dim={isReconnecting || undefined}
+                  data-testid="share-stats"
+                >
+                  <div className={styles.stat}>
+                    <b>{formatDuration(now - share.stats.startedAt)}</b>
+                    <span>uptime</span>
+                  </div>
+                  <div className={styles.stat}>
+                    <b>{share.stats.requests}</b>
+                    <span>requests</span>
+                  </div>
+                  <div className={styles.stat}>
+                    <b>{formatSize(share.stats.bytesSent)}</b>
+                    <span>sent</span>
+                  </div>
+                </div>
+              )}
+
               {isReconnecting ? (
                 <p className={styles.warning}>
                   Relay connection lost. The link stays the same — guests reconnect
@@ -222,6 +292,24 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
                 </p>
               ) : (
                 share.error && <p className={styles.error}>{share.error}</p>
+              )}
+
+              {sharedItems && (
+                <div className={styles.section} data-testid="share-items">
+                  <div className={styles.sectionTitle}>
+                    {sharedItemsTitle} ({sharedItems.length})
+                  </div>
+                  {sharedItems.length > 0 && (
+                    <div className={styles.itemList}>
+                      {sharedItems.map((name, i) => (
+                        <span key={`${i}:${name}`} className={styles.item}>
+                          {name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <p className={styles.hint}>Anything you open while sharing is shared too.</p>
+                </div>
               )}
 
               <div className={styles.section}>
@@ -252,6 +340,11 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
                           data-action={entry.action}
                         >
                           <span className={styles.logTime}>{formatTime(entry.at)}</span>
+                          {entry.guest && share.guestLabels[entry.guest] && (
+                            <span className={styles.logGuest}>
+                              {share.guestLabels[entry.guest]}
+                            </span>
+                          )}
                           <span className={styles.logMsg}>{describeActivity(entry)}</span>
                         </div>
                       ))
@@ -263,6 +356,8 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
           )}
         </div>
       )}
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       <dialog
         ref={dialogRef}
