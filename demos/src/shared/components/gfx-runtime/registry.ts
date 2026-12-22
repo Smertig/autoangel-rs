@@ -5,6 +5,7 @@ import { spawnGridDecalRuntime, computeGridDecalDurationSec } from './grid-decal
 import { spawnLightningRuntime, computeLightningDurationSec } from './lightning/runtime';
 import { spawnTrailRuntime, computeTrailDurationSec, isTrailFedByGame } from './trail/runtime';
 import { createNoopRuntime } from './noop';
+import { isUnsupportedWarp } from './warp';
 import { spawnWithStartDelay } from './start-delay';
 import { atSpeed, type DurationContext, type DurationElement, type GfxLike } from './duration';
 import type { ElementBody, ElementBodyKind } from '../gfx/types';
@@ -32,10 +33,7 @@ export function spawnElementRuntime(
   if (opts.kindFilter && !opts.kindFilter(body.kind)) {
     return createNoopRuntime(opts.three);
   }
-  // Space-warp elements are never drawn as color: the engine uses their
-  // texture to distort the frame behind them, and only with the SpaceWarp
-  // option on. Skip them like the game does with the option off.
-  if (opts.element.warp) return createNoopRuntime(opts.three);
+  if (isUnsupportedWarp(opts.element)) return createNoopRuntime(opts.three);
   return spawnWithStartDelay(opts, (delayed) => spawnBody(body, delayed));
 }
 
@@ -66,7 +64,7 @@ export function computeElementDurationSec(
   ctx: DurationContext,
 ): number {
   const kind = el.body.kind;
-  if (!ctx.isRenderable(kind) || el.warp || el.is_dummy) return 0;
+  if (!ctx.isRenderable(kind) || isUnsupportedWarp(el) || el.is_dummy) return 0;
   switch (kind) {
     case 'particle': return computeParticleDurationSec(el, ctx);
     case 'container': return computeContainerDurationSec(el, ctx);
@@ -120,7 +118,7 @@ export function allActiveFinished(runtimes: Iterable<GfxElementRuntime>): boolea
 export function elementSkipReason(element: GfxElement): string | null {
   const body = element.body;
   if (!body) return 'unknown';
-  if (element.warp) return 'space warp';
+  if (isUnsupportedWarp(element)) return 'space warp';
   if (element.is_dummy) return 'particle template';
   switch (body.kind) {
     case 'particle':

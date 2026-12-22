@@ -2,6 +2,7 @@ import type { BufferAttribute, Mesh, Texture } from 'three';
 import type { Sample } from '../../gfx/util/keypointApply';
 import { decalBlendingProps } from '../decal/blend';
 import { createElementTexture, type ElementTexture } from '../element-texture';
+import { makeWarpSurface } from '../warp';
 import { argbChannels, argbLerp } from '../../gfx/util/argb';
 import { lerp } from '../../gfx/util/math';
 import type { ElementBody, GfxElement } from '../../gfx/types';
@@ -112,6 +113,9 @@ export function createGridDecalMesh(
     geometry.setAttribute('color', colorAttr);
   }
   const object3D: Mesh = new THREE.Mesh(geometry, material);
+  if (element.warp) {
+    makeWarpSurface(object3D, material, 'texture2D(map, vMapUv)', 'vec2(0.5 * opacity * vColor.a)', THREE);
+  }
 
   function writeFrame(s: Sample, localMs: number, alpha = 1) {
     if (degenerate) return;
@@ -183,8 +187,9 @@ export function createGridDecalMesh(
     colorAttr!.needsUpdate = true;
 
     material.opacity = sA;
-    // Engine `Update_3D` skips the draw entirely when KP alpha < 5/255.
-    material.visible = sA * 255 >= 5;
+    // Engine `Update_3D` skips the draw entirely when KP alpha < 5/255, but
+    // space warp takes another path and is often that faint.
+    material.visible = !!element.warp || sA * 255 >= 5;
 
     texture?.update(localMs);
   }
