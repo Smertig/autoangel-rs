@@ -4,9 +4,11 @@
  *
  * Zero SQLite storage writes, zero custom chunking or binary multiplexing:
  *   - Guest: GET  /room/:code/r/:op?...       -> streamed HTTP response from host
- *            GET  /room/:code/events          -> SSE stream ("manifest", "host_offline")
+ *            GET  /room/:code/events?g=<id>   -> SSE stream ("manifest", "host_offline");
+ *                                                `g` identifies the guest tab for presence
  *   - Host:  GET  /room/:code/host (WS)       -> receives {"t":"req","id","op","query"}
- *                                                and {"t":"cancel","id"}; sends {"t":"manifest_changed"}
+ *                                                and {"t":"cancel","id"}; sends {"t":"manifest_changed"};
+ *                                                receives {"t":"guests","ids"} on connect and on change
  *            POST /room/:code/reply/:id       -> streams response body (Header: X-Host-Token);
  *                                                its Content-Length reaches the guest as X-Share-Size
  *
@@ -19,6 +21,7 @@ const DEFAULT_ALLOWED_ORIGINS = ['https://smertig.github.io'];
 const ROOM_CODE_RE = /^[A-Za-z0-9_-]{8,32}$/;
 const OP_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const REQ_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const GUEST_ID_RE = /^[A-Za-z0-9_-]{4,32}$/;
 const MAX_INFLIGHT_REQUESTS = 32;
 const MAX_SSE_CLIENTS = 16;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -164,7 +167,7 @@ export class ShareRoom extends DurableObject {
     this.inflight = new Map();
     /**
      * Coalescing SSE clients: at most one write in flight per client.
-     * @type {Set<{ writer: WritableStreamDefaultWriter<Uint8Array>, busy: boolean, dirty: boolean, closed: boolean }>}
+     * @type {Set<{ writer: WritableStreamDefaultWriter<Uint8Array>, guest: string, busy: boolean, dirty: boolean, closed: boolean }>}
      */
     this.sseClients = new Set();
   }
@@ -218,6 +221,7 @@ export class ShareRoom extends DurableObject {
     server.serializeAttachment({ token: hostToken, hostId, closed: false });
     try {
       server.send(JSON.stringify({ t: 'ready', hostToken }));
+      server.send(this.guestsMessage());
     } catch {
       safeClose(server, 1011, 'Failed to send ready');
       this.cleanupHost(server);
@@ -231,6 +235,26 @@ export class ShareRoom extends DurableObject {
     client.closed = true;
     this.sseClients.delete(client);
     void client.writer.close().catch(() => {});
+    this.notifyGuests();
+  }
+
+  /** Distinct guest tabs with an open event stream; a tab may briefly hold two while reconnecting. */
+  guestsMessage() {
+    const ids = new Set();
+    for (const client of this.sseClients) {
+      if (!client.closed) ids.add(client.guest);
+    }
+    return JSON.stringify({ t: 'guests', ids: [...ids] });
+  }
+
+  notifyGuests() {
+    const host = this.getHost();
+    if (!host) return;
+    try {
+      host.send(this.guestsMessage());
+    } catch {
+      // Host closed concurrently.
+    }
   }
 
   pumpSseClient(client) {
@@ -256,9 +280,12 @@ export class ShareRoom extends DurableObject {
       return jsonError(429, 'Too many event listeners');
     }
 
+    const guestParam = new URL(request.url).searchParams.get('g');
     const { readable, writable } = new TransformStream();
     const client = {
       writer: writable.getWriter(),
+      // Clients that send no id (older builds) are counted as separate anonymous guests.
+      guest: guestParam && GUEST_ID_RE.test(guestParam) ? guestParam : `anon-${randomHex(4)}`,
       busy: true,
       dirty: false,
       closed: false,
@@ -266,6 +293,7 @@ export class ShareRoom extends DurableObject {
     this.sseClients.add(client);
 
     request.signal?.addEventListener('abort', () => this.dropSseClient(client), { once: true });
+    this.notifyGuests();
 
     // Send an initial comment so EventSource emits `open` immediately.
     void writeWithTimeout(client.writer, textEncoder.encode(': ok\n\n'), SSE_WRITE_TIMEOUT_MS)

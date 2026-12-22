@@ -6,7 +6,9 @@ strict firewalls with **no credit card**, **no secrets**, **no SQLite storage
 writes**, and **no custom chunking or binary protocol**.
 
 - **Guest:** `GET /room/:code/r/:op?...` (streamed response) and
-  `GET /room/:code/events` (SSE for manifest updates).
+  `GET /room/:code/events?g=<tab id>` (SSE for manifest updates). The host gets
+  `{"t":"guests","ids":[...]}` with the tab ids of open event streams when it
+  connects and whenever that set changes.
 - **Host:** `GET /room/:code/host` (WebSocket control channel) and
   `POST /room/:code/reply/:id` (streamed response body, authenticated by the
   per-connection `X-Host-Token` issued in `ready`). The reply's `Content-Length`
