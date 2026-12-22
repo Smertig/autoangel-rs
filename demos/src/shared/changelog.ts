@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-model-ground-grid',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Ground grid in the model viewer',
+    body: 'A grid under the model shows its orientation on both dark and light backgrounds.',
+  },
+  {
     id: '2026-12-22-pck-hooked-gfx-orientation',
     date: '2026-12-22',
     scope: 'pck',

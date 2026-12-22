@@ -140,6 +140,20 @@ export function mountScene(
   v.camera = camera;
   const defaultCamOffset = new THREE.Vector3(size * 0.6, size * 0.5, size * 1.2);
 
+  // Ground grid under the model, visible in both background modes. Vertex
+  // colors stay white so the material color can follow the background.
+  const bbox = new THREE.Box3().setFromObject(group);
+  const grid = new THREE.GridHelper(size * 2, 20, 0xffffff, 0xffffff);
+  grid.position.set(center.x, bbox.min.y, center.z);
+  const gridMat = grid.material as import('three').LineBasicMaterial;
+  gridMat.transparent = true;
+  const setGridTheme = (light: boolean) => {
+    gridMat.color.setHex(light ? 0x000000 : 0xffffff);
+    gridMat.opacity = light ? 0.15 : 0.12;
+  };
+  setGridTheme(false);
+  scene.add(grid);
+
   if (v.controls) v.controls.dispose();
   const controls = new OrbitControls(v.camera, v.renderer.domElement);
   controls.target.copy(center);
@@ -167,6 +181,7 @@ export function mountScene(
   const bgBtn = makeToolbarBtn('Light BG', () => {
     (bgBtn as any)._on = !(bgBtn as any)._on;
     scene.background = new THREE.Color((bgBtn as any)._on ? 0xe0e0e0 : 0x2a2a2a);
+    setGridTheme((bgBtn as any)._on);
     bgBtn.classList.toggle(styles.btnActive, (bgBtn as any)._on);
     v.requestRender();
   });
