@@ -98,7 +98,7 @@ Demo source is in `demos/src/` (TypeScript + React). Run `cd demos && npx vitest
 
 Both local and remote (`#share=<code>`) PCK viewer modes expose a read-only `window.__autoangelPck` handle so Playwright agents can inspect archives and pull raw bytes without fighting the file tree UI:
 
-- `mode` — `'local' | 'remote'` (remote reads go over WebRTC and appear in the host's activity log)
+- `mode` — `'local' | 'remote'` (remote reads go over the HTTPS relay and appear in the host's activity log)
 - `getSlots()` — open package metadata and `fileList`
 - `findFiles(query, { pkgId?, limit? })` — case-insensitive substring search (default limit 50)
 - `readFile(pkgId, path)` / `readText(pkgId, path, encoding?)` — read decompressed bytes or text

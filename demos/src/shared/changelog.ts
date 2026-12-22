@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-http-relay-share',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Relayed HTTPS sharing for PCK archives',
+    body: 'Share links now route through a Cloudflare HTTPS relay so they work behind VPNs and strict NATs.',
+  },
+  {
     id: '2026-12-21-pck-p2p-share',
     date: '2026-12-21',
     scope: 'pck',

@@ -1,19 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildTree } from '@shared/components/FileTree';
 import {
-  ShareClientSession,
-  ShareDisconnectedError,
-  ShareRpcError,
-} from '@shared/share/session';
-import type { ShareTransportFactory } from '@shared/share/transport';
+  RelayOfflineError,
+  fetchRelay,
+  subscribeRelayEvents,
+} from '@shared/share/relay';
 import { PackageRemovedError, type PackageSlot } from '../usePackageSlots';
-import {
-  PCK_EVENT_MANIFEST,
-  PCK_METHOD_GET_FILE,
-  PCK_SHARE_APP,
-  type PckManifest,
-  type RemoteSlotMeta,
-} from './protocol';
+import { PCK_OP_FILE, PCK_OP_MANIFEST, isValidPckManifest } from './protocol';
 
 export type RemoteConnectionState = 'connecting' | 'connected' | 'disconnected' | 'error';
 
@@ -27,40 +20,9 @@ export interface UseRemotePackageSlotsResult {
   disconnect: () => void;
 }
 
-function isValidSlotMeta(value: unknown): value is RemoteSlotMeta {
-  if (typeof value !== 'object' || value === null) return false;
-  const s = value as Record<string, unknown>;
-  return (
-    typeof s.pkgId === 'number' &&
-    Number.isSafeInteger(s.pkgId) &&
-    typeof s.stem === 'string' &&
-    typeof s.colorIndex === 'number' &&
-    Number.isSafeInteger(s.colorIndex) &&
-    typeof s.color === 'string' &&
-    typeof s.version === 'number' &&
-    typeof s.fileCount === 'number' &&
-    typeof s.pckName === 'string' &&
-    typeof s.pckSize === 'number' &&
-    typeof s.fileId === 'string' &&
-    Array.isArray(s.fileList) &&
-    s.fileList.every((p) => typeof p === 'string')
-  );
-}
-
-export function isValidPckManifest(value: unknown): value is PckManifest {
-  if (typeof value !== 'object' || value === null) return false;
-  const m = value as Record<string, unknown>;
-  return (
-    typeof m.seq === 'number' &&
-    Number.isSafeInteger(m.seq) &&
-    Array.isArray(m.slots) &&
-    m.slots.every(isValidSlotMeta)
-  );
-}
-
 export function useRemotePackageSlots(
   roomCode: string,
-  transport: ShareTransportFactory,
+  relayUrl: string | undefined,
 ): UseRemotePackageSlotsResult {
   const [slots, setSlots] = useState<PackageSlot[]>([]);
   const [manifestReceived, setManifestReceived] = useState(false);
@@ -68,91 +30,146 @@ export function useRemotePackageSlots(
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const clientRef = useRef<ShareClientSession | null>(null);
-  const lastSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    if (!relayUrl) {
+      setConnectionState('error');
+      setError('Relay server URL is not configured.');
+      return;
+    }
+
     let cancelled = false;
-    const abortCtrl = new AbortController();
-    lastSeqRef.current = 0;
+    let hostOffline = false;
+    let nextLoadId = 0;
+    let appliedLoadId = 0;
+    let lastErrorProbeAt = 0;
+    let manifestCtrl: AbortController | null = null;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
     setConnectionState('connecting');
     setError(null);
     setSlots([]);
     setManifestReceived(false);
 
-    const client = new ShareClientSession({
-      app: PCK_SHARE_APP,
-      roomCode,
-      transport,
-      transportOptions: { signal: abortCtrl.signal },
-      onClose: (reason) => {
-        if (cancelled) return;
-        setConnectionState('disconnected');
-        if (reason) setError(reason);
-      },
-    });
+    const stopEvents = () => {
+      unsubscribeRef.current?.();
+      unsubscribeRef.current = null;
+    };
 
-    client.onEvent(PCK_EVENT_MANIFEST, (raw) => {
-      if (cancelled) return;
-      if (!isValidPckManifest(raw)) {
-        setError('Received invalid manifest from host.');
-        client.disconnect();
-        return;
-      }
-      if (raw.seq <= lastSeqRef.current) return;
-      lastSeqRef.current = raw.seq;
-      setManifestReceived(true);
-      setSlots(
-        raw.slots.map((m) => ({
-          ...m,
-          tree: buildTree(m.fileList),
-        })),
-      );
-    });
+    const loadManifest = async () => {
+      if (cancelled || hostOffline) return;
+      manifestCtrl?.abort();
+      const thisCtrl = new AbortController();
+      manifestCtrl = thisCtrl;
+      const loadId = ++nextLoadId;
+      const onParentAbort = () => thisCtrl.abort();
+      ctrl.signal.addEventListener('abort', onParentAbort, { once: true });
 
-    clientRef.current = client;
-
-    void client.connect().then(
-      () => {
-        if (cancelled) {
-          client.disconnect();
+      try {
+        const res = await fetchRelay(relayUrl, roomCode, PCK_OP_MANIFEST, undefined, {
+          signal: thisCtrl.signal,
+        });
+        const raw: unknown = await res.json();
+        if (cancelled || hostOffline || thisCtrl.signal.aborted || loadId < appliedLoadId) return;
+        if (!isValidPckManifest(raw)) {
+          hostOffline = true;
+          stopEvents();
+          setConnectionState('error');
+          setError('Received invalid manifest from host.');
           return;
         }
+        appliedLoadId = loadId;
+        setManifestReceived(true);
         setConnectionState('connected');
-      },
-      (err: unknown) => {
-        if (cancelled) return;
-        setConnectionState('error');
+        setError(null);
+        setSlots(
+          raw.slots.map((m) => ({
+            ...m,
+            tree: buildTree(m.fileList),
+          })),
+        );
+      } catch (err) {
+        if (cancelled || hostOffline || thisCtrl.signal.aborted || loadId < appliedLoadId) return;
+        if (err instanceof RelayOfflineError) {
+          hostOffline = true;
+          stopEvents();
+          setConnectionState('disconnected');
+        } else {
+          setConnectionState('error');
+        }
         setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        ctrl.signal.removeEventListener('abort', onParentAbort);
+      }
+    };
+
+    // Subscribe before the initial manifest fetch so changes in the gap are not missed.
+    const unsubscribe = subscribeRelayEvents(relayUrl, roomCode, {
+      onOpen: () => {
+        if (!cancelled && !hostOffline) void loadManifest();
       },
-    );
+      onManifestChanged: () => {
+        if (!cancelled && !hostOffline) void loadManifest();
+      },
+      onHostOffline: () => {
+        if (cancelled) return;
+        hostOffline = true;
+        manifestCtrl?.abort();
+        stopEvents();
+        setConnectionState('disconnected');
+        setError('Host stopped sharing.');
+      },
+      onError: () => {
+        if (cancelled || hostOffline) return;
+        const now = Date.now();
+        if (now - lastErrorProbeAt < 2_000) return;
+        lastErrorProbeAt = now;
+        void loadManifest();
+      },
+    });
+    unsubscribeRef.current = unsubscribe;
+
+    void loadManifest();
 
     return () => {
       cancelled = true;
-      abortCtrl.abort();
-      clientRef.current = null;
-      client.disconnect();
+      manifestCtrl?.abort();
+      ctrl.abort();
+      abortRef.current = null;
+      stopEvents();
     };
-  }, [roomCode, transport, attempt]);
+  }, [roomCode, relayUrl, attempt]);
 
-  const getFile = useCallback(async (pkgId: number, path: string): Promise<Uint8Array> => {
-    const client = clientRef.current;
-    if (!client) throw new PackageRemovedError('Not connected');
-    try {
-      return await client.requestBytes(PCK_METHOD_GET_FILE, { pkgId, path });
-    } catch (err) {
-      if (
-        err instanceof ShareDisconnectedError ||
-        (err instanceof ShareRpcError && err.code === 'REMOVED')
-      ) {
-        throw new PackageRemovedError(err.message);
+  const getFile = useCallback(
+    async (pkgId: number, path: string): Promise<Uint8Array> => {
+      if (!relayUrl) throw new PackageRemovedError('Relay server URL is not configured.');
+      try {
+        const res = await fetchRelay(
+          relayUrl,
+          roomCode,
+          PCK_OP_FILE,
+          { pkgId: String(pkgId), path },
+          { signal: abortRef.current?.signal },
+        );
+        return new Uint8Array(await res.arrayBuffer());
+      } catch (err) {
+        if (err instanceof RelayOfflineError) {
+          throw new PackageRemovedError(err.message);
+        }
+        throw err;
       }
-      throw err;
-    }
-  }, []);
+    },
+    [relayUrl, roomCode],
+  );
 
   const disconnect = useCallback(() => {
-    clientRef.current?.disconnect();
+    abortRef.current?.abort();
+    unsubscribeRef.current?.();
+    unsubscribeRef.current = null;
+    setConnectionState('disconnected');
   }, []);
 
   const reconnect = useCallback(() => {

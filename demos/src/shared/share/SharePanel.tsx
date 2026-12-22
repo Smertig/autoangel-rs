@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatSize } from '@shared/util/files';
-import type { ShareActivityEntry } from './session';
+import type { ShareActivityEntry } from './relay';
 import type { ShareHostState } from './useShareHost';
 import styles from './SharePanel.module.css';
 
@@ -20,18 +20,14 @@ function formatTime(ts: number): string {
 
 function describeActivity(entry: ShareActivityEntry): string {
   switch (entry.action) {
-    case 'connected':
-      return 'connected';
-    case 'disconnected':
-      return 'disconnected';
-    case 'event_sent':
-      return `sent ${entry.name ?? 'event'}`;
+    case 'manifest_changed':
+      return 'notified guests of updated package list';
     case 'cancelled':
       return 'cancelled request';
     case 'request_error':
-      return `${entry.name ?? 'request'} failed: ${entry.error ?? 'error'}`;
+      return `${entry.target ?? entry.op ?? 'request'} failed: ${entry.error ?? 'error'}`;
     case 'request': {
-      const parts = [entry.target ?? entry.name ?? 'request'];
+      const parts = [entry.target ?? entry.op ?? 'request'];
       if (entry.bytes !== undefined) parts.push(formatSize(entry.bytes));
       if (entry.durationMs !== undefined) parts.push(`${entry.durationMs}ms`);
       return parts.join(' · ');
@@ -122,7 +118,7 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
         type="button"
         className={toggleClass}
         onClick={() => setOpen((v) => !v)}
-        title="Share open archives via peer-to-peer link"
+        title="Share open archives via read-only link"
         aria-expanded={open}
         data-testid="share-toggle"
       >
@@ -142,9 +138,6 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
           <path d="M6.8 9l6.4-3.5M6.8 11l6.4 3.5" />
         </svg>
         <span>Share</span>
-        {isActive && share.guests.length > 0 && (
-          <span className={styles.badge}>{share.guests.length}</span>
-        )}
       </button>
 
       {open && (
@@ -152,7 +145,7 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
           {!isActive && (
             <div className={styles.idleBody}>
               <p className={styles.desc}>
-                Share open archives read-only via a direct WebRTC link.
+                Share open archives read-only via a relayed HTTPS link.
               </p>
               {!canStart && disabledHint && (
                 <p className={styles.hint}>{disabledHint}</p>
@@ -175,9 +168,7 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
               <div className={styles.statusRow}>
                 <span className={styles.liveDot} data-starting={share.status === 'starting' || undefined} />
                 <span className={styles.statusText}>
-                  {share.status === 'starting'
-                    ? 'Connecting to signaling…'
-                    : `Live · ${share.guests.length} ${share.guests.length === 1 ? 'guest' : 'guests'}`}
+                  {share.status === 'starting' ? 'Connecting to relay…' : 'Live · sharing read-only'}
                 </span>
                 <button type="button" className={styles.stopBtn} onClick={share.stop}>
                   Stop
@@ -201,22 +192,6 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
               )}
 
               {share.error && <p className={styles.error}>{share.error}</p>}
-
-              {share.guests.length > 0 && (
-                <div className={styles.section}>
-                  <div className={styles.sectionTitle}>Connected</div>
-                  <div className={styles.guestList}>
-                    {share.guests.map((g) => (
-                      <div key={g.id} className={styles.guestRow}>
-                        <span className={styles.guestName}>{g.label}</span>
-                        <span className={styles.guestStats}>
-                          {g.requestCount} req · {formatSize(g.bytesSent)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
 
               <div className={styles.section}>
                 <div className={styles.logHeader}>
@@ -246,7 +221,6 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
                           data-action={entry.action}
                         >
                           <span className={styles.logTime}>{formatTime(entry.at)}</span>
-                          <span className={styles.logGuest}>{entry.guestLabel}</span>
                           <span className={styles.logMsg}>{describeActivity(entry)}</span>
                         </div>
                       ))
@@ -274,7 +248,7 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
       >
         <div className={styles.modalBody}>
           <h2 id="share-warning-title" className={styles.modalTitle}>
-            Start peer-to-peer sharing?
+            Start archive sharing?
           </h2>
           <ul className={styles.warningList}>
             <li>
@@ -283,12 +257,11 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
               (read-only) — until you stop sharing or close this tab.
             </li>
             <li>
-              Direct WebRTC connections expose your IP address and the guest&apos;s IP
-              address to each other.
+              Traffic is TLS-encrypted in transit and relayed through the Cloudflare
+              Worker (not end-to-end encrypted), so the relay can see transferred data.
             </li>
             <li>
-              The invite code is coordinated via the public PeerJS signaling server.
-              Strict NATs or mobile networks may fail without a TURN server.
+              Your IP address and the guest&apos;s IP address are not exposed to each other.
             </li>
           </ul>
           <div className={styles.modalActions}>

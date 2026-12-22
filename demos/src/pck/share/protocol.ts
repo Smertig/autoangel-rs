@@ -1,11 +1,9 @@
-/** PCK viewer share protocol types (layered on `shared/share/session.ts`). */
+/** PCK viewer share manifest types (layered on `shared/share/relay.ts`). */
 
-import type { ShareAppId } from '@shared/share/session';
 import type { PackageSlot } from '../usePackageSlots';
 
-export const PCK_SHARE_APP: ShareAppId = 'pck';
-export const PCK_EVENT_MANIFEST = 'manifest';
-export const PCK_METHOD_GET_FILE = 'get_file';
+export const PCK_OP_MANIFEST = 'manifest';
+export const PCK_OP_FILE = 'file';
 
 export interface RemoteSlotMeta {
   pkgId: number;
@@ -21,13 +19,7 @@ export interface RemoteSlotMeta {
 }
 
 export interface PckManifest {
-  seq: number;
   slots: RemoteSlotMeta[];
-}
-
-export interface GetFileParams {
-  pkgId: number;
-  path: string;
 }
 
 export function toRemoteSlotMeta(slot: PackageSlot): RemoteSlotMeta {
@@ -45,6 +37,32 @@ export function toRemoteSlotMeta(slot: PackageSlot): RemoteSlotMeta {
   };
 }
 
-export function buildPckManifest(seq: number, slots: PackageSlot[]): PckManifest {
-  return { seq, slots: slots.map(toRemoteSlotMeta) };
+export function buildPckManifest(slots: PackageSlot[]): PckManifest {
+  return { slots: slots.map(toRemoteSlotMeta) };
+}
+
+function isValidSlotMeta(value: unknown): value is RemoteSlotMeta {
+  if (typeof value !== 'object' || value === null) return false;
+  const s = value as Record<string, unknown>;
+  return (
+    typeof s.pkgId === 'number' &&
+    Number.isSafeInteger(s.pkgId) &&
+    typeof s.stem === 'string' &&
+    typeof s.colorIndex === 'number' &&
+    Number.isSafeInteger(s.colorIndex) &&
+    typeof s.color === 'string' &&
+    typeof s.version === 'number' &&
+    typeof s.fileCount === 'number' &&
+    typeof s.pckName === 'string' &&
+    typeof s.pckSize === 'number' &&
+    typeof s.fileId === 'string' &&
+    Array.isArray(s.fileList) &&
+    s.fileList.every((p) => typeof p === 'string')
+  );
+}
+
+export function isValidPckManifest(value: unknown): value is PckManifest {
+  if (typeof value !== 'object' || value === null) return false;
+  const m = value as Record<string, unknown>;
+  return Array.isArray(m.slots) && m.slots.every(isValidSlotMeta);
 }
