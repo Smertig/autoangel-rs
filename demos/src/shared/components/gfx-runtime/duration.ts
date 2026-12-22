@@ -3,7 +3,12 @@ import type { ElementBodyKind } from '../gfx/types';
 
 export type DurationElement = Pick<GfxElement, 'body' | 'key_point_set' | 'warp'>
   & Partial<Pick<GfxElement, 'is_dummy' | 'repeat_count' | 'repeat_delay'>>;
-export type GfxLike = { elements: ReadonlyArray<GfxElement>; default_scale?: number; play_speed?: number };
+export type GfxLike = {
+  elements: ReadonlyArray<GfxElement>;
+  default_scale?: number;
+  default_alpha?: number;
+  play_speed?: number;
+};
 export type ResolveGfx = (gfxPath: string) => GfxLike | null;
 export type IsRenderable = (kind: ElementBodyKind) => boolean;
 

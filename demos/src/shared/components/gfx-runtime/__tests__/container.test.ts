@@ -118,6 +118,29 @@ describe('spawnContainerRuntime', () => {
     rt.dispose();
   });
 
+  it("fades the nested GFX with the container's color, its GFX and its own default_alpha", () => {
+    const childEl = { type_id: 120, body: { kind: 'particle' } };
+    const preloadedGfx = new Map<string, unknown>([
+      ['gfx/effects/nested.gfx', { default_alpha: 0.5, elements: [childEl] }],
+    ]);
+    const keypoint = {
+      interpolate_mode: 0, time_span: -1, position: [0, 0, 0], color: 0x33ffffff, scale: 1,
+      direction: [0, 0, 0, 1], rad_2d: 0, controllers: [],
+    };
+    const outer = { value: 1 };
+    const rt = spawnContainerRuntime(containerBody(), containerOpts({
+      preloadedGfx, alpha: outer,
+      element: containerElement({ start_time: 0, keypoints: [keypoint] }),
+    }));
+    const { alpha } = spawnChildMock.mock.calls[0]![1];
+    rt.tick(0.1);
+    expect(alpha.value).toBeCloseTo(0.2 * 0.5);
+    outer.value = 0.5;
+    rt.tick(0.1);
+    expect(alpha.value).toBeCloseTo(0.2 * 0.5 * 0.5);
+    rt.dispose();
+  });
+
   it('starts the nested GFX over on every repeat with loop_flag', () => {
     const disposed: number[] = [];
     spawnChildMock.mockImplementation(() => ({
