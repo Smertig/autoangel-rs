@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildAnimEventMap, clusterEvents, type AnimEvent } from '../event-map';
+import { buildAnimEventMap, clusterEvents, readCoGfxEvents, type AnimEvent } from '../event-map';
 
 function ev(overrides: Partial<AnimEvent> & Pick<AnimEvent, 'type' | 'startTime'>): AnimEvent {
   return {
@@ -41,6 +41,25 @@ const ecmStub = {
     gfx_speed: 0.8,
   }),
 };
+
+describe('readCoGfxEvents', () => {
+  it('returns GFX CoGfx with hook placement and skips other types', () => {
+    const gfx = ecmStub.getEvent();
+    const coGfx = [gfx, { ...gfx, event_type: 101, fx_file_path: 'hum.wav' }];
+    const stub = { coGfxCount: coGfx.length, getCoGfx: (i: number) => coGfx[i] };
+    const evs = readCoGfxEvents(stub);
+    expect(evs).toHaveLength(1);
+    expect(evs[0].filePath).toBe('effects\\spark.gfx');
+    expect(evs[0].hookName).toBe('HH_hand');
+    expect(evs[0].hookOffset).toEqual([1, 2, 3]);
+    expect(evs[0].bindParent).toBe(true);
+    expect(evs[0].gfxScale).toBe(1.5);
+  });
+
+  it('returns nothing for an ECM without CoGfx', () => {
+    expect(readCoGfxEvents({ coGfxCount: 0, getCoGfx: () => undefined })).toEqual([]);
+  });
+});
 
 describe('buildAnimEventMap', () => {
   it('carries all fields end-to-end for matching anim names', () => {

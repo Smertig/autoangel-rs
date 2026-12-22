@@ -1,11 +1,14 @@
 import type * as ThreeModule from 'three';
 import type { PackageView } from '@shared/package';
+import type { AutoangelModule } from '../../../../types/autoangel';
 import type { AnimEvent } from './event-map';
 import type { SkeletonBuildResult } from './animated-assets';
 import type { GfxLike, IsRenderable } from '../../gfx-runtime/duration';
 import type { GfxElementRuntime, PreloadedTexture } from '../../gfx-runtime/types';
 import type { ElementBody } from '../../gfx/types';
-import { spawnElementRuntime, computeElementDurationSec } from '../../gfx-runtime/registry';
+import { spawnElementRuntime, computeElementDurationSec, isRenderableKind } from '../../gfx-runtime/registry';
+import { createGfxEventScheduler } from '../../gfx-runtime/scheduler';
+import { disposePreloadedTextures, preloadGfxGraph } from '../../gfx-runtime/preload';
 import { createNoopRuntime } from '../../gfx-runtime/noop';
 import { attachToHook } from '../../gfx-runtime/hook';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
@@ -80,5 +83,76 @@ export function createSpawnFromPreloaded(
       attachRuntime(rt);
     }
     return createNoopRuntime(THREE);
+  };
+}
+
+/** Running persistent GFX (ECM CoGfx) for one model instance. */
+export interface PersistentGfx {
+  /** Advance every runtime by `dtSec`. */
+  tick(dtSec: number): void;
+  /** Number of live runtimes; 0 once every finite element has finished. */
+  activeCount(): number;
+  /** Test hook: number of CoGfx events spawned. */
+  eventsFired(): number;
+  /** Diagnostics: snapshot of live runtimes. */
+  activeRuntimes(): readonly GfxElementRuntime[];
+  /** Remove every runtime from the scene and free preloaded textures. */
+  dispose(): void;
+}
+
+export interface StartPersistentGfxOptions {
+  three: typeof ThreeModule;
+  wasm: AutoangelModule;
+  pkg: PackageView;
+  skel: Pick<SkeletonBuildResult, 'hooksByName' | 'bonesByName'> | null;
+  sceneRoot: any;
+  camera: any;
+  events: AnimEvent[];
+  kindFilter: (kind: ElementBody['kind']) => boolean;
+}
+
+/**
+ * Preload and spawn ECM CoGfx: effects that live as long as the model, not
+ * tied to any clip. All events fire once, right away; the engine doesn't
+ * restart them, so finite elements simply end while hold-forever ones stay.
+ */
+export async function startPersistentGfx(opts: StartPersistentGfxOptions): Promise<PersistentGfx> {
+  const { three, wasm, pkg, skel, sceneRoot, camera, events, kindFilter } = opts;
+  const resolveGfxPath = (p: string) => pkg.resolveEngine(p, ENGINE_PATH_PREFIXES.gfx);
+  const seeds = events
+    .map((ev) => resolveGfxPath(ev.filePath))
+    .filter((p): p is string => p != null);
+  const { preloadedGfx, preloadedTextures } = await preloadGfxGraph({ wasm, pkg, seeds }) as {
+    preloadedGfx: Map<string, GfxLike>;
+    preloadedTextures: Map<string, PreloadedTexture>;
+  };
+
+  const scheduler = createGfxEventScheduler({
+    events,
+    bones: [],
+    sceneRoot,
+    spawn: createSpawnFromPreloaded({
+      three, pkg, skel, sceneRoot, camera, preloadedGfx, preloadedTextures,
+      isRenderable: (kind) => kindFilter(kind) && isRenderableKind(kind),
+      kindFilter,
+      lookupEffect: (ev) => {
+        const resolved = resolveGfxPath(ev.filePath);
+        const fx = resolved ? preloadedGfx.get(resolved) : null;
+        return fx && resolved ? { fx, resolved } : null;
+      },
+      attachRuntime: (rt) => scheduler.attachRuntime(rt),
+    }),
+  });
+  scheduler.tickToClipTime(Infinity);
+
+  return {
+    tick: (dt) => scheduler.tickRuntimes(dt),
+    activeCount: () => scheduler._activeCount(),
+    eventsFired: () => scheduler._eventsFired(),
+    activeRuntimes: () => scheduler._activeRuntimes(),
+    dispose: () => {
+      scheduler.disposeAll();
+      disposePreloadedTextures(preloadedTextures);
+    },
   };
 }

@@ -15,7 +15,7 @@ import {
 } from './skeleton';
 import { ClipCache, buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
 import { pickDefaultClip } from './animated-assets';
-import { type AnimEvent, buildAnimEventMap, EVENT_GFX, EVENT_SOUND } from './event-map';
+import { type AnimEvent, buildAnimEventMap, readCoGfxEvents, EVENT_GFX, EVENT_SOUND } from './event-map';
 import { getViewer } from './viewer';
 import { mountScene, type LoopMode } from './scene';
 import type { ModelStatePorts } from '../state';
@@ -28,7 +28,7 @@ import { createGfxLoader } from '../../gfx-runtime/loader';
 import { disposePreloadedTextures, preloadGfxGraph } from '../../gfx-runtime/preload';
 import type { DurationContext, GfxLike, IsRenderable } from '../../gfx-runtime/duration';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
-import { createSpawnFromPreloaded } from './gfx-spawn';
+import { createSpawnFromPreloaded, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
 import { ALL_ELEMENT_BODY_KINDS } from '../../gfx/util/kindLabel';
 import type { ElementBodyKind } from '../../gfx/types';
 import type { PreloadedTexture } from '../../gfx-runtime/types';
@@ -66,6 +66,8 @@ export async function renderFromSmd(
     additionalSkins?: { paths: string[]; basePath: string };
     boneScaleInfo?: { entries: BoneScaleData[]; isNew: boolean; baseBone: string | undefined };
     eventMapFromAnimNames?: (animNames: string[]) => Map<string, AnimEvent[]> | undefined;
+    /** ECM CoGfx: persistent effects spawned once, independent of clips. */
+    coGfx?: AnimEvent[];
     source?: { data: Uint8Array; ext: string };
     initialClipName?: string;
     onNavigateToFile?: (path: string) => void;
@@ -184,6 +186,7 @@ export async function renderFromSmd(
 
   // Only use skinning if we have animations to play
   const useSkinning = animNames.length > 0 && skelData != null;
+  const coGfxEvents = opts?.coGfx ?? [];
 
   const { THREE } = getThree();
   const group = new THREE.Group();
@@ -193,7 +196,9 @@ export async function renderFromSmd(
   }
   const totalStats: SkinStats = { verts: 0, tris: 0, meshes: 0, textures: 0 };
 
-  if (useSkinning && skelData) {
+  // CoGfx attach to hooks, which live under the bones — put the bone tree in
+  // the scene even for a static model so the hooks have world transforms.
+  if (skelData && (useSkinning || coGfxEvents.length > 0)) {
     const rootBones = skelData.bones.filter(
       (b: any) => !b.parent || b.parent.type !== 'Bone'
     );
@@ -265,6 +270,36 @@ export async function renderFromSmd(
 
   let gfxKinds: Set<ElementBodyKind> = new Set(ALL_ELEMENT_BODY_KINDS);
   let currentClipName: string | null = initialClip?.name ?? null;
+
+  let coGfx: PersistentGfx | null = null;
+  // Bumped on every restart and on dispose, so a preload that resolves after
+  // being superseded frees its runtimes instead of leaking them into the scene.
+  let coGfxGeneration = 0;
+  const restartCoGfx = async () => {
+    const generation = ++coGfxGeneration;
+    coGfx?.dispose();
+    coGfx = null;
+    if (coGfxEvents.length === 0 || gfxKinds.size === 0) return;
+    let started: PersistentGfx;
+    try {
+      started = await startPersistentGfx({
+        three: THREE,
+        wasm,
+        pkg,
+        skel: skelData,
+        sceneRoot: group,
+        camera: v.camera,
+        events: coGfxEvents,
+        kindFilter: (kind) => gfxKinds.has(kind),
+      });
+    } catch (e) {
+      console.warn('[model] Failed to start CoGfx:', e);
+      return;
+    }
+    if (generation !== coGfxGeneration) { started.dispose(); return; }
+    coGfx = started;
+    v.requestRender();
+  };
 
   let setTotalDur: (t: number) => void = () => {};
 
@@ -499,7 +534,7 @@ export async function renderFromSmd(
   const needsBoneScale = skelData?.bones.some(
     (b: any) => b.userData.wholeScale || b.userData.lenScale,
   );
-  if (v.mixer || needsBoneScale) {
+  if (v.mixer || needsBoneScale || coGfxEvents.length > 0) {
     const animBones = skelData?.bones;
     v.onBeforeRender = () => {
       if (needsBoneScale && animBones) applyBoneScalesToHierarchy(animBones);
@@ -513,6 +548,7 @@ export async function renderFromSmd(
         }
         scheduler.tickRuntimes(dt);
       }
+      coGfx?.tick(dt);
       if (phase === 'TAIL' || phase === 'IDLE_LOOPING') {
         tailElapsedSec += dt;
       }
@@ -524,14 +560,22 @@ export async function renderFromSmd(
 
   // Keep the render loop alive in TAIL so `tailElapsedSec` advances. Pausing
   // takes timeScale to 0; gating here lets the loop fully sleep when paused.
-  v.isAuxAnimating = () => phase === 'TAIL' && (v.mixer?.timeScale ?? 0) > 0;
+  // Live CoGfx runtimes keep it alive too, also for a static model.
+  v.isAuxAnimating = () =>
+    (phase === 'TAIL' && (v.mixer?.timeScale ?? 0) > 0)
+    || ((coGfx?.activeCount() ?? 0) > 0 && (v.mixer?.timeScale ?? 1) > 0);
 
   if (initialClip) void rebuildSchedulerForClip(initialClip.name);
+  void restartCoGfx();
 
   // test-only: read via window.__gfxRuntimeCount in Playwright specs
   if (typeof window !== 'undefined') {
     (window as any).__gfxRuntimeCount = () => scheduler?._activeCount() ?? 0;
     (window as any).__gfxEventsFired = () => scheduler?._eventsFired() ?? 0;
+    (window as any).__coGfxEventsFired = () => coGfx?.eventsFired() ?? 0;
+    // Names of the nodes each live CoGfx runtime is parented to.
+    (window as any).__coGfxAttachPoints = () =>
+      (coGfx?.activeRuntimes() ?? []).map((rt) => rt.root?.parent?.name ?? null);
     // diagnostic: dump every active runtime's mesh tree to console.table
     // (world position/scale, material color/opacity, texture present, etc.)
     (window as any).__gfxRuntimeDump = () => {
@@ -579,6 +623,9 @@ export async function renderFromSmd(
     scheduler?.disposeAll();
     scheduler = null;
     disposeCurrentTextures();
+    coGfxGeneration++;
+    coGfx?.dispose();
+    coGfx = null;
     v.isAuxAnimating = null;
     if (mixerFinishedListener && v.mixer) {
       try { v.mixer.removeEventListener('finished', mixerFinishedListener); } catch { /* mixer already gone */ }
@@ -588,6 +635,8 @@ export async function renderFromSmd(
     if (typeof window !== 'undefined') {
       delete (window as any).__gfxRuntimeCount;
       delete (window as any).__gfxEventsFired;
+      delete (window as any).__coGfxEventsFired;
+      delete (window as any).__coGfxAttachPoints;
       delete (window as any).__gfxRuntimeDump;
     }
     prevDispose();
@@ -637,6 +686,7 @@ export async function renderFromSmd(
           // disabled kinds disappear, and newly-enabled kinds re-fire on the
           // next clip iteration.
           if (currentClipName) void rebuildSchedulerForClip(currentClipName);
+          void restartCoGfx();
         },
       } : undefined,
       warning: skinFallbackWarning,
@@ -697,6 +747,7 @@ export async function renderEcm(
     additionalSkins: { paths: additionalSkinPaths, basePath: ecmPath },
     boneScaleInfo: ecm.boneScaleCount > 0 ? readEcmBoneScales(ecm) : undefined,
     eventMapFromAnimNames: (animNames) => buildAnimEventMap(ecm, animNames),
+    coGfx: readCoGfxEvents(ecm),
     source: { data: ecmData, ext: '.ecm' },
     initialClipName: opts.initialClipName,
     onNavigateToFile: opts.onNavigateToFile,

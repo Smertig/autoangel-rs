@@ -42,6 +42,18 @@ function toAnimEvent(ev: any): AnimEvent | null {
   };
 }
 
+/** Persistent GFX (CoGfx) of an ECM: effects that live as long as the model,
+ *  independent of the playing clip. Non-GFX CoGfx entries are skipped. */
+export function readCoGfxEvents(ecm: any): AnimEvent[] {
+  const result: AnimEvent[] = [];
+  const count: number = ecm.coGfxCount ?? 0;
+  for (let i = 0; i < count; i++) {
+    const ev = toAnimEvent(ecm.getCoGfx(i));
+    if (ev && ev.type === EVENT_GFX) result.push(ev);
+  }
+  return result;
+}
+
 /** Build a map from STCK animation name stem → events from ECM combined actions.
  *  When `animNames` is omitted, every base action name in the ECM is included —
  *  callers can extract from a wasm-owned ECM before STCK discovery and filter

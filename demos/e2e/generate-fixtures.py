@@ -75,10 +75,19 @@ print(f"  right.pck: {(FIXTURES_DIR / 'right.pck').stat().st_size} bytes, {len(r
 # anim-hint default clip) and rewrites its ECM so that clip carries an
 # EventType=100 GFX event at StartTime=50 ms. Bundles a real particle GFX
 # file under the engine-expected gfx\\ prefix so resolveEnginePath finds it.
+#
+# With `co_gfx=True` the same block becomes a persistent CoGfx bound to the
+# Bip01 Head bone instead of a clip event; `drop_clips=True` leaves the
+# tcks_ track set out so the model renders static. `texture_stub` bundles the
+# NPC's own DDS under that gfx texture path, so runtimes that need their
+# texture (particle, decal, grid decal) spawn for real instead of as noops.
 def build_ecm_gfx_fixture(
     out_name: str = "ecm_with_gfx_event.pck",
     src_gfx_rel: str = "particle_point.gfx",
     bundled_gfx_name: str = "particle_point.gfx",
+    co_gfx: bool = False,
+    drop_clips: bool = False,
+    texture_stub: str | None = None,
 ) -> None:
     src_pck = REPO / "test_data" / "packages" / "models_npc_animated.pck"
     src_gfx = REPO / "test_data" / "gfx" / src_gfx_rel
@@ -89,12 +98,12 @@ def build_ecm_gfx_fixture(
     # parse_event. Missing any line here breaks the subsequent-action parse.
     gfx_event_block = "\n".join([
         "EventType: 100",
-        "StartTime: 50",       # fires 50 ms into the clip
+        "StartTime: 0" if co_gfx else "StartTime: 50",  # 50 ms into the clip
         "TimeSpan: -1",        # no auto-dispose
         "Once: 0",
         "FxFileNum: 1",
         f"FxFilePath: {bundled_gfx_name}",
-        "HookName: ",
+        "HookName: Bip01 Head" if co_gfx else "HookName: ",
         "HookOffset: 0.000000, 0.000000, 0.000000",
         "HookYaw: 0.000000",
         "HookPitch: 0.000000",
@@ -121,23 +130,43 @@ def build_ecm_gfx_fixture(
     assert ecm_bytes is not None
 
     text = ecm_bytes.decode("gbk")
-    assert text.count("EventCount: 0") == 1, \
-        "Source ECM shape changed — update build_ecm_gfx_fixture"
-    modified = text.replace("EventCount: 0", "EventCount: 1\n" + gfx_event_block)
+    if co_gfx:
+        # CoGfx events follow the ComActCount line (ECM v66: no audio groups
+        # or particle bones in between).
+        assert text.count("CoGfxNum: 0\r\nComActCount: 1\r\n") == 1, \
+            "Source ECM shape changed — update build_ecm_gfx_fixture"
+        modified = text.replace(
+            "CoGfxNum: 0\r\nComActCount: 1\r\n",
+            "CoGfxNum: 1\r\nComActCount: 1\r\n" + gfx_event_block + "\r\n",
+        )
+    else:
+        assert text.count("EventCount: 0") == 1, \
+            "Source ECM shape changed — update build_ecm_gfx_fixture"
+        modified = text.replace("EventCount: 0", "EventCount: 1\n" + gfx_event_block)
     modified_bytes = modified.encode("gbk")
 
     # Smoke-test the rewrite before packaging.
     parsed = autoangel.read_ecm(modified_bytes)
-    ev = parsed.get_event(0, 0)
-    assert ev.event_type == 100
-    assert ev.fx_file_path == bundled_gfx_name
+    if co_gfx:
+        assert parsed.co_gfx_count == 1
+        assert parsed.co_gfx_fx_file_path(0) == bundled_gfx_name
+        assert parsed.combine_action_count == 1
+    else:
+        ev = parsed.get_event(0, 0)
+        assert ev.event_type == 100
+        assert ev.fx_file_path == bundled_gfx_name
 
     builder = autoangel.PackageBuilder()
     for f in files:
+        if drop_clips and "\\tcks_" in f:
+            continue
         data = modified_bytes if f == ecm_path else pkg.get_file(f)
         if data is not None:
             builder.add_file(f, data)
     builder.add_file(f"gfx\\{bundled_gfx_name}", src_gfx.read_bytes())
+    if texture_stub:
+        dds_path = next(f for f in files if f.endswith(".dds"))
+        builder.add_file(f"gfx\\textures\\{texture_stub}", pkg.get_file(dds_path))
     builder.save(str(out))
     print(f"  {out.name}: {out.stat().st_size} bytes")
 
@@ -180,3 +209,21 @@ build_ecm_gfx_fixture(
     src_gfx_rel="grid_decal_3d.gfx",
     bundled_gfx_name="grid_decal_3d.gfx",
 )
+
+# --- ECM CoGfx fixtures (ecm-co-gfx.spec.ts) ---
+# Persistent CoGfx on the NPC's head bone: once with the NPC's clips (CoGfx
+# must not depend on the playing clip) and once without any track set (static
+# model, like weapons whose only GFX is a CoGfx glow). One of the grid decal's
+# textures is stubbed so at least one runtime is live.
+for out_name, drop_clips in (
+    ("ecm_with_co_gfx.pck", False),
+    ("ecm_with_co_gfx_static.pck", True),
+):
+    build_ecm_gfx_fixture(
+        out_name=out_name,
+        src_gfx_rel="grid_decal_3d.gfx",
+        bundled_gfx_name="grid_decal_3d.gfx",
+        co_gfx=True,
+        drop_clips=drop_clips,
+        texture_stub="纹理\\67黑白新连续纹理.dds",
+    )

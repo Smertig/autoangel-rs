@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-ecm-co-gfx',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Persistent ECM effects (CoGfx)',
+    body: 'Weapon glows and other always-on GFX render in the model viewer and hover preview, also on models without clips.',
+  },
+  {
     id: '2026-12-22-pck-share-references',
     date: '2026-12-22',
     scope: 'pck',
