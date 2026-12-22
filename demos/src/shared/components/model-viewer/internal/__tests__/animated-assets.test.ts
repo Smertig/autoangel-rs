@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { discoverStckPaths } from '@shared/util/model-dependencies';
 import { pickDefaultClip } from '../animated-assets';
 
 vi.mock('@shared/util/model-dependencies', () => ({
@@ -47,5 +48,21 @@ describe('pickDefaultClip', () => {
       pkg: {} as any,
     });
     expect(result.kind).toBe('none');
+  });
+
+  it.each([
+    [['挂点', '死亡'], '死亡'],
+    [['挂点', '死亡', '站立'], '站立'],
+    [['挂点'], '挂点'],
+  ])('opens %j with %s', (names, expected) => {
+    vi.mocked(discoverStckPaths).mockReturnValueOnce(names.map((n) => `tcks_x/${n}.stck`));
+    const result = pickDefaultClip({
+      smdPath: 'foo.smd',
+      smdTcksDir: undefined,
+      smdActions: [],
+      embeddedAnimation: null,
+      pkg: {} as any,
+    });
+    expect(result.defaultClipName).toBe(expected);
   });
 });

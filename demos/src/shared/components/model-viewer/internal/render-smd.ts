@@ -129,6 +129,7 @@ export async function renderFromSmd(
 
   // Discover animation file paths (no parsing yet — clips are loaded lazily on click)
   const animNames: string[] = [];
+  let defaultClipName: string | null = null;
   let loadClip: ((name: string) => Promise<any>) | undefined;
   if (skelData) {
     const clipsSource = pickDefaultClip({
@@ -138,6 +139,7 @@ export async function renderFromSmd(
       embeddedAnimation: skelData.embedded_animation ?? null,
       pkg,
     });
+    defaultClipName = clipsSource.defaultClipName;
 
     if (clipsSource.kind === 'stck') {
       const stckPathByName = new Map(clipsSource.animNames.map((n, i) => [n, clipsSource.stckPaths[i]]));
@@ -254,7 +256,7 @@ export async function renderFromSmd(
       }
       const preferredName = (requestedClipName && animNames.includes(requestedClipName))
         ? requestedClipName
-        : animNames.find((n) => n.includes(PREFERRED_ANIM_HINT)) ?? animNames[0];
+        : defaultClipName!;
       try {
         const clip = await loadClip(preferredName);
         initialClip = { name: preferredName, clip };
