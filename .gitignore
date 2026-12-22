@@ -13,3 +13,4 @@ node_modules
 /demos/model-test
 test-results
 /.worktrees
+.mcp.json
