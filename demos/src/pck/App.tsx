@@ -17,7 +17,7 @@ import { SourceLink } from '@shared/components/SourceLink';
 import { clearHoverCache } from '@shared/components/hover-preview/hoverState';
 import { SharePanel } from '@shared/share/SharePanel';
 import { clearShareCodeFromHash, parseShareCodeFromHash } from '@shared/share/hash';
-import { createPeerJsTransport } from '@shared/share/transports/peerjs';
+import { RELAY_BASE_URL } from '@shared/share/relay';
 import { useShareHost } from '@shared/share/useShareHost';
 import { Breadcrumb } from './components/Breadcrumb';
 import { PackageChipRow } from './components/PackageChipRow';
@@ -27,8 +27,7 @@ import type { TaggedTreeFile } from './merge-tree';
 import { usePackageSlots, type PackageSlot } from './usePackageSlots';
 import { usePackageView } from './usePackageView';
 import { usePckDebugHandle } from './usePckDebugHandle';
-import { configurePckShareHost } from './share/host';
-import { PCK_EVENT_MANIFEST, PCK_SHARE_APP, buildPckManifest } from './share/protocol';
+import { createPckRelayHandler } from './share/host';
 import { useRemotePackageSlots } from './share/useRemotePackageSlots';
 import { useFileIndex, type IndexedSlot } from './index/useFileIndex';
 import { clearAllCachedSlotIndexes } from './index/idb';
@@ -307,25 +306,23 @@ function LocalPckApp() {
   const { mergedTree, slotLookup, pathIndex, pkg } = usePackageView(slots, selectedPkgId, getFile);
   usePckDebugHandle('local', slots, getFile);
 
-  // P2P host sharing (lazy PeerJS transport)
-  const shareTransport = useMemo(() => createPeerJsTransport(), []);
+  // HTTP relay share host
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
-  const manifestSeqRef = useRef(0);
+  const shareHandler = useMemo(
+    () => createPckRelayHandler(() => slotsRef.current, getFile),
+    [getFile],
+  );
 
   const share = useShareHost({
-    app: PCK_SHARE_APP,
-    transport: shareTransport,
-    configure: (session) => configurePckShareHost(session, () => slotsRef.current, getFile),
-    getInitialEvents: () => [
-      { name: PCK_EVENT_MANIFEST, payload: buildPckManifest(++manifestSeqRef.current, slotsRef.current) },
-    ],
+    relayUrl: RELAY_BASE_URL,
+    handler: shareHandler,
   });
 
   useEffect(() => {
     if (share.status !== 'active') return;
-    share.broadcastEvent(PCK_EVENT_MANIFEST, buildPckManifest(++manifestSeqRef.current, slots));
-  }, [share.status, share.broadcastEvent, slots]);
+    share.notifyManifestChanged();
+  }, [share.status, share.notifyManifestChanged, slots]);
 
   // Handle file drop / picker
   const handleDrop = useCallback(
@@ -605,8 +602,12 @@ function LocalPckApp() {
 
         <SharePanel
           share={share}
-          canStart={slots.length > 0}
-          disabledHint="Open a package first to share."
+          canStart={slots.length > 0 && Boolean(RELAY_BASE_URL)}
+          disabledHint={
+            RELAY_BASE_URL
+              ? 'Open a package first to share.'
+              : 'Relay server URL is not configured (VITE_RELAY_URL).'
+          }
         />
 
         <SourceLink
@@ -685,11 +686,10 @@ function LocalPckApp() {
 function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => void }) {
   const { wasmRef, status: wasmStatus, error: wasmError, setError: setWasmError } = useMainWasm();
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
-  const transport = useMemo(() => createPeerJsTransport(), []);
 
   const {
     slots, manifestReceived, connectionState, error: connError, getFile, reconnect,
-  } = useRemotePackageSlots(roomCode, transport);
+  } = useRemotePackageSlots(roomCode, RELAY_BASE_URL);
 
   useEffect(() => {
     if (selectedFile && !slots.some((s) => s.pkgId === selectedFile.pkgId)) {

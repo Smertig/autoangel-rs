@@ -1,14 +1,13 @@
-/** Host-side PCK RPC handler registration (read-only access to open slots). */
+/** Host-side PCK HTTP relay handler (read-only access to open slots). */
 
-import { ShareRpcError, type ShareHostSession } from '@shared/share/session';
+import type { ShareHostHandler } from '@shared/share/relay';
 import { PackageRemovedError, type PackageSlot } from '../usePackageSlots';
-import { PCK_METHOD_GET_FILE, type GetFileParams } from './protocol';
+import { PCK_OP_FILE, PCK_OP_MANIFEST, buildPckManifest } from './protocol';
 
-export function configurePckShareHost(
-  session: ShareHostSession,
+export function createPckRelayHandler(
   getSlots: () => PackageSlot[],
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>,
-): void {
+): ShareHostHandler {
   const fileSetCache = new WeakMap<PackageSlot, Set<string>>();
 
   const getFileSet = (slot: PackageSlot): Set<string> => {
@@ -20,33 +19,64 @@ export function configurePckShareHost(
     return set;
   };
 
-  session.registerMethod(PCK_METHOD_GET_FILE, async (rawParams) => {
-    const params = rawParams as Partial<GetFileParams> | undefined;
-    if (!params || typeof params.pkgId !== 'number' || typeof params.path !== 'string') {
-      throw new ShareRpcError('BAD_PROTOCOL', 'Invalid get_file params');
+  return async (op, query) => {
+    if (op === PCK_OP_MANIFEST) {
+      const json = JSON.stringify(buildPckManifest(getSlots()));
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: json,
+        target: 'package list',
+      };
     }
 
-    const slot = getSlots().find((s) => s.pkgId === params.pkgId);
+    if (op !== PCK_OP_FILE) {
+      return { status: 404, error: `Unknown operation: ${op}`, body: null };
+    }
+
+    const pkgId = Number(query.pkgId);
+    const path = query.path;
+    if (!query.pkgId || !Number.isSafeInteger(pkgId) || typeof path !== 'string' || !path) {
+      return { status: 400, error: 'Invalid file request parameters', body: null };
+    }
+
+    const slot = getSlots().find((s) => s.pkgId === pkgId);
     if (!slot) {
-      throw new ShareRpcError('REMOVED', `Package #${params.pkgId} is no longer open`);
+      return {
+        status: 410,
+        error: `Package #${pkgId} is no longer open`,
+        body: null,
+        target: `#${pkgId}:${path}`,
+      };
     }
 
-    if (!getFileSet(slot).has(params.path)) {
-      throw new ShareRpcError('NOT_FOUND', `File not found in ${slot.pckName}: ${params.path}`);
+    if (!getFileSet(slot).has(path)) {
+      return {
+        status: 404,
+        error: `File not found in ${slot.pckName}: ${path}`,
+        body: null,
+        target: `${slot.pckName}:${path}`,
+      };
     }
 
     try {
-      const data = await getFile(slot.pkgId, params.path);
+      const data = await getFile(slot.pkgId, path);
       return {
-        kind: 'bytes',
-        data,
-        target: `${slot.pckName}:${params.path}`,
+        status: 200,
+        contentType: 'application/octet-stream',
+        body: data,
+        target: `${slot.pckName}:${path}`,
       };
     } catch (err) {
       if (err instanceof PackageRemovedError) {
-        throw new ShareRpcError('REMOVED', `Package ${slot.pckName} was closed`);
+        return {
+          status: 410,
+          error: `Package ${slot.pckName} was closed`,
+          body: null,
+          target: `${slot.pckName}:${path}`,
+        };
       }
       throw err;
     }
-  });
+  };
 }

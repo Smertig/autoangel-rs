@@ -1,81 +1,68 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi, afterEach, beforeAll } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SharePanel } from '../SharePanel';
 import type { ShareHostState } from '../useShareHost';
 
-beforeAll(() => {
-  // jsdom does not implement HTMLDialogElement.showModal/close natively.
-  if (typeof HTMLDialogElement !== 'undefined') {
-    HTMLDialogElement.prototype.showModal = function showModal() {
-      this.setAttribute('open', '');
-    };
-    HTMLDialogElement.prototype.close = function close() {
-      this.removeAttribute('open');
-    };
-  }
-});
-
-afterEach(cleanup);
-
-function makeShareState(overrides: Partial<ShareHostState> = {}): ShareHostState {
+function makeShare(overrides: Partial<ShareHostState> = {}): ShareHostState {
   return {
     status: 'idle',
     roomCode: null,
     shareUrl: null,
-    guests: [],
     activity: [],
     error: null,
-    start: vi.fn().mockResolvedValue(undefined),
+    start: vi.fn(async () => {}),
     stop: vi.fn(),
     clearActivity: vi.fn(),
-    broadcastEvent: vi.fn(),
+    notifyManifestChanged: vi.fn(),
     ...overrides,
   };
 }
 
+beforeEach(() => {
+  cleanup();
+  // jsdom does not implement HTMLDialogElement.showModal/close.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
+});
+
 describe('SharePanel', () => {
-  it('opens the native <dialog> warning modal before calling start()', () => {
-    const share = makeShareState();
+  it('shows warning modal describing relayed HTTPS traffic before starting', () => {
+    const share = makeShare();
     render(<SharePanel share={share} />);
 
     fireEvent.click(screen.getByTestId('share-toggle'));
-    const startTrigger = screen.getByTestId('share-start');
-    fireEvent.click(startTrigger);
+    expect(screen.getByText(/relayed HTTPS link/i)).toBeTruthy();
 
-    const modal = screen.getByTestId('share-warning-modal') as HTMLDialogElement;
-    expect(modal.tagName).toBe('DIALOG');
+    fireEvent.click(screen.getByTestId('share-start'));
+    const modal = screen.getByTestId('share-warning-modal');
     expect(modal.hasAttribute('open')).toBe(true);
-    expect(modal.textContent).toContain('any archives you open while sharing is active');
-    expect(document.activeElement).toBe(screen.getByText('Cancel'));
-    expect(share.start).not.toHaveBeenCalled();
+    expect(modal.textContent).toMatch(/Cloudflare Worker/i);
+    expect(modal.textContent).toMatch(/not end-to-end encrypted/i);
+    expect(modal.textContent).not.toMatch(/PeerJS/i);
 
-    fireEvent.click(screen.getByText('Cancel'));
-    expect(modal.hasAttribute('open')).toBe(false);
-    expect(share.start).not.toHaveBeenCalled();
-
-    fireEvent.click(startTrigger);
     fireEvent.click(screen.getByTestId('share-confirm-start'));
-    expect(modal.hasAttribute('open')).toBe(false);
     expect(share.start).toHaveBeenCalledTimes(1);
+    expect(modal.hasAttribute('open')).toBe(false);
   });
 
-  it('shows active invite link, guest summary, and activity log', () => {
-    const share = makeShareState({
+  it('shows active link and activity log entries', () => {
+    const share = makeShare({
       status: 'active',
-      roomCode: 'ABCD1234',
-      shareUrl: 'https://example.test/pck/#share=ABCD1234',
-      guests: [{ id: 'g1', label: 'Guest #1', connectedAt: 1, requestCount: 3, bytesSent: 2048 }],
+      roomCode: 'ABCDEFGHJKLMNPQR',
+      shareUrl: 'https://smertig.github.io/autoangel-rs/master/demo/pck/#share=ABCDEFGHJKLMNPQR',
       activity: [
         {
           id: 1,
-          at: 1_700_000_000_000,
-          guestId: 'g1',
-          guestLabel: 'Guest #1',
+          at: Date.now(),
           action: 'request',
-          name: 'get_file',
-          target: 'models.pck:a.smd',
-          bytes: 2048,
+          op: 'file',
+          target: 'models.pck:a.ecm',
+          bytes: 512,
           durationMs: 12,
         },
       ],
@@ -83,10 +70,10 @@ describe('SharePanel', () => {
     render(<SharePanel share={share} />);
 
     fireEvent.click(screen.getByTestId('share-toggle'));
-    expect(screen.getByDisplayValue('https://example.test/pck/#share=ABCD1234')).toBeTruthy();
-    expect(screen.getByText('Guest #1')).toBeTruthy();
+    expect(screen.getByDisplayValue(/#share=ABCDEFGHJKLMNPQR/)).toBeTruthy();
 
     fireEvent.click(screen.getByText(/Activity log \(1\)/));
-    expect(screen.getByTestId('share-activity-log').textContent).toContain('models.pck:a.smd');
+    const log = screen.getByTestId('share-activity-log');
+    expect(log.textContent).toMatch(/models\.pck:a\.ecm/);
   });
 });

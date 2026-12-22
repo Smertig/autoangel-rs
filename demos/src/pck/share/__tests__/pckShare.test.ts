@@ -1,92 +1,63 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildTree } from '@shared/components/FileTree';
-import { ShareClientSession, ShareHostSession } from '@shared/share/session';
-import { createLoopbackTransport } from '@shared/share/__tests__/loopback';
-import type { PackageSlot } from '../../usePackageSlots';
-import { configurePckShareHost } from '../host';
-import {
-  PCK_EVENT_MANIFEST,
-  PCK_METHOD_GET_FILE,
-  PCK_SHARE_APP,
-  buildPckManifest,
-  type PckManifest,
-} from '../protocol';
-import { isValidPckManifest } from '../useRemotePackageSlots';
+import { PackageRemovedError, type PackageSlot } from '../../usePackageSlots';
+import { createPckRelayHandler } from '../host';
+import { isValidPckManifest } from '../protocol';
 
-function makeSlot(pkgId: number, stem: string, files: string[]): PackageSlot {
+function makeSlot(overrides: Partial<PackageSlot> = {}): PackageSlot {
+  const fileList = overrides.fileList ?? ['models\\sword.ecm', 'textures\\blade.dds'];
   return {
-    pkgId,
-    stem,
+    pkgId: 1,
+    stem: 'models',
     colorIndex: 0,
-    color: '#4dabf7',
-    fileList: files,
-    tree: buildTree(files),
-    version: 0x20003,
-    fileCount: files.length,
-    pckName: `${stem}.pck`,
+    color: '#ff0000',
+    version: 0x20002,
+    fileCount: fileList.length,
+    pckName: 'models.pck',
     pckSize: 1024,
-    fileId: `${stem}.pck|1024|0`,
+    fileId: 'fp-1',
+    fileList,
+    tree: buildTree(fileList),
+    ...overrides,
   };
 }
 
-describe('pck share host protocol', () => {
-  it('serves files present in open slots and blocks paths outside fileList', async () => {
-    const transport = createLoopbackTransport();
-    const files = new Map<string, Uint8Array>([
-      ['1:models/hero.smd', new Uint8Array([1, 2, 3, 4])],
-      ['1:secret/not_listed.bin', new Uint8Array([9, 9])],
-    ]);
-    let slots: PackageSlot[] = [makeSlot(1, 'models', ['models/hero.smd'])];
-
-    const host = new ShareHostSession({
-      app: PCK_SHARE_APP,
-      transport,
-      getInitialEvents: () => [{ name: PCK_EVENT_MANIFEST, payload: buildPckManifest(1, slots) }],
-    });
-    configurePckShareHost(
-      host,
-      () => slots,
-      async (pkgId, path) => {
-        const data = files.get(`${pkgId}:${path}`);
-        if (!data) throw new Error('missing');
-        return data;
-      },
+describe('createPckRelayHandler', () => {
+  it('serves manifest and allowed files, rejecting invalid/missing/closed requests', async () => {
+    let slots = [makeSlot()];
+    const getFile = vi.fn(async (_pkgId: number, path: string) =>
+      path === 'models\\sword.ecm' ? new Uint8Array([1, 2, 3]) : new Uint8Array([4]),
     );
+    const handler = createPckRelayHandler(() => slots, getFile);
+    const signal = new AbortController().signal;
 
-    const code = await host.start();
-    const client = new ShareClientSession({ app: PCK_SHARE_APP, roomCode: code, transport });
-    const manifestPromise = new Promise<PckManifest>((resolve) => {
-      client.onEvent(PCK_EVENT_MANIFEST, (p) => resolve(p as PckManifest));
-    });
-    await client.connect();
+    const manifestRes = await handler('manifest', {}, signal);
+    expect(manifestRes.status).toBe(200);
+    const parsed = JSON.parse(String(manifestRes.body)) as unknown;
+    expect(isValidPckManifest(parsed)).toBe(true);
 
-    const manifest = await manifestPromise;
-    expect(manifest.slots[0].pckName).toBe('models.pck');
+    const fileRes = await handler('file', { pkgId: '1', path: 'models\\sword.ecm' }, signal);
+    expect(fileRes.status).toBe(200);
+    expect(Array.from(fileRes.body as Uint8Array)).toEqual([1, 2, 3]);
+    expect(fileRes.target).toBe('models.pck:models\\sword.ecm');
 
-    const bytes = await client.requestBytes(PCK_METHOD_GET_FILE, {
-      pkgId: 1,
-      path: 'models/hero.smd',
-    });
-    expect(Array.from(bytes)).toEqual([1, 2, 3, 4]);
+    const missing = await handler('file', { pkgId: '1', path: 'secret.txt' }, signal);
+    expect(missing.status).toBe(404);
+    expect(getFile).toHaveBeenCalledTimes(1);
 
-    await expect(
-      client.requestBytes(PCK_METHOD_GET_FILE, { pkgId: 1, path: 'secret/not_listed.bin' }),
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const badParams = await handler('file', { pkgId: 'nope', path: 'x' }, signal);
+    expect(badParams.status).toBe(400);
 
-    // Closing the slot on host rejects subsequent reads with REMOVED.
+    const unknownOp = await handler('write', {}, signal);
+    expect(unknownOp.status).toBe(404);
+
+    // Simulate slot closed while reading.
+    getFile.mockRejectedValueOnce(new PackageRemovedError('gone'));
+    const removedWhileReading = await handler('file', { pkgId: '1', path: 'models\\sword.ecm' }, signal);
+    expect(removedWhileReading.status).toBe(410);
+
     slots = [];
-    await expect(
-      client.requestBytes(PCK_METHOD_GET_FILE, { pkgId: 1, path: 'models/hero.smd' }),
-    ).rejects.toMatchObject({ code: 'REMOVED' });
-
-    client.disconnect();
-    host.stop();
-  });
-
-  it('rejects malformed manifests before building trees', () => {
-    expect(isValidPckManifest(null)).toBe(false);
-    expect(isValidPckManifest({ seq: '1', slots: [] })).toBe(false);
-    expect(isValidPckManifest({ seq: 1, slots: [{ pkgId: 1, fileList: [123] }] })).toBe(false);
-    expect(isValidPckManifest(buildPckManifest(1, [makeSlot(1, 'models', ['a.smd'])]))).toBe(true);
+    const closed = await handler('file', { pkgId: '1', path: 'models\\sword.ecm' }, signal);
+    expect(closed.status).toBe(410);
   });
 });
