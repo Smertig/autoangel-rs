@@ -44,6 +44,7 @@ export function buildBirth(
     r, g, b, a, scale, rot,
     age: 0, ttl: cfg.ttl,
     atlasFrame,
+    oldX: 0, oldY: 0, oldZ: 0, // set by the first tick
     baseColor,
     baseScale: scale,
   };

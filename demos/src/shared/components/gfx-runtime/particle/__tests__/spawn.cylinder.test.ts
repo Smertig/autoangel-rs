@@ -26,8 +26,6 @@ function makeCfg(
     atlasCols: 1,
     atlasFrames: 1,
     initRandomTexture: false,
-    particleWidth: 1,
-    particleHeight: 1,
     shape: {
       kind: 'cylinder',
       areaSize: [1, 2, 0.5],

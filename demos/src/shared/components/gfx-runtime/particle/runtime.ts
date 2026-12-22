@@ -68,7 +68,7 @@ export function spawnParticleRuntime(
   } else {
     const preTex = resolvePreloadedTexture(element.tex_file, opts.pkg, opts.preloadedTextures, 'particle');
     if (!preTex) return createNoopRuntime(THREE);
-    mesh = createParticleMesh(cfg, {
+    mesh = createParticleMesh(cfg, body, {
       texture: preTex,
       srcBlend: d3dBlendToThreeFactor(element.src_blend, THREE),
       dstBlend: d3dBlendToThreeFactor(element.dest_blend, THREE),
