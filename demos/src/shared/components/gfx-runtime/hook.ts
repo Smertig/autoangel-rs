@@ -18,7 +18,11 @@ export type AttachPointResolver = (name: string) => any | undefined;
 
 /**
  * Parent `root` to the appropriate node based on `spec`. Mutates `root`'s
- * parent + local transform.
+ * parent + local transform; `root.scale` stays the caller's.
+ *
+ * Like the engine's `CalcGfxParentTM`, the event offset and rotation are
+ * relative to the attachment point, or to the model itself (`sceneRoot`) when
+ * the event names no hook.
  *
  * The engine composes the hook rotation as RotX(pitch) * RotY(yaw) * RotZ(rot)
  * with D3D row vectors: pitch is applied to the effect first, roll last. In
@@ -32,32 +36,11 @@ export function attachToHook(
   findAttachPoint: AttachPointResolver,
   sceneRoot: any,
 ): void {
-  const attachPoint = spec.hookName ? findAttachPoint(spec.hookName) : undefined;
-
-  if (spec.bindParent && attachPoint) {
-    root.position.set(spec.hookOffset[0], spec.hookOffset[1], spec.hookOffset[2]);
-    root.rotation.set(spec.hookPitch, spec.hookYaw, spec.hookRot, 'ZYX');
-    attachPoint.add(root);
-    return;
-  }
-
-  if (!attachPoint) {
-    sceneRoot.add(root);
-    return;
-  }
-
-  // Freeze at spawn location — bake the attachment point's current world
-  // transform onto root so subsequent bone motion doesn't drag the effect.
-  attachPoint.updateMatrixWorld(true);
-  root.matrix.copy(attachPoint.matrixWorld);
-  root.matrix.decompose(root.position, root.quaternion, root.scale);
-  // TODO: hookOffset is in bone-local space; the correct transform applies
-  // bone's rotation before adding to world position. Current naive add is
-  // exact only when the bone is unrotated. Milestone B fixtures usually have
-  // zero offset; revisit when a real ECM surfaces the problem.
-  root.position.x += spec.hookOffset[0];
-  root.position.y += spec.hookOffset[1];
-  root.position.z += spec.hookOffset[2];
-  // TODO: also compose hookYaw/Pitch/Rot with the snapshot rotation.
-  sceneRoot.add(root);
+  const attachPoint = (spec.hookName ? findAttachPoint(spec.hookName) : undefined) ?? sceneRoot;
+  root.position.set(spec.hookOffset[0], spec.hookOffset[1], spec.hookOffset[2]);
+  root.rotation.set(spec.hookPitch, spec.hookYaw, spec.hookRot, 'ZYX');
+  attachPoint.add(root);
+  // Freeze at the spawn location: `attach` keeps the world transform, so
+  // subsequent bone motion doesn't drag the effect.
+  if (!spec.bindParent) sceneRoot.attach(root);
 }
