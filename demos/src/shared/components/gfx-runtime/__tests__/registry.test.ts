@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { spawnElementRuntime, elementSkipReason, RENDERABLE_KINDS } from '../registry';
-import { minimalParticleBody, minimalSpawnOpts } from './_fixtures';
+import {
+  spawnElementRuntime, computeElementDurationSec, elementSkipReason, isRenderableKind, RENDERABLE_KINDS,
+} from '../registry';
+import { minimalParticleBody, minimalParticleElement, minimalSpawnOpts } from './_fixtures';
 
 describe('spawnElementRuntime', () => {
   it('routes particle kind to particle spawner', () => {
@@ -26,6 +28,23 @@ describe('spawnElementRuntime', () => {
     expect(r.root).toBeInstanceOf(THREE.Group);
     expect(r.root.children.length).toBe(0);
     r.dispose();
+  });
+});
+
+describe('dummy elements', () => {
+  const dummy = { ...minimalParticleElement(), is_dummy: 1 };
+
+  it('draw nothing on their own', () => {
+    const r = spawnElementRuntime(dummy.body, minimalSpawnOpts(THREE, { element: dummy }));
+    expect(r.root.children.length).toBe(0);
+    expect(elementSkipReason(dummy)).toBe('particle template');
+  });
+
+  it('add nothing to the effect duration', () => {
+    const kps = { start_time: 0, keypoints: [{ time_span: 2000 }] };
+    const ctx = { resolve: () => null, visiting: new Set<string>(), isRenderable: isRenderableKind };
+    expect(computeElementDurationSec({ ...dummy, key_point_set: kps }, ctx)).toBe(0);
+    expect(computeElementDurationSec({ ...dummy, is_dummy: 0, key_point_set: kps }, ctx)).toBe(2);
   });
 });
 
