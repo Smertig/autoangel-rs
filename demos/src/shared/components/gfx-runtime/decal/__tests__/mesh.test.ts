@@ -120,7 +120,6 @@ function sample(overrides: Partial<any> = {}) {
     scale: 1,
     direction: [0, 0, 0, 1] as [number, number, number, number],
     rad2d: 0,
-    normalized: 0,
     ...overrides,
   };
 }

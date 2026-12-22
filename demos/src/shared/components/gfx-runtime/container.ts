@@ -1,7 +1,7 @@
 import { spawnElementRuntime, computeElementDurationSec } from './registry';
 import { createAnimatedGroupPair } from './animated-group';
 import { ENGINE_PATH_PREFIXES } from '../gfx/util/resolveEnginePath';
-import { type DurationContext, type DurationElement, keyPointSetDurationSec } from './duration';
+import { type DurationContext, type DurationElement, keyPointsDurationSec, repeatPasses } from './duration';
 import type { ElementBody } from '../gfx/types';
 import type { GfxElementRuntime, SpawnOpts } from './types';
 
@@ -11,7 +11,7 @@ export function computeContainerDurationSec(
   el: DurationElement,
   ctx: DurationContext,
 ): number {
-  const ownDur = keyPointSetDurationSec(el.key_point_set);
+  const ownDur = keyPointsDurationSec(el);
   if (el.body.kind !== 'container') return ownDur;
   const path = el.body.gfx_path;
   if (!path) return ownDur;
@@ -34,7 +34,7 @@ export function computeContainerDurationSec(
  * Runtime for GfxContainer elements (type 200). Mounts one child runtime per
  * element of the preloaded nested GFX synchronously. Mirrors
  * `A3DGFXContainer::TickAnimation` for the common case; skipped for this
- * milestone: loop_flag nested-restart, out_color tint, dummy_use_g_scale.
+ * milestone: out_color tint, dummy_use_g_scale.
  */
 export function spawnContainerRuntime(
   body: ContainerBody,
@@ -43,10 +43,13 @@ export function spawnContainerRuntime(
   const { outer, animated, animator } = createAnimatedGroupPair(
     opts.three, opts.element, opts.gfxScale,
   );
-  const children: GfxElementRuntime[] = [];
+  let children: GfxElementRuntime[] = [];
+  let pass = 0;
   let elapsedMs = 0;
   let elapsedSec = 0;
+  const restarts = body.loop_flag && animator != null && repeatPasses(opts.element.repeat_count) > 1;
 
+  let spawnChildren = () => {};
   const resolved = opts.pkg.resolveEngine(body.gfx_path, ENGINE_PATH_PREFIXES.gfx);
   const preloaded = resolved ? opts.preloadedGfx?.get(resolved) : null;
   const cycle = resolved != null && (opts.visiting?.has(resolved) ?? false);
@@ -57,19 +60,22 @@ export function spawnContainerRuntime(
   } else if (preloaded && resolved) {
     const visiting = new Set(opts.visiting ?? []);
     visiting.add(resolved);
-    for (const el of (preloaded as any).elements ?? []) {
-      const rt = spawnElementRuntime(el.body, {
-        ...opts,
-        element: el,
-        siblings: (preloaded as any).elements,
-        // `outer` already carries the scale of the enclosing GFX.
-        gfxScale: (preloaded as any).default_scale ?? 1,
-        gfxSpeed: opts.gfxSpeed * (body.play_speed ?? 1),
-        visiting,
-      });
-      animated.add(rt.root);
-      children.push(rt);
-    }
+    spawnChildren = () => {
+      for (const el of (preloaded as any).elements ?? []) {
+        const rt = spawnElementRuntime(el.body, {
+          ...opts,
+          element: el,
+          siblings: (preloaded as any).elements,
+          // `outer` already carries the scale of the enclosing GFX.
+          gfxScale: (preloaded as any).default_scale ?? 1,
+          gfxSpeed: opts.gfxSpeed * (body.play_speed ?? 1),
+          visiting,
+        });
+        animated.add(rt.root);
+        children.push(rt);
+      }
+    };
+    spawnChildren();
   }
 
   return {
@@ -78,6 +84,15 @@ export function spawnContainerRuntime(
       elapsedMs += dt * 1000 * opts.gfxSpeed;
       elapsedSec += dt;
       animator?.tickTo(elapsedMs, animated);
+      if (!animated.visible) return;
+      if (animator && animator.pass() !== pass) {
+        pass = animator.pass();
+        if (body.loop_flag) {
+          for (const c of children) c.dispose();
+          children = [];
+          spawnChildren();
+        }
+      }
       for (const c of children) c.tick(dt);
     },
     dispose() {
@@ -89,6 +104,9 @@ export function spawnContainerRuntime(
       if (opts.timeSpanSec !== undefined && elapsedSec >= opts.timeSpanSec) {
         return true;
       }
+      if (animator?.finished()) return true;
+      // The next repeat starts the children over.
+      if (restarts) return false;
       for (const c of children) {
         if (!c.finished?.()) return false;
       }

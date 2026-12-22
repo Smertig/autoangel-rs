@@ -1,5 +1,5 @@
 import type { BufferAttribute, Mesh, Texture } from 'three';
-import type { Sample } from '../../gfx/util/keypointTrack';
+import type { Sample } from '../../gfx/util/keypointApply';
 import { decalBlendingProps } from '../decal/blend';
 import { createElementTexture, type ElementTexture } from '../element-texture';
 import { argbChannels, argbLerp } from '../../gfx/util/argb';

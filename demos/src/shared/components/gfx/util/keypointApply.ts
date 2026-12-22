@@ -1,5 +1,13 @@
 import type { Object3D } from 'three';
-import type { Sample } from './keypointTrack';
+
+/** Current values of an element's keypoint channels. */
+export interface Sample {
+  color: number;
+  position: [number, number, number];
+  scale: number;
+  direction: [number, number, number, number];
+  rad2d: number;
+}
 
 /**
  * Apply a KeyPointSet `Sample`'s transform channels (position, scale,

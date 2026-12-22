@@ -1,6 +1,6 @@
 import type { FieldRow } from '../fieldPanel';
 import { BoolDot, ColorSwatch, MonoNum, Vec3 } from '../formatters';
-import { buildTrack } from '../util/keypointTrack';
+import { summarizeTrack } from '../util/keypointTrack';
 import type { ElementBody, GfxElement, ViewerCtx } from '../types';
 import styles from './light.module.css';
 
@@ -11,7 +11,7 @@ export function buildLightRows(
   element: GfxElement,
   _ctx: ViewerCtx,
 ): FieldRow[] {
-  const track = buildTrack(element.key_point_set);
+  const track = summarizeTrack(element.key_point_set);
 
   const rows: FieldRow[] = [
     { label: 'type', value: <MonoNum value={body.light_type} /> },
@@ -30,14 +30,14 @@ export function buildLightRows(
     { label: 'phi', value: <MonoNum value={body.phi} /> },
     { label: 'attenuation', value: <Vec3 value={[body.attenuation0, body.attenuation1, body.attenuation2]} /> },
   ];
-  if (track.colors.length > 0) {
+  if (track.count > 0) {
     rows.push({ divider: true });
     rows.push({ label: 'kp_start', value: <MonoNum value={track.startTimeMs} /> });
-    rows.push({ label: 'kp_count', value: <MonoNum value={track.colors.length} /> });
+    rows.push({ label: 'kp_count', value: <MonoNum value={track.count} /> });
     rows.push({
       label: 'kp_duration',
-      value: track.loopable
-        ? <MonoNum value={track.loopDurationMs} />
+      value: track.passMs !== null
+        ? <MonoNum value={track.passMs} />
         : <span className={styles.holdForever}>∞ (hold)</span>,
     });
   }

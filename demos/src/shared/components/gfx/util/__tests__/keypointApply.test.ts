@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { applyKeypointTransform } from '../keypointApply';
-import type { Sample } from '../keypointTrack';
+import { applyKeypointTransform, type Sample } from '../keypointApply';
 
 function sample(overrides: Partial<Sample> = {}): Sample {
   return {
@@ -10,7 +9,6 @@ function sample(overrides: Partial<Sample> = {}): Sample {
     scale: 2.5,
     direction: [0, 0, 0, 1],
     rad2d: 0,
-    normalized: 0,
     ...overrides,
   };
 }

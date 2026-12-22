@@ -2,7 +2,7 @@ import { createAnimatedGroupPair } from '../animated-group';
 import { createNoopRuntime } from '../noop';
 import { createRibbonMesh, type Vec3 } from '../ribbon';
 import { resolvePreloadedTexture } from '../texture';
-import { type DurationContext, type DurationElement, keyPointSetDurationSec } from '../duration';
+import { type DurationContext, type DurationElement, keyPointsDurationSec } from '../duration';
 import { createGrowth } from './growth';
 import { createNoise } from './noise';
 import {
@@ -17,7 +17,7 @@ export function computeLightningDurationSec(
   el: DurationElement,
   _ctx: DurationContext,
 ): number {
-  return keyPointSetDurationSec(el.key_point_set);
+  return keyPointsDurationSec(el);
 }
 
 /**
@@ -57,8 +57,6 @@ export function spawnLightningRuntime(
   const growth = path.curved ? createGrowth(body, kps, path.points.length) : null;
   const noise = createNoise(fields.noise_ctrl, Math.random);
   const intervalMs = Math.max(MIN_INTERVAL_MS, fields.interval);
-  // 0 without keypoints, Infinity when the last one holds forever.
-  const loopMs = keyPointSetDurationSec(kps) * 1000 - (kps?.start_time ?? 0);
 
   const widthMid = fields.width_mid ?? (fields.width_start + fields.width_end) / 2;
   const alphaStart = fields.alpha_start ?? 1;
@@ -120,6 +118,8 @@ export function spawnLightningRuntime(
       elapsed += dt;
       elapsedMs += dt * opts.gfxSpeed * 1000;
       const sample = animator?.tickTo(elapsedMs, animated);
+      // A curve hangs on `outer`, which the animator doesn't hide.
+      ribbon.object3D.visible = animated.visible;
       // The engine leaves the keypoint scale out of the ends' transform; it
       // only widens the bolt.
       animated.scale.setScalar(1);
@@ -130,7 +130,7 @@ export function spawnLightningRuntime(
         shake = step;
         offsets = buildOffsets(path, fields, noise, Math.random);
       }
-      const localMs = loopMs > 0 ? elapsedMs % loopMs : elapsedMs;
+      const localMs = animator?.passMs() ?? elapsedMs;
       const { first, end } = growth?.range(localMs) ?? { first: 0, end: path.points.length };
       const rows = writeRows(first, end, localMs, sample?.scale ?? 1);
       ribbon.commit(rows, sample?.color ?? 0xffffffff, opts.alpha?.value ?? 1, elapsedMs);
@@ -139,6 +139,7 @@ export function spawnLightningRuntime(
       ribbon.dispose();
       outer.removeFromParent();
     },
-    finished: () => opts.timeSpanSec !== undefined && elapsed >= opts.timeSpanSec,
+    finished: () => (animator?.finished() ?? false)
+      || (opts.timeSpanSec !== undefined && elapsed >= opts.timeSpanSec),
   };
 }

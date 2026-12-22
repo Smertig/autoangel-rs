@@ -31,7 +31,7 @@ describe('spawnParticleRuntime', () => {
       start_time: 0,
       keypoints: [
         {
-          time_span: 0,
+          time_span: 100,
           interpolate_mode: 1,
           color: 0xffffffff,
           position: [0, 0, 0],

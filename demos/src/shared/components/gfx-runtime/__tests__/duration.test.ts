@@ -51,6 +51,15 @@ describe('computeElementDurationSec (registry dispatch)', () => {
     expect(computeElementDurationSec(el, ctx())).toBeCloseTo(2.0);
   });
 
+  it('counts repeats and the delays between them', () => {
+    const body = { quota: 1, particle_width: 1, particle_height: 1,
+      three_d_particle: false, facing: 0, emitter: {} };
+    const el = { ...noKps('particle', body), repeat_count: 3, repeat_delay: 100 };
+    expect(computeElementDurationSec(withKps(el, 200, [500]), ctx())).toBeCloseTo(1.9);
+    expect(computeElementDurationSec(withKps({ ...el, repeat_count: -1 }, 0, [500]), ctx()))
+      .toBe(Infinity);
+  });
+
   it('returns Infinity for a -1 (hold forever) span', () => {
     const el = withKps(noKps('particle', { quota: 1, particle_width: 1, particle_height: 1,
       three_d_particle: false, facing: 0, emitter: {} }), 0, [-1]);

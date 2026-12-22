@@ -396,7 +396,7 @@ export async function renderFromSmd(
     disposeCurrentTextures();
     currentTextures = preloadedTextures;
 
-    // Hold-forever elements yield Infinity from keyPointSetDurationSec; treat
+    // Hold-forever elements yield Infinity from keyPointsDurationSec; treat
     // them as a no-loop signal — the engine doesn't restart persistent GFX.
     // Scrubber range comes from the *finite* events only so the scrubber
     // stays usable; the loop-wrap predicate becomes unsatisfiable.

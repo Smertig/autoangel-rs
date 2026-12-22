@@ -25,6 +25,6 @@ export function createAnimatedGroupPair(
   outer.scale.setScalar(gfxScale);
   const animated = new three.Group();
   outer.add(animated);
-  const animator = createKeypointAnimator(element.key_point_set);
+  const animator = createKeypointAnimator(element);
   return { outer, animated, animator };
 }

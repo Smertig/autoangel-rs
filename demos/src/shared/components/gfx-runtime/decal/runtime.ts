@@ -2,7 +2,7 @@ import { createAnimatedGroupPair } from '../animated-group';
 import { createNoopRuntime } from '../noop';
 import { createDecalMesh } from './mesh';
 import { resolvePreloadedTexture } from '../texture';
-import { type DurationContext, type DurationElement, keyPointSetDurationSec } from '../duration';
+import { type DurationContext, type DurationElement, keyPointsDurationSec } from '../duration';
 import type { ElementBody } from '../../gfx/types';
 import type { GfxElementRuntime, SpawnOpts } from '../types';
 
@@ -12,7 +12,7 @@ export function computeDecalDurationSec(
   el: DurationElement,
   _ctx: DurationContext,
 ): number {
-  return keyPointSetDurationSec(el.key_point_set);
+  return keyPointsDurationSec(el);
 }
 
 /**
@@ -62,6 +62,6 @@ export function spawnDecalRuntime(
       decal.dispose();
       outer.removeFromParent?.();
     },
-    finished: () => finished,
+    finished: () => finished || (animator?.finished() ?? false),
   };
 }

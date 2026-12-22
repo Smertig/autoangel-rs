@@ -124,7 +124,14 @@ describe('growing lightning_ex', () => {
   it('starts over when the keypoints loop', () => {
     const still = body({ is_tail_disappear: false });
     expect(run(still, kps(500, curve), 0.45).rows).toBe(4);
-    expect(run(still, kps(500, curve), 0.72).rows).toBe(2);
+    const looped = { ...minimalParticleElement(), body: still, key_point_set: kps(500, curve), repeat_count: -1 };
+    expect(run(still, looped.key_point_set, 0.72, { element: looped }).rows).toBe(2);
+  });
+
+  it('disappears for good after the last repeat', () => {
+    const { rt, mesh } = run(body(), kps(500, curve), 0.72);
+    expect(mesh.visible).toBe(false);
+    expect(rt.finished!()).toBe(true);
   });
 });
 
