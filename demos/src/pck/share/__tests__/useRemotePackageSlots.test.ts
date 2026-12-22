@@ -140,3 +140,39 @@ describe('useRemotePackageSlots reconnect', () => {
     expect(result.current.connectionState).toBe('disconnected');
   });
 });
+
+describe('useRemotePackageSlots index', () => {
+  it('follows the host indexing flag, treating its absence as off', async () => {
+    manifestOk();
+    const { result } = render();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.indexingEnabled).toBe(false);
+
+    fetchRelay.mockResolvedValueOnce(
+      new Response(JSON.stringify({ ...MANIFEST, indexingEnabled: true })),
+    );
+    act(() => subscriptions[0].onManifestChanged?.());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.indexingEnabled).toBe(true);
+  });
+
+  it('getRefs() asks the host for one path and rejects malformed replies', async () => {
+    manifestOk();
+    const { result } = render();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    const refs = { outgoing: [], incoming: [] };
+    fetchRelay.mockResolvedValueOnce(new Response(JSON.stringify(refs)));
+    await expect(result.current.getRefs('a.ecm')).resolves.toEqual(refs);
+    expect(fetchRelay).toHaveBeenLastCalledWith(
+      'https://relay.example.com',
+      'ROOM',
+      'refs',
+      { path: 'a.ecm' },
+      expect.anything(),
+    );
+
+    fetchRelay.mockResolvedValueOnce(new Response(JSON.stringify({ outgoing: [] })));
+    await expect(result.current.getRefs('a.ecm')).rejects.toThrow(/invalid references/);
+  });
+});

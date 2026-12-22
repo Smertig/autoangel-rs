@@ -8,7 +8,14 @@ import {
   subscribeRelayEvents,
 } from '@shared/share/relay';
 import { PackageRemovedError, type PackageSlot } from '../usePackageSlots';
-import { PCK_OP_FILE, PCK_OP_MANIFEST, isValidPckManifest } from './protocol';
+import {
+  PCK_OP_FILE,
+  PCK_OP_MANIFEST,
+  PCK_OP_REFS,
+  isValidPckManifest,
+  isValidPckRefs,
+  type PckRefs,
+} from './protocol';
 import { useTransfers, type TransferState } from './transfers';
 
 export type RemoteConnectionState =
@@ -28,6 +35,8 @@ export interface RemoteRetryState {
 export interface UseRemotePackageSlotsResult {
   slots: PackageSlot[];
   manifestReceived: boolean;
+  /** Whether the host has reference indexing on, so {@link UseRemotePackageSlotsResult.getRefs} works. */
+  indexingEnabled: boolean;
   connectionState: RemoteConnectionState;
   error: string | null;
   /** Set while `connectionState === 'reconnecting'`. */
@@ -35,6 +44,8 @@ export interface UseRemotePackageSlotsResult {
   /** File downloads made through {@link UseRemotePackageSlotsResult.getFile}. */
   transfers: TransferState;
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>;
+  /** Fetch the host's index references of one file. */
+  getRefs: (path: string, signal?: AbortSignal) => Promise<PckRefs>;
   /** Reconnect immediately, skipping any pending backoff delay. */
   reconnect: () => void;
   disconnect: () => void;
@@ -46,6 +57,7 @@ export function useRemotePackageSlots(
 ): UseRemotePackageSlotsResult {
   const [slots, setSlots] = useState<PackageSlot[]>([]);
   const [manifestReceived, setManifestReceived] = useState(false);
+  const [indexingEnabled, setIndexingEnabled] = useState(false);
   const [connectionState, setConnectionState] = useState<RemoteConnectionState>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState<RemoteRetryState | null>(null);
@@ -88,6 +100,7 @@ export function useRemotePackageSlots(
       failedAttemptsRef.current = 0;
       setSlots([]);
       setManifestReceived(false);
+      setIndexingEnabled(false);
       setError(null);
     }
     if (failedAttemptsRef.current > 0) {
@@ -153,6 +166,7 @@ export function useRemotePackageSlots(
         failedAttemptsRef.current = 0;
         setRetry(null);
         setManifestReceived(true);
+        setIndexingEnabled(raw.indexingEnabled ?? false);
         setConnectionState('connected');
         setError(null);
         setSlots(
@@ -229,6 +243,17 @@ export function useRemotePackageSlots(
     [relayUrl, roomCode, guestId, track],
   );
 
+  const getRefs = useCallback(
+    async (path: string, signal?: AbortSignal): Promise<PckRefs> => {
+      if (!relayUrl) throw new Error('Relay server URL is not configured.');
+      const res = await fetchRelay(relayUrl, roomCode, PCK_OP_REFS, { path }, { signal, guestId });
+      const raw: unknown = await res.json();
+      if (!isValidPckRefs(raw)) throw new Error('Received invalid references from host.');
+      return raw;
+    },
+    [relayUrl, roomCode, guestId],
+  );
+
   const disconnect = useCallback(() => {
     clearRetryTimer();
     setRetry(null);
@@ -245,11 +270,13 @@ export function useRemotePackageSlots(
   return {
     slots,
     manifestReceived,
+    indexingEnabled,
     connectionState,
     error,
     retry,
     transfers,
     getFile,
+    getRefs,
     reconnect,
     disconnect,
   };

@@ -1,12 +1,27 @@
 /** Host-side PCK HTTP relay handler (read-only access to open slots). */
 
 import type { ShareHostHandler } from '@shared/share/relay';
+import { normalizePath } from '@shared/util/path';
+import type { FileIndexApi } from '../index/useFileIndex';
 import { PackageRemovedError, type PackageSlot } from '../usePackageSlots';
-import { PCK_OP_FILE, PCK_OP_MANIFEST, buildPckManifest } from './protocol';
+import {
+  PCK_OP_FILE,
+  PCK_OP_MANIFEST,
+  PCK_OP_REFS,
+  buildPckManifest,
+  type PckRefs,
+} from './protocol';
 
+/** The part of the host's file index that guests can query. */
+export type PckShareIndex = Pick<FileIndexApi, 'getOutgoing' | 'getIncoming'>;
+
+/**
+ * @param getIndex Returns the host's file index, or `null` while indexing is off.
+ */
 export function createPckRelayHandler(
   getSlots: () => PackageSlot[],
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>,
+  getIndex: () => PckShareIndex | null,
 ): ShareHostHandler {
   const fileSetCache = new WeakMap<PackageSlot, Set<string>>();
 
@@ -21,12 +36,31 @@ export function createPckRelayHandler(
 
   return async (op, query) => {
     if (op === PCK_OP_MANIFEST) {
-      const json = JSON.stringify(buildPckManifest(getSlots()));
+      const json = JSON.stringify(buildPckManifest(getSlots(), getIndex() !== null));
       return {
         status: 200,
         contentType: 'application/json',
         body: json,
         target: 'package list',
+      };
+    }
+
+    if (op === PCK_OP_REFS) {
+      const path = query.path;
+      if (typeof path !== 'string' || !path) {
+        return { status: 400, error: 'Invalid refs request parameters', body: null };
+      }
+      const index = getIndex();
+      if (!index) {
+        return { status: 404, error: 'Indexing is off on the host', body: null, target: path };
+      }
+      const key = normalizePath(path);
+      const refs: PckRefs = { outgoing: index.getOutgoing(key), incoming: index.getIncoming(key) };
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(refs),
+        target: `references of ${path}`,
       };
     }
 
