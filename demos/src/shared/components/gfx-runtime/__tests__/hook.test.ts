@@ -76,6 +76,41 @@ describe('attachToHook', () => {
     expect(runtimeRoot.position.y).toBeCloseTo(1);
   });
 
+  it('applies the offset and rotation relative to the model when there is no hook', () => {
+    const runtimeRoot = new THREE.Group();
+    const sceneRoot = new THREE.Group();
+    attachToHook(runtimeRoot, {
+      hookName: '', hookOffset: [1, 2, 3],
+      hookYaw: Math.PI / 2, hookPitch: 0, hookRot: 0,
+      bindParent: true,
+    }, resolverFrom([]), sceneRoot);
+    sceneRoot.updateMatrixWorld(true);
+    // (1,0,0) turned by yaw 90° is (0,0,-1), then offset by (1,2,3).
+    const p = new THREE.Vector3(1, 0, 0).applyMatrix4(runtimeRoot.matrixWorld);
+    expect(p.toArray().map((v) => +v.toFixed(5))).toEqual([1, 2, 2]);
+  });
+
+  it('bindParent=false keeps the hook-space offset, model shift and gfx scale', () => {
+    const runtimeRoot = new THREE.Group();
+    runtimeRoot.scale.setScalar(2);
+    const sceneRoot = new THREE.Group();
+    sceneRoot.position.y = -1;
+    const b = bone('HH_hand', [0, 1, 0]);
+    b.rotation.z = Math.PI / 2;
+    sceneRoot.add(b);
+    attachToHook(runtimeRoot, {
+      hookName: 'HH_hand', hookOffset: [1, 0, 0],
+      hookYaw: 0, hookPitch: 0, hookRot: 0,
+      bindParent: false,
+    }, resolverFrom([b]), sceneRoot);
+    b.position.x = 10; // later bone motion must not drag the effect
+    sceneRoot.updateMatrixWorld(true);
+    const at = (x: number) => new THREE.Vector3(x, 0, 0)
+      .applyMatrix4(runtimeRoot.matrixWorld).toArray().map((v) => +v.toFixed(5) + 0);
+    expect(at(0)).toEqual([0, 1, 0]);
+    expect(at(1)).toEqual([0, 3, 0]);
+  });
+
   it('hookName not resolved falls back to sceneRoot (with bindParent=true)', () => {
     const runtimeRoot = new THREE.Group();
     const sceneRoot = new THREE.Group();
