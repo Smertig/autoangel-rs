@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-share-session-status',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Share session status for hosts and guests',
+    body: 'Both sides reconnect on their own with the same link; hosts see guests and traffic, guests see download progress and package changes.',
+  },
+  {
     id: '2026-12-22-pck-http-relay-share',
     date: '2026-12-22',
     scope: 'pck',
