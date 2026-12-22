@@ -87,4 +87,21 @@ describe('attachToHook', () => {
     }, resolverFrom([]), sceneRoot);
     expect(runtimeRoot.parent).toBe(sceneRoot);
   });
+
+  it('composes the hook rotation like the engine: yaw first, roll last', () => {
+    const hook = new THREE.Group();
+    hook.name = 'HH_weapon';
+    const runtimeRoot = new THREE.Group();
+    attachToHook(runtimeRoot, {
+      hookName: 'HH_weapon',
+      hookOffset: [0, 0, 0],
+      hookYaw: Math.PI / 2, hookPitch: 0, hookRot: Math.PI / 2,
+      bindParent: true,
+    }, resolverFrom([hook]), new THREE.Group());
+    runtimeRoot.updateMatrixWorld(true);
+    // D3D row vectors: (1,0,0) * RotY(90°) = (0,0,-1), then RotZ(90°) keeps it.
+    // Roll first would give (0,1,0) instead.
+    const x = new THREE.Vector3(1, 0, 0).applyQuaternion(runtimeRoot.quaternion);
+    expect(x.toArray().map((v) => +v.toFixed(5) + 0)).toEqual([0, 0, -1]);
+  });
 });

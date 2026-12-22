@@ -20,9 +20,11 @@ export type AttachPointResolver = (name: string) => any | undefined;
  * Parent `root` to the appropriate node based on `spec`. Mutates `root`'s
  * parent + local transform.
  *
- * Euler order for hookYaw/Pitch/Rot is YXZ (engine convention: yaw around Y,
- * pitch around X, roll around Z) — best-guess; cross-check against engine
- * source if orientations look off against a real ECM.
+ * The engine composes the hook rotation as RotY(yaw) * RotX(pitch) * RotZ(rot)
+ * with D3D row vectors: yaw is applied to the effect first, roll last. In
+ * three's column-vector Euler terms that is order 'ZXY'. Verified on a real
+ * weapon CoGfx (yaw and rot set) whose effect then lines up with the blade;
+ * the position of pitch in the chain is not confirmed by a real sample yet.
  */
 export function attachToHook(
   root: any, // THREE.Object3D
@@ -34,7 +36,7 @@ export function attachToHook(
 
   if (spec.bindParent && attachPoint) {
     root.position.set(spec.hookOffset[0], spec.hookOffset[1], spec.hookOffset[2]);
-    root.rotation.set(spec.hookPitch, spec.hookYaw, spec.hookRot, 'YXZ');
+    root.rotation.set(spec.hookPitch, spec.hookYaw, spec.hookRot, 'ZXY');
     attachPoint.add(root);
     return;
   }
