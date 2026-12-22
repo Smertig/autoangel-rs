@@ -124,6 +124,10 @@ pub struct GfxElement {
     pub tile_mode: i32,
     pub z_enable: i32,
     pub is_dummy: i32,
+    /// Non-zero for space-warp elements. The engine doesn't draw them as
+    /// color: their texture distorts the frame behind them, and only when
+    /// the SpaceWarp graphics option is on.
+    pub warp: i32,
     pub priority: i32,
     /// Typed element-specific body; unparsed types keep their raw lines in
     /// `ElementBody::Unknown`.
@@ -1437,8 +1441,13 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         r.read_value("DummyEle")?;
     }
 
+    let mut warp = 0_i32;
     if version >= 33 {
-        r.read::<i32>("Warp")?;
+        warp = r.read::<i32>("Warp")?;
+    }
+    // `A3DTrail::Load` drops the flag for trails saved before version 80.
+    if matches!(element_type, GfxElementType::Trail) && version < 80 {
+        warp = 0;
     }
 
     let mut tile_mode = 0_i32;
@@ -1513,6 +1522,7 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         tile_mode,
         z_enable,
         is_dummy,
+        warp,
         priority,
         body,
         affectors,
@@ -1654,6 +1664,7 @@ mod tests {
         assert_eq!(elem.tex_interval, 100);
         assert_eq!(elem.z_enable, 1);
         assert_eq!(elem.is_dummy, 0);
+        assert_eq!(elem.warp, 0);
         assert_eq!(elem.priority, 0);
         let ElementBody::Unknown { lines } = &elem.body else {
             panic!("expected unknown body for type 230");
@@ -1777,6 +1788,37 @@ mod tests {
         assert_eq!(*surface_use_parent_dir, None);
         assert_eq!(*yaw_effect, None);
         assert_eq!(*screen_space, None);
+    }
+
+    #[test]
+    fn warp_flag_is_kept_except_for_old_trails() {
+        let trail_body = concat!(
+            "OrgPos1: 0.000000, 0.000000, 0.000000\r\n",
+            "OrgPos2: 0.000000, 0.800000, 0.000000\r\n",
+            "EnableMat: 1\r\n",
+            "EnableOrgPos1: 1\r\n",
+            "EnableOrgPos2: 1\r\n",
+            "SegLife: 300\r\n",
+            "Bind: 1\r\n",
+        );
+        let mut input = make_gfx_v58_header(2);
+        input.push_str(
+            &make_element_v58(230, "warp_model", "EmitSpeed: 3.0\r\n")
+                .replace("Warp: 0", "Warp: 1"),
+        );
+        input.push_str(
+            &make_element_v58(
+                110,
+                "warp_trail",
+                &(trail_body.to_string() + minimal_kpset()),
+            )
+            .replace("Warp: 0", "Warp: 1"),
+        );
+
+        let effect = GfxEffect::parse(input.as_bytes()).unwrap();
+        assert_eq!(effect.elements[0].warp, 1);
+        // `A3DTrail::Load` resets the flag for files older than v80.
+        assert_eq!(effect.elements[1].warp, 0);
     }
 
     #[test]

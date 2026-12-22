@@ -1395,6 +1395,7 @@ class GfxElement:
     tile_mode: int
     z_enable: int
     is_dummy: int
+    warp: int
     priority: int
     body: ElementBody
     affectors: List[KpController]
