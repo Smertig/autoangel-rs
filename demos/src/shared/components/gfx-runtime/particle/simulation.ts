@@ -41,7 +41,6 @@ export interface SimConfig {
   scaleMax: number;
   rotMin: number;
   rotMax: number;
-  parIniDir: [number, number, number];
   atlasRows: number;
   atlasCols: number;
   atlasFrames: number;

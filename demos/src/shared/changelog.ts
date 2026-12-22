@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-particle-direction',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Correct flight direction for GFX particles',
+    body: 'Particles that used to hang in place move at the speed set in the GFX file.',
+  },
+  {
     id: '2026-12-22-pck-share-progressive-lists',
     date: '2026-12-22',
     scope: 'pck',

@@ -10,7 +10,6 @@ function minimalCfg(quota: number): SimConfig {
     accDir: [0, 1, 0], dragPow: undefined,
     colorMin: 0xffffffff, colorMax: 0xffffffff,
     scaleMin: 1, scaleMax: 1, rotMin: 0, rotMax: 0,
-    parIniDir: [0, 0, 1],
     atlasRows: 1, atlasCols: 1, atlasFrames: 1,
     initRandomTexture: false,
     particleWidth: 1, particleHeight: 1,

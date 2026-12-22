@@ -2,6 +2,12 @@
 // loop so it's independently testable in jsdom (three.js isn't).
 
 /**
+ * Axis of the emission cone in emitter space (engine `GenDirection` uses
+ * `_unit_z`). `ParIniDir` is the particle's own orientation, not this axis.
+ */
+export const EMIT_AXIS: [number, number, number] = [0, 0, 1];
+
+/**
  * Sample a direction vector inside a cone of half-angle `halfAngle`
  * around `axis`. `rng` must return values in [0, 1). Returns a unit
  * vector; if `halfAngle` is 0 returns a copy of `axis`.
