@@ -186,4 +186,81 @@ describe('spawnDecalRuntime', () => {
     expect(p.toArray().map((v: number) => +v.toFixed(5) + 0)).toEqual([0, -1, 0]);
     rt.dispose();
   });
+
+  it('rot_from_view: quad height follows the element +Z axis and faces the camera', () => {
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(5, 0, 0);
+    const rt = spawnDecalRuntime(decalBody({ rot_from_view: true }), {
+      ...minimalSpawnOpts(THREE),
+      camera,
+      element: decalElement(100, { key_point_set: staticKps([0, 0, 0], QX90) }),
+    });
+    rt.tick(0.016);
+    rt.root.updateMatrixWorld(true);
+    const mesh = rt.root.children[0].children[0];
+    const q = mesh.getWorldQuaternion(new THREE.Quaternion());
+    const height = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+    const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    // Engine newPos = -y*vDir: local +Y runs along -vDir = -(element +Z) = +Y.
+    expect(height.y).toBeCloseTo(1);
+    // Normal points away from the camera (vView = element − camera).
+    expect(normal.x).toBeCloseTo(-1);
+    rt.dispose();
+  });
+
+  // World-space height axis and normal of the decal quad.
+  const quadAxes = (rt: { root: any }) => {
+    rt.root.updateMatrixWorld(true);
+    const q = rt.root.children[0].children[0].getWorldQuaternion(new THREE.Quaternion());
+    return {
+      height: new THREE.Vector3(0, 1, 0).applyQuaternion(q),
+      normal: new THREE.Vector3(0, 0, 1).applyQuaternion(q),
+    };
+  };
+
+  it('rot_from_view follows a moving camera without keypoints, under a rotated ancestor', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const rt = spawnDecalRuntime(decalBody({ rot_from_view: true }), {
+      ...minimalSpawnOpts(THREE),
+      camera,
+      element: decalElement(100),
+    });
+    // Hook-like ancestor: element +Z ends up along world +Y.
+    const hook = new THREE.Group();
+    hook.rotation.x = -Math.PI / 2;
+    hook.add(rt.root);
+    camera.position.set(5, 0, 0);
+    rt.tick(0.016);
+    let { height, normal } = quadAxes(rt);
+    expect(Math.abs(height.y)).toBeCloseTo(1);
+    expect(normal.x).toBeCloseTo(-1);
+    camera.position.set(0, 0, 5);
+    rt.tick(0.016);
+    ({ height, normal } = quadAxes(rt));
+    expect(Math.abs(height.y)).toBeCloseTo(1);
+    expect(normal.z).toBeCloseTo(-1);
+    rt.dispose();
+  });
+
+  it('rot_from_view keeps the last orientation when the camera looks along the axis', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const rt = spawnDecalRuntime(decalBody({ rot_from_view: true }), {
+      ...minimalSpawnOpts(THREE),
+      camera,
+      element: decalElement(100),
+    });
+    // First frame already straight along +Z: billboard plane, not flat XY.
+    camera.position.set(0, 0, 5);
+    rt.tick(0.016);
+    expect(Math.abs(quadAxes(rt).height.z)).toBeCloseTo(1);
+    camera.position.set(5, 0.001, 0);
+    rt.tick(0.016);
+    const before = quadAxes(rt);
+    camera.position.set(0, 0, 5);
+    rt.tick(0.016);
+    const after = quadAxes(rt);
+    expect(after.height.distanceTo(before.height)).toBeCloseTo(0);
+    expect(after.normal.distanceTo(before.normal)).toBeCloseTo(0);
+    rt.dispose();
+  });
 });

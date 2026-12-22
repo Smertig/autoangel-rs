@@ -12,10 +12,13 @@ export interface DecalMesh {
   /** Replace the texture uniform. Caller owns the texture lifecycle —
    *  `dispose()` does not touch it. */
   setTexture(tex: Texture | null): void;
-  /** Apply KPS color, rad_2d + atlas frame. `localMs` feeds atlas advance.
+  /** Apply KPS color + atlas frame. `localMs` feeds atlas advance.
    *  Position/scale/direction belong to the parent group the keypoint
    *  animator drives, not to this mesh. */
   writeFrame(sample: Sample, localMs: number): void;
+  /** Set the mesh rotation: rot_from_view billboard (type 100) plus the
+   *  rad_2d roll. Call every tick — the camera moves without keypoints. */
+  orient(rad2d: number): void;
   dispose(): void;
 }
 
@@ -24,6 +27,8 @@ export function createDecalMesh(
   element: GfxElement,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   three: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  camera: any | null = null, // THREE.Camera, for rot_from_view
 ): DecalMesh {
   const THREE = three;
   const orgPtX = body.org_pt ? body.org_pt[0] : 0.5;
@@ -66,6 +71,42 @@ export function createDecalMesh(
 
   let texture: Texture | null = null;
 
+  // Scratch for rot_from_view; allocating per frame would churn at 60Hz.
+  const sView = new THREE.Vector3();
+  const sDir = new THREE.Vector3(0, 0, 1);
+  const sNegDir = new THREE.Vector3(0, 0, -1);
+  const sUp = new THREE.Vector3();
+  const sBasis = new THREE.Matrix4();
+  // Last valid billboard rotation. Starts from the basis for a camera on the
+  // parent's -X side so a first frame looking straight along the axis still
+  // gets the billboard plane, not the flat default.
+  const billboard = new THREE.Quaternion().setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, -1, 0), sNegDir, new THREE.Vector3(1, 0, 0),
+    ),
+  );
+
+  // Engine rot_from_view (same basis as grid-decal): the quad's height runs
+  // along the element's +Z (vDir) and the quad turns around that axis to face
+  // the camera: newPos = -y*vDir + x*vUp + z*vView. Built in the parent
+  // (keypoint) frame so the element direction and hook rotation carry over.
+  // When the camera looks straight along vDir the turn is undefined; keep the
+  // previous one instead of snapping.
+  const updateBillboard = () => {
+    const parent = object3D.parent;
+    if (!camera || !parent) return;
+    parent.updateWorldMatrix(true, false);
+    camera.getWorldPosition(sView);
+    parent.worldToLocal(sView).negate(); // element origin − camera
+    sUp.crossVectors(sView, sDir);
+    if (sUp.lengthSq() < 1e-12) return;
+    sView.crossVectors(sDir, sUp);
+    sUp.normalize();
+    sView.normalize();
+    sBasis.makeBasis(sUp, sNegDir, sView);
+    billboard.setFromRotationMatrix(sBasis);
+  };
+
   return {
     object3D,
     setTexture(tex) {
@@ -73,11 +114,19 @@ export function createDecalMesh(
       material.needsUpdate = true;
       texture = tex ?? null;
     },
-    writeFrame(sample, localMs) {
+    orient(rad2d) {
       // rad_2d is a 2D roll; engine applies it via kp matrix for type 100.
       // Type 102 cross is axis-aligned in local space, no rad_2d.
-      if (element.type_id !== 102) object3D.rotation.set(0, 0, sample.rad2d);
-
+      if (element.type_id === 102) return;
+      if (body.rot_from_view) {
+        updateBillboard();
+        object3D.quaternion.copy(billboard);
+      } else {
+        object3D.quaternion.identity();
+      }
+      object3D.rotateZ(rad2d);
+    },
+    writeFrame(sample, localMs) {
       const a = ((sample.color >>> 24) & 0xff) / 255;
       const r = ((sample.color >>> 16) & 0xff) / 255;
       const g = ((sample.color >>> 8) & 0xff) / 255;

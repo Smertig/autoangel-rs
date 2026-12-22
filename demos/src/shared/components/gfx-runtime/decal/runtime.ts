@@ -36,7 +36,7 @@ export function spawnDecalRuntime(
   const { outer, animated, animator } = createAnimatedGroupPair(
     opts.three, opts.element, opts.gfxScale,
   );
-  const decal = createDecalMesh(body, opts.element, opts.three);
+  const decal = createDecalMesh(body, opts.element, opts.three, opts.camera ?? null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   decal.setTexture(preTex as any);
   animated.add(decal.object3D);
@@ -58,6 +58,7 @@ export function spawnDecalRuntime(
       // is present.
       const sample = animator?.tickTo(elapsedMs, animated);
       if (sample) decal.writeFrame(sample, elapsedMs);
+      decal.orient(sample?.rad2d ?? 0);
       if (opts.timeSpanSec !== undefined && elapsed >= opts.timeSpanSec) finished = true;
     },
     dispose() {
