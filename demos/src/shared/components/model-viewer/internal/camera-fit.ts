@@ -15,6 +15,9 @@ export function fitCameraToObject(
   width: number,
   height: number,
 ): { camera: ThreeModule.PerspectiveCamera; center: ThreeModule.Vector3; size: number } {
+  // Skinned bounds follow the bones' world matrices, which setFromObject
+  // itself doesn't refresh.
+  object.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(object);
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3()).length();

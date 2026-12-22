@@ -122,15 +122,18 @@ export async function renderSmdHoverPreview(
     }
     for (const m of allMeshes) group.add(m);
 
-    const { scene, camera, renderer: r } = setupHoverScene(THREE, canvas, group);
-    renderer = r;
-
     if (clip) {
       mixer = new THREE.AnimationMixer(group);
       const action = mixer.clipAction(clip);
       action.loop = THREE.LoopRepeat;
       action.play();
+      mixer.update(0); // the camera frames the clip's first pose
+    }
 
+    const { scene, camera, renderer: r } = setupHoverScene(THREE, canvas, group);
+    renderer = r;
+
+    if (mixer) {
       let lastT = performance.now();
       const tick = (now: number) => {
         const dt = (now - lastT) / 1000;
