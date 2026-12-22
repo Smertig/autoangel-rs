@@ -93,18 +93,19 @@ describe('applyController', () => {
     expect(s2.color & 0xff).toBe(128);          // B halfway
   });
 
-  it('cl_trans: alpha_only=true freezes RGB at color_origin and lerps alpha only', () => {
+  it('cl_trans: alpha_only=true lerps alpha and keeps the current RGB', () => {
     const ctrl = wrap('cl_trans', {
-      color_origin: 0xFFFF8040,    // RGB locked to this
-      dest_colors: [0x00FF8040],   // alpha 0 at end
+      color_origin: 0xFFFFFFFF,
+      dest_colors: [0x00FFFFFF],   // alpha 0 at end
       trans_times_ms: [1000],
       alpha_only: true,
     });
     const s = fresh();
+    s.color = 0xFFFF8040;
     applyController(ctrl as any, s, { localMs: 500, dtMs: 0 });
     // 255 → 0 at t=0.5 is 127.5 → Math.round = 128.
     expect((s.color >>> 24) & 0xff).toBe(128); // alpha halfway
-    expect((s.color >>> 16) & 0xff).toBe(0xFF); // R unchanged from origin
+    expect((s.color >>> 16) & 0xff).toBe(0xFF); // RGB untouched
     expect((s.color >>> 8) & 0xff).toBe(0x80);
     expect(s.color & 0xff).toBe(0x40);
   });

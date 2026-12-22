@@ -108,8 +108,9 @@ function applyClTrans(
     const startA = (startColor >>> 24) & 0xff;
     const endA = (endColor >>> 24) & 0xff;
     const a = Math.round(lerp(startA, endA, seg.local));
-    // Freeze RGB at color_origin.
-    s.color = ((a << 24) | (body.color_origin & 0x00ffffff)) >>> 0;
+    // The RGB of color_origin is unused: engine A3DGFXCtrlClTrans::Process
+    // keeps the color it was given.
+    s.color = ((a << 24) | (s.color & 0x00ffffff)) >>> 0;
   } else {
     s.color = argbLerp(startColor, endColor, seg.local);
   }
