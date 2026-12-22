@@ -36,6 +36,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -70,8 +71,15 @@
       "tex_file": "轨迹\\137轨迹.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -99,6 +107,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -133,8 +142,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -162,6 +178,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -196,8 +213,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -225,6 +249,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -259,8 +284,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -288,6 +320,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -322,8 +355,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -351,6 +391,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -385,8 +426,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -414,6 +462,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -448,8 +497,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -477,6 +533,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -511,8 +568,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -540,6 +604,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -574,8 +639,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -603,6 +675,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -637,8 +710,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 1,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -666,6 +746,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -700,8 +781,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -729,6 +817,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -763,8 +852,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 1,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -792,6 +888,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -826,8 +923,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 1,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -855,6 +959,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -889,8 +994,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -918,6 +1030,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -952,8 +1065,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 1,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -981,6 +1101,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1015,8 +1136,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1044,6 +1172,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1078,8 +1207,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1107,6 +1243,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1141,8 +1278,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1211,6 +1355,7 @@
         "verts_life": 1000
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1276,8 +1421,15 @@
       "tex_file": "轨迹\\墨痕.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 152,
+      "u_reverse": 0,
+      "uv_exchg": 1,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1305,6 +1457,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1339,8 +1492,15 @@
       "tex_file": "轨迹\\137轨迹.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     }

@@ -317,6 +317,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -351,8 +352,15 @@
       "tex_file": "纹理\\67黑白新连续纹理.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        -0.10000000149011612
+      ],
       "tile_mode": 1,
       "type_id": 210,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -661,6 +669,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -695,8 +704,15 @@
       "tex_file": "纹理\\67黑白新连续纹理.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        -0.15000000596046448
+      ],
       "tile_mode": 1,
       "type_id": 210,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 1,
       "z_enable": 1
     },
@@ -1005,6 +1021,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1039,8 +1056,15 @@
       "tex_file": "纹理\\纹理62_td.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        -0.4000000059604645
+      ],
       "tile_mode": 1,
       "type_id": 210,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1349,6 +1373,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1383,8 +1408,15 @@
       "tex_file": "纹理\\13黑白连续纹理.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        -0.5
+      ],
       "tile_mode": 1,
       "type_id": 210,
+      "u_reverse": 1,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     }

@@ -179,6 +179,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -213,8 +214,15 @@
       "tex_file": "序列\\气序列027_4x4.dds",
       "tex_interval": 50,
       "tex_row": 4,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 125,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     }

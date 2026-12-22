@@ -36,6 +36,7 @@
         "z_offset": -0.20000000298023224
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -100,8 +101,15 @@
       "tex_file": "光晕\\rage.tga",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 101,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -129,6 +137,7 @@
         "z_offset": -0.20000000298023224
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -193,8 +202,15 @@
       "tex_file": "光晕\\rage.tga",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 101,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -222,6 +238,7 @@
         "z_offset": -0.20000000298023224
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -256,8 +273,15 @@
       "tex_file": "图案\\Effects_Textures_176-1.bmp",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 101,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -370,6 +394,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -404,8 +429,15 @@
       "tex_file": "粒子\\star0.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 124,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     }
