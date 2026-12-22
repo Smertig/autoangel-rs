@@ -5,8 +5,8 @@ import { createDecalMesh } from '../mesh';
 function decalBody(overrides: Partial<Record<string, unknown>> = {}) {
   return {
     kind: 'decal',
-    width: 2,
-    height: 3,
+    width: 1,
+    height: 1.5,
     rot_from_view: false,
     ...overrides,
   } as any;
@@ -29,7 +29,7 @@ function decalElement(typeId: 100 | 102, overrides: Partial<Record<string, unkno
 }
 
 describe('createDecalMesh — type 100', () => {
-  it('returns a single Mesh with a PlaneGeometry sized width x height', () => {
+  it('returns a single Mesh with a PlaneGeometry spanning twice the body size', () => {
     const m = createDecalMesh(decalBody(), decalElement(100), THREE);
     expect(m.object3D).toBeInstanceOf(THREE.Mesh);
     const geom = (m.object3D as any).geometry;
@@ -38,7 +38,7 @@ describe('createDecalMesh — type 100', () => {
     m.dispose();
   });
 
-  it('translates geometry by (0.5 - orgPt) * dim', () => {
+  it('translates geometry by (0.5 - orgPt) * full size', () => {
     const body = decalBody({ org_pt: [0.25, 0.75] });
     const m = createDecalMesh(body, decalElement(100), THREE);
     const pos = (m.object3D as any).geometry.attributes.position.array;

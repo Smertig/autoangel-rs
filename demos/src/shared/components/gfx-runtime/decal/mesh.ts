@@ -34,8 +34,9 @@ export function createDecalMesh(
   const THREE = three;
   const orgPtX = body.org_pt ? body.org_pt[0] : 0.5;
   const orgPtY = body.org_pt ? body.org_pt[1] : 0.5;
-  const quadW = Math.max(0.01, body.width);
-  const quadH = Math.max(0.01, body.height);
+  // The engine stores half sides (A3DDecalEx::m_fWidth, m_fHeight).
+  const quadW = Math.max(0.01, 2 * body.width);
+  const quadH = Math.max(0.01, 2 * body.height);
   // The billboard basis below runs the quad's +X along the engine's -vUp.
   const xSign = body.rot_from_view && element.type_id !== 102 ? -1 : 1;
 
