@@ -125,6 +125,30 @@ describe('applyController', () => {
     expect(s2.scale).toBeCloseTo(1.25); // halfway 2→0.5
   });
 
+  it('rot_axis: turns the orientation along with the position', () => {
+    const s: CtrlState = { ...fresh(), position: [1, 0, 0], direction: [0, 0, 0, 1] };
+    const ctrl = wrap('rot_axis', { pos: [0, 0, 0], axis: [0, 1, 0], vel: Math.PI / 2, acc: 0 });
+    applyController(ctrl as any, s, { localMs: 1000, dtMs: 1000 });
+    expect(s.position[2]).toBeCloseTo(-1);
+    expect(s.direction![1]).toBeCloseTo(Math.SQRT1_2);
+    expect(s.direction![3]).toBeCloseTo(Math.SQRT1_2);
+  });
+
+  it('works only between start_time and end_time, keeping the result', () => {
+    const ctrl = {
+      ...wrap('scale', { scale_delta: 1, min_scale: 0, max_scale: 10 }),
+      start_time: 1, end_time: 2,
+    };
+    const at = (localMs: number) => {
+      const s = fresh();
+      applyController(ctrl as any, s, { localMs, dtMs: 16 });
+      return s.scale;
+    };
+    expect(at(500)).toBe(1);
+    expect(at(1500)).toBe(1.5);
+    expect(at(5000)).toBe(2);
+  });
+
   it('returns false for still-deferred kinds', () => {
     const deferred = ['cl_noise', 'sca_noise', 'curve_move', 'noise_base', 'unknown'];
     for (const kind of deferred) {

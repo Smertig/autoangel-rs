@@ -175,9 +175,22 @@ describe('tickSim affectors', () => {
     // Age 0.25s < 0.5s start_time → affector inactive, scale stays at base.
     tickSim(0.25, state, cfg, rng);
     expect(state.alive[0].scale).toBeCloseTo(2, 5);
-    // Age 0.75s → affector active, scale = base + delta*age = 2 + (-1)*0.75 = 1.25.
+    // Age 0.75s → active for 0.25s, scale = base + delta*0.25 = 1.75.
     tickSim(0.5, state, cfg, rng);
-    expect(state.alive[0].scale).toBeCloseTo(1.25, 3);
+    expect(state.alive[0].scale).toBeCloseTo(1.75, 3);
+  });
+
+  it('keeps what an affector did after its end_time', () => {
+    const affector = {
+      start_time: 0, end_time: 0.5,
+      body: { kind: 'scale', scale_delta: -1, min_scale: 0, max_scale: 10 },
+    } as KpController;
+    const cfg = makeCfg({
+      emissionRate: 0, quota: 1, ttl: 5, scaleMin: 2, scaleMax: 2, affectors: [affector],
+    });
+    const state = spawnOne(cfg);
+    tickSim(2, state, cfg, rng);
+    expect(state.alive[0].scale).toBeCloseTo(1.5, 3);
   });
 
   it('flags all alive as dirty when affectors present', () => {
