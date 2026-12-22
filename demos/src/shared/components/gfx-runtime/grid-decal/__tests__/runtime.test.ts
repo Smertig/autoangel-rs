@@ -31,7 +31,7 @@ function gridDecalElement(overrides: Partial<Record<string, unknown>> = {}) {
     repeat_count: 0, repeat_delay: 0,
     // 'd.dds' resolves via minimalSpawnOpts's preloaded cache.
     tex_file: 'd.dds', tex_row: 1, tex_col: 1, tex_interval: 0,
-    tile_mode: 0, z_enable: 0, is_dummy: 0, priority: 0,
+    tile_mode: 0, z_enable: 0, is_dummy: 0, warp: 0, priority: 0,
     body: gridDecalBody(),
     affectors: [],
     key_point_set: undefined,
