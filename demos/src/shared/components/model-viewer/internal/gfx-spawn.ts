@@ -66,6 +66,7 @@ export function createSpawnFromPreloaded(
         timeSpanSec: ev.timeSpan > 0 ? ev.timeSpan / 1000 : computeElementDurationSec(el, durCtx),
         pkg,
         element: el,
+        siblings: fx.elements,
         visiting,
         kindFilter,
         preloadedGfx,

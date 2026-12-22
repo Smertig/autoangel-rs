@@ -23,8 +23,8 @@ export function spawnElementRuntime(
   opts: SpawnOpts,
 ): GfxElementRuntime {
   // Engine `A3DGFXEx` skips dummy elements: they are templates a particle
-  // system clones onto each particle (`DummyEle`), never drawn on their own.
-  // TODO: spawn them per particle once the parser exposes DummyEle.
+  // system clones onto each particle (`DummyEle`, see particle/dummies.ts),
+  // never drawn on their own.
   if (opts.element.is_dummy) return createNoopRuntime(opts.three);
   if (opts.kindFilter && !opts.kindFilter(body.kind)) {
     return createNoopRuntime(opts.three);

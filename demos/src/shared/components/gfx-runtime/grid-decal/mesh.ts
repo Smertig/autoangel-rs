@@ -11,7 +11,8 @@ type GridDecalBody = Extract<ElementBody, { kind: 'grid_decal_3d' }>;
 export interface GridDecalMesh {
   readonly object3D: Mesh;
   setTexture(tex: Texture | null): void;
-  writeFrame(sample: Sample, localMs: number): void;
+  /** `alpha` multiplies the KPS opacity. */
+  writeFrame(sample: Sample, localMs: number, alpha?: number): void;
   dispose(): void;
 }
 
@@ -112,7 +113,7 @@ export function createGridDecalMesh(
   }
   const object3D: Mesh = new THREE.Mesh(geometry, material);
 
-  function writeFrame(s: Sample, localMs: number) {
+  function writeFrame(s: Sample, localMs: number, alpha = 1) {
     if (degenerate) return;
     const bp = basePos!;
     const bc = baseColor!;
@@ -166,7 +167,8 @@ export function createGridDecalMesh(
       posAttr!.needsUpdate = true;
     }
 
-    const [sR, sG, sB, sA] = argbChannels(s.color);
+    const [sR, sG, sB, kpA] = argbChannels(s.color);
+    const sA = kpA * alpha;
 
     // KP RGB modulates per-vertex RGB; per-vertex alpha is unmodulated, KP
     // alpha drives material.opacity and the draw-skip threshold below.

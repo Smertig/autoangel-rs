@@ -57,7 +57,7 @@ export function spawnDecalRuntime(
       // affectors keeps m_color = white and atlas only advances when a KPS
       // is present.
       const sample = animator?.tickTo(elapsedMs, animated);
-      if (sample) decal.writeFrame(sample, elapsedMs);
+      if (sample) decal.writeFrame(sample, elapsedMs, opts.alpha?.value);
       decal.orient(sample?.rad2d ?? 0);
       if (opts.timeSpanSec !== undefined && elapsed >= opts.timeSpanSec) finished = true;
     },

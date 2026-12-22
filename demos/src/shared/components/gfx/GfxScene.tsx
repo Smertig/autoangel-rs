@@ -78,6 +78,7 @@ export function GfxScene(props: GfxSceneProps) {
           timeSpanSec: undefined,
           pkg: live.pkg,
           element: el,
+          siblings: live.parsed.elements,
           preloadedGfx: live.preloadedGfx,
           preloadedTextures: live.preloadedTextures,
           camera,
