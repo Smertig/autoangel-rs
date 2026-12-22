@@ -1,0 +1,111 @@
+.stack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--toast-color);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-size: 13px;
+  color: var(--text);
+  --toast-color: #2f9e44;
+}
+
+.toast[data-kind='neutral'] {
+  --toast-color: var(--text-muted);
+}
+
+.toast[data-kind='warning'] {
+  --toast-color: #f08c00;
+}
+
+.icon {
+  width: 14px;
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--toast-color);
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.detail {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.bar {
+  height: 2px;
+  margin-top: 6px;
+  background: var(--toast-color);
+  opacity: 0.4;
+  transform-origin: left;
+  animation-name: toast-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.toast:hover .bar,
+.toast:focus-within .bar {
+  animation-play-state: paused;
+}
+
+/* The animation is also the dismiss timer, so keep it running but without motion. */
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation-name: toast-countdown-still;
+  }
+}
+
+.close {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--text);
+}
+
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes toast-countdown-still {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 0.4;
+  }
+}
