@@ -23,7 +23,7 @@ describe('spawnElementRuntime', () => {
   });
 
   it('routes unknown kinds to no-op', () => {
-    const body = { kind: 'lightning' } as any;
+    const body = { kind: 'ring' } as any;
     const r = spawnElementRuntime(body, minimalSpawnOpts(THREE));
     expect(r.root).toBeInstanceOf(THREE.Group);
     expect(r.root.children.length).toBe(0);
@@ -73,7 +73,15 @@ describe('elementSkipReason', () => {
   });
 
   it('returns the kind for unknown kinds', () => {
-    expect(elementSkipReason(el('lightning'))).toBe('lightning');
+    expect(elementSkipReason(el('ring'))).toBe('ring');
+  });
+
+  it.each(['lightning', 'lightning_ex'] as const)('%s is renderable', (kind) => {
+    expect(RENDERABLE_KINDS.has(kind)).toBe(true);
+    expect(elementSkipReason(el(kind, 150))).toBeNull();
+    const ctx = { resolve: () => null, visiting: new Set<string>(), isRenderable: isRenderableKind };
+    const kps = { start_time: 450, keypoints: [{ time_span: 975 }] };
+    expect(computeElementDurationSec({ ...el(kind), key_point_set: kps }, ctx)).toBeCloseTo(1.425);
   });
 
   it('grid_decal_3d is renderable; spawn dispatches; skipReason is null', () => {

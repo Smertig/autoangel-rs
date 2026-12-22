@@ -67,7 +67,7 @@ export function buildCurvePath(vertices: readonly Vec3[]): CurvePath {
 }
 
 /** Mirrors A3DGFXCtrlCurveMove::GetInterpPoint; `dir` is the segment's direction. */
-function samplePath({ points, ratios }: CurvePath, ratio: number): { pos: Vec3; dir: Vec3 } {
+export function samplePath({ points, ratios }: CurvePath, ratio: number): { pos: Vec3; dir: Vec3 } {
   let i = 0;
   while (i < points.length - 2 && ratio > ratios[i + 1]) i++;
   const span = ratios[i + 1] - ratios[i];
@@ -78,7 +78,7 @@ function samplePath({ points, ratios }: CurvePath, ratio: number): { pos: Vec3; 
 }
 
 /** Random unit vector perpendicular to `dir` (engine `CalcVertVec` + rotation). */
-function samplePerpendicular(dir: Vec3, rng: () => number): Vec3 {
+export function samplePerpendicular(dir: Vec3, rng: () => number): Vec3 {
   const side = Math.abs(dir[1]) > 0.999 ? cross(dir, [1, 0, 0]) : cross([0, 1, 0], dir);
   normalizeInPlace(side);
   const angle = rng() * Math.PI * 2;

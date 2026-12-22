@@ -2,6 +2,7 @@ import { spawnParticleRuntime, computeParticleDurationSec } from './particle/run
 import { spawnContainerRuntime, computeContainerDurationSec } from './container';
 import { spawnDecalRuntime, computeDecalDurationSec } from './decal/runtime';
 import { spawnGridDecalRuntime, computeGridDecalDurationSec } from './grid-decal/runtime';
+import { spawnLightningRuntime, computeLightningDurationSec } from './lightning/runtime';
 import { createNoopRuntime } from './noop';
 import { spawnWithStartDelay } from './start-delay';
 import type { DurationContext, DurationElement, GfxLike } from './duration';
@@ -12,7 +13,7 @@ import type { GfxElementRuntime, SpawnOpts } from './types';
 /** Kinds that produce a real (non-noop) runtime. Keep in sync with the switch
  *  in `spawnBody`. */
 export const RENDERABLE_KINDS: ReadonlySet<ElementBodyKind> = new Set([
-  'particle', 'container', 'decal', 'grid_decal_3d',
+  'particle', 'container', 'decal', 'grid_decal_3d', 'lightning', 'lightning_ex',
 ]);
 
 export function isRenderableKind(kind: ElementBodyKind): boolean {
@@ -47,6 +48,9 @@ function spawnBody(body: ElementBody, opts: SpawnOpts): GfxElementRuntime {
       return spawnDecalRuntime(body, opts);
     case 'grid_decal_3d':
       return spawnGridDecalRuntime(body, opts);
+    case 'lightning':
+    case 'lightning_ex':
+      return spawnLightningRuntime(body, opts);
     default:
       return createNoopRuntime(opts.three);
   }
@@ -65,6 +69,8 @@ export function computeElementDurationSec(
     case 'container': return computeContainerDurationSec(el, ctx);
     case 'decal': return computeDecalDurationSec(el, ctx);
     case 'grid_decal_3d': return computeGridDecalDurationSec(el, ctx);
+    case 'lightning':
+    case 'lightning_ex': return computeLightningDurationSec(el, ctx);
     default: return 0;
   }
 }
@@ -116,6 +122,8 @@ export function elementSkipReason(element: GfxElement): string | null {
     case 'container':
     case 'decal':
     case 'grid_decal_3d':
+    case 'lightning':
+    case 'lightning_ex':
       return null;
     default:
       return body.kind;
