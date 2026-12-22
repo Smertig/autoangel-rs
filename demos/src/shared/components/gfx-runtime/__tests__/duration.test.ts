@@ -6,7 +6,8 @@ const noKps = (kind: any, body: any) => ({
   type_id: 0, name: '', src_blend: 0, dest_blend: 0,
   repeat_count: 0, repeat_delay: 0, tex_file: '',
   tex_row: 0, tex_col: 0, tex_interval: 0, tile_mode: 0,
-  z_enable: 0, is_dummy: 0, warp: 0, priority: 0,
+  tex_speed: [0, 0] as [number, number], u_reverse: 0, v_reverse: 0, uv_exchg: 0,
+  z_enable: 0, is_dummy: 0, dummy_ele: '', warp: 0, priority: 0,
   body: { kind, ...body }, affectors: [], key_point_set: undefined,
 });
 

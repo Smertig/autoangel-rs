@@ -19,7 +19,8 @@ function decalElement(typeId: 100 | 102, overrides: Partial<Record<string, unkno
     src_blend: 5, dest_blend: 6,
     repeat_count: 0, repeat_delay: 0,
     tex_file: 'deca.dds', tex_row: 1, tex_col: 1, tex_interval: 0,
-    tile_mode: 0, z_enable: 0, is_dummy: 0, warp: 0, priority: 0,
+    tile_mode: 0, tex_speed: [0, 0], u_reverse: 0, v_reverse: 0, uv_exchg: 0,
+    z_enable: 0, is_dummy: 0, dummy_ele: '', warp: 0, priority: 0,
     body: decalBody(),
     affectors: [],
     key_point_set: undefined,
@@ -43,6 +44,43 @@ describe('createDecalMesh — type 100', () => {
     const pos = (m.object3D as any).geometry.attributes.position.array;
     expect(pos[0]).toBeCloseTo(-0.5);
     expect(pos[1]).toBeCloseTo(0.75);
+    m.dispose();
+  });
+});
+
+describe('createDecalMesh — texture orientation', () => {
+  /** Corner of the quad (parent space) that shows the given UV. */
+  const cornerAt = (m: ReturnType<typeof createDecalMesh>, u: number, v: number) => {
+    const { position, uv } = (m.object3D as THREE.Mesh).geometry.attributes;
+    for (let i = 0; i < uv.count; i++) {
+      if (uv.getX(i) === u && uv.getY(i) === v) {
+        return new THREE.Vector3().fromBufferAttribute(position, i).applyQuaternion(m.object3D.quaternion);
+      }
+    }
+    throw new Error('no such corner');
+  };
+
+  // Engine A3DDecalEx::Fill_Verts_3D: (TexU, TexV) sits at (-width1, height2).
+  it('shows the first texel at the top left of a flat decal', () => {
+    const m = createDecalMesh(decalBody({ org_pt: [0.25, 0.25] }), decalElement(100), THREE);
+    expect(cornerAt(m, 0, 0).toArray()).toEqual([-0.5, 2.25, 0]);
+    m.dispose();
+  });
+
+  // Same function with RotFromView: TexV is at +height2 along the element's +Z,
+  // TexU at +width2 along vUp = cross(vView, vDir), here cross(-X, Z) = +Y.
+  it('matches the engine corners when rot_from_view turns the quad', () => {
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(5, 0, 0);
+    const m = createDecalMesh(
+      decalBody({ org_pt: [0.25, 0.25], rot_from_view: true }), decalElement(100), THREE, camera,
+    );
+    new THREE.Group().add(m.object3D);
+    m.orient(0);
+    const p = cornerAt(m, 0, 0);
+    expect(p.x).toBeCloseTo(0);
+    expect(p.y).toBeCloseTo(1.5);
+    expect(p.z).toBeCloseTo(2.25);
     m.dispose();
   });
 });
