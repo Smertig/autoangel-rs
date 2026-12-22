@@ -1,7 +1,7 @@
 import type { BufferAttribute, Mesh, Texture } from 'three';
 import type { Sample } from '../../gfx/util/keypointTrack';
 import { decalBlendingProps } from '../decal/blend';
-import { sampleAtlasFrame } from '../../gfx/util/atlas';
+import { createElementTexture, type ElementTexture } from '../element-texture';
 import { argbChannels, argbLerp } from '../../gfx/util/argb';
 import { lerp } from '../../gfx/util/math';
 import type { ElementBody, GfxElement } from '../../gfx/types';
@@ -57,7 +57,7 @@ export function createGridDecalMesh(
   let posAttr: BufferAttribute | null = null;
   let baseColor: Float32Array | null = null;
   let colorAttr: BufferAttribute | null = null;
-  let texture: Texture | null = null;
+  let texture: ElementTexture | null = null;
 
   // Reusable scratch vectors for rot_from_view; allocating per-frame would be
   // 4× new Vector3() at 60Hz per runtime.
@@ -184,27 +184,20 @@ export function createGridDecalMesh(
     // Engine `Update_3D` skips the draw entirely when KP alpha < 5/255.
     material.visible = sA * 255 >= 5;
 
-    if (texture && (element.tex_row > 1 || element.tex_col > 1)) {
-      const atlas = sampleAtlasFrame(
-        Math.max(1, element.tex_row),
-        Math.max(1, element.tex_col),
-        element.tex_interval,
-        localMs,
-      );
-      texture.offset.fromArray(atlas.offset);
-      texture.repeat.fromArray(atlas.repeat);
-    }
+    texture?.update(localMs);
   }
 
   return {
     object3D,
     setTexture(tex) {
-      material.map = tex ?? null;
+      texture?.dispose();
+      texture = tex ? createElementTexture(tex, element, three) : null;
+      material.map = texture?.map ?? null;
       material.needsUpdate = true;
-      texture = tex ?? null;
     },
     writeFrame,
     dispose() {
+      texture?.dispose();
       material.dispose();
       geometry.dispose();
       if (object3D.parent) object3D.removeFromParent?.();
