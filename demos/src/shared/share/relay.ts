@@ -33,14 +33,27 @@ export function normalizeRelayUrl(raw: string): RelayUrls {
   };
 }
 
-export function generateRoomCode(): string {
-  const bytes = new Uint8Array(ROOM_CODE_LENGTH);
+const GUEST_ID_LENGTH = 8;
+/** Query parameter carrying the guest tab id on guest requests; stripped before the host handler. */
+export const GUEST_ID_PARAM = '_g';
+
+function randomCode(length: number): string {
+  const bytes = new Uint8Array(length);
   crypto.getRandomValues(bytes);
   let out = '';
-  for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+  for (let i = 0; i < length; i++) {
     out += ROOM_CODE_ALPHABET[bytes[i] & 31];
   }
   return out;
+}
+
+export function generateRoomCode(): string {
+  return randomCode(ROOM_CODE_LENGTH);
+}
+
+/** Random id of one guest tab, letting the host tell guests apart. */
+export function generateGuestId(): string {
+  return randomCode(GUEST_ID_LENGTH);
 }
 
 export class RelayError extends Error {
@@ -64,6 +77,8 @@ export interface ShareActivityEntry {
   id: number;
   at: number;
   action: 'request' | 'request_error' | 'cancelled' | 'manifest_changed';
+  /** Guest tab id that made the request, when the guest sent one. */
+  guest?: string;
   target?: string;
   op?: string;
   bytes?: number;
@@ -97,6 +112,8 @@ export interface StartRelayHostOptions {
   roomCode?: string;
   handler: ShareHostHandler;
   onActivity?: (entry: ShareActivityEntry) => void;
+  /** Tab ids of guests with an open event stream; sent by relays that support presence. */
+  onGuests?: (ids: string[]) => void;
   onError?: (err: Error) => void;
   onClose?: () => void;
   signal?: AbortSignal;
@@ -243,7 +260,12 @@ export async function startRelayHost(opts: StartRelayHostOptions): Promise<Share
     }
   };
 
-  const handleRequest = async (id: string, op: string, query: Record<string, string>) => {
+  const handleRequest = async (
+    id: string,
+    op: string,
+    query: Record<string, string>,
+    guest: string | undefined,
+  ) => {
     if (inflight.has(id)) return;
     const ctrl = new AbortController();
     inflight.set(id, ctrl);
@@ -256,12 +278,13 @@ export async function startRelayHost(opts: StartRelayHostOptions): Promise<Share
       } catch (postErr) {
         if (ctrl.signal.aborted || closed) return;
         const message = postErr instanceof Error ? postErr.message : String(postErr);
-        emitActivity({ action: 'request_error', op, target: res.target, error: message });
+        emitActivity({ action: 'request_error', guest, op, target: res.target, error: message });
         return;
       }
       if ((res.status ?? 200) >= 400) {
         emitActivity({
           action: 'request_error',
+          guest,
           op,
           target: res.target,
           error: res.error ?? `HTTP ${res.status}`,
@@ -269,6 +292,7 @@ export async function startRelayHost(opts: StartRelayHostOptions): Promise<Share
       } else {
         emitActivity({
           action: 'request',
+          guest,
           op,
           target: res.target,
           bytes: bodyByteLength(res.body),
@@ -278,7 +302,7 @@ export async function startRelayHost(opts: StartRelayHostOptions): Promise<Share
     } catch (err) {
       if (ctrl.signal.aborted || closed) return;
       const message = err instanceof Error ? err.message : String(err);
-      emitActivity({ action: 'request_error', op, error: message });
+      emitActivity({ action: 'request_error', guest, op, error: message });
       try {
         await postReply(id, { status: 500, error: message, body: null }, ctrl.signal);
       } catch {
@@ -291,10 +315,14 @@ export async function startRelayHost(opts: StartRelayHostOptions): Promise<Share
 
   ws.addEventListener('message', (ev) => {
     if (closed || typeof ev.data !== 'string') return;
-    let msg: { t?: unknown; id?: unknown; op?: unknown; query?: unknown };
+    let msg: { t?: unknown; id?: unknown; op?: unknown; query?: unknown; ids?: unknown };
     try {
       msg = JSON.parse(ev.data) as typeof msg;
     } catch {
+      return;
+    }
+    if (msg.t === 'guests' && Array.isArray(msg.ids)) {
+      opts.onGuests?.(msg.ids.filter((g): g is string => typeof g === 'string'));
       return;
     }
     if (msg.t === 'cancel' && typeof msg.id === 'string') {
@@ -313,7 +341,9 @@ export async function startRelayHost(opts: StartRelayHostOptions): Promise<Share
           if (typeof v === 'string') query[k] = v;
         }
       }
-      void handleRequest(msg.id, msg.op, query);
+      const guest = query[GUEST_ID_PARAM] || undefined;
+      delete query[GUEST_ID_PARAM];
+      void handleRequest(msg.id, msg.op, query, guest);
     }
   });
 
@@ -358,10 +388,14 @@ export async function fetchRelay(
   roomCode: string,
   op: string,
   query?: Record<string, string>,
-  opts?: { signal?: AbortSignal; fetchImpl?: typeof fetch },
+  opts?: { signal?: AbortSignal; fetchImpl?: typeof fetch; guestId?: string },
 ): Promise<Response> {
   const { httpBase } = normalizeRelayUrl(relayUrl);
-  const qs = query ? `?${new URLSearchParams(query).toString()}` : '';
+  const params = new URLSearchParams(query);
+  // A query parameter rather than a header: relays forward the query to the host verbatim,
+  // and a custom header would need CORS preflight support from the relay.
+  if (opts?.guestId) params.set(GUEST_ID_PARAM, opts.guestId);
+  const qs = params.size > 0 ? `?${params.toString()}` : '';
   const fetchFn = opts?.fetchImpl ?? fetch;
   const res = await fetchFn(
     `${httpBase}/room/${encodeURIComponent(roomCode)}/r/${encodeURIComponent(op)}${qs}`,
@@ -387,10 +421,12 @@ export function subscribeRelayEvents(
   relayUrl: string,
   roomCode: string,
   handlers: RelayEventHandlers,
-  EventSourceImpl: typeof EventSource = EventSource,
+  opts: { guestId?: string; EventSourceImpl?: typeof EventSource } = {},
 ): () => void {
+  const { guestId, EventSourceImpl = EventSource } = opts;
   const { httpBase } = normalizeRelayUrl(relayUrl);
-  const es = new EventSourceImpl(`${httpBase}/room/${encodeURIComponent(roomCode)}/events`);
+  const qs = guestId ? `?g=${encodeURIComponent(guestId)}` : '';
+  const es = new EventSourceImpl(`${httpBase}/room/${encodeURIComponent(roomCode)}/events${qs}`);
   es.addEventListener('open', () => handlers.onOpen?.());
   es.addEventListener('manifest', () => handlers.onManifestChanged?.());
   es.addEventListener('host_offline', () => {
