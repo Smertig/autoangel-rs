@@ -29,6 +29,7 @@ import { usePackageSlots, type PackageSlot } from './usePackageSlots';
 import { usePackageView } from './usePackageView';
 import { usePckDebugHandle } from './usePckDebugHandle';
 import { createPckRelayHandler } from './share/host';
+import { TransferIndicator } from './components/TransferIndicator';
 import {
   useRemotePackageSlots,
   type RemoteConnectionState,
@@ -717,7 +718,8 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
 
   const {
-    slots, manifestReceived, connectionState, error: connError, retry, getFile, reconnect,
+    slots, manifestReceived, connectionState, error: connError, retry, transfers, getFile,
+    reconnect,
   } = useRemotePackageSlots(roomCode, RELAY_BASE_URL);
   const now = useNow(retry?.nextAt != null);
 
@@ -767,6 +769,8 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
         <span className={styles.remoteBadge} data-state={connectionState}>
           {badgeLabel}
         </span>
+
+        <TransferIndicator transfers={transfers} />
 
         {connectionState !== 'connecting' && connectionState !== 'connected' && (
           <button type="button" className={styles.remoteBtn} onClick={reconnect}>

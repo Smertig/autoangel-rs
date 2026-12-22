@@ -9,6 +9,7 @@ import {
 } from '@shared/share/relay';
 import { PackageRemovedError, type PackageSlot } from '../usePackageSlots';
 import { PCK_OP_FILE, PCK_OP_MANIFEST, isValidPckManifest } from './protocol';
+import { useTransfers, type TransferState } from './transfers';
 
 export type RemoteConnectionState =
   | 'connecting'
@@ -31,6 +32,8 @@ export interface UseRemotePackageSlotsResult {
   error: string | null;
   /** Set while `connectionState === 'reconnecting'`. */
   retry: RemoteRetryState | null;
+  /** File downloads made through {@link UseRemotePackageSlotsResult.getFile}. */
+  transfers: TransferState;
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>;
   /** Reconnect immediately, skipping any pending backoff delay. */
   reconnect: () => void;
@@ -48,6 +51,9 @@ export function useRemotePackageSlots(
   const [retry, setRetry] = useState<RemoteRetryState | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [guestId] = useState(generateGuestId);
+  const { state: transfers, track } = useTransfers();
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
   // Consecutive failed connection attempts; drives the backoff and survives effect re-runs.
   const failedAttemptsRef = useRef(0);
   const loadedRoomRef = useRef<string | null>(null);
@@ -202,15 +208,17 @@ export function useRemotePackageSlots(
   const getFile = useCallback(
     async (pkgId: number, path: string): Promise<Uint8Array> => {
       if (!relayUrl) throw new PackageRemovedError('Relay server URL is not configured.');
+      const pckName = slotsRef.current.find((s) => s.pkgId === pkgId)?.pckName ?? `#${pkgId}`;
       try {
-        const res = await fetchRelay(
-          relayUrl,
-          roomCode,
-          PCK_OP_FILE,
-          { pkgId: String(pkgId), path },
-          { signal: abortRef.current?.signal, guestId },
+        return await track(`${pckName}:${path}`, () =>
+          fetchRelay(
+            relayUrl,
+            roomCode,
+            PCK_OP_FILE,
+            { pkgId: String(pkgId), path },
+            { signal: abortRef.current?.signal, guestId },
+          ),
         );
-        return new Uint8Array(await res.arrayBuffer());
       } catch (err) {
         if (err instanceof RelayOfflineError) {
           throw new PackageRemovedError(err.message);
@@ -218,7 +226,7 @@ export function useRemotePackageSlots(
         throw err;
       }
     },
-    [relayUrl, roomCode, guestId],
+    [relayUrl, roomCode, guestId, track],
   );
 
   const disconnect = useCallback(() => {
@@ -240,6 +248,7 @@ export function useRemotePackageSlots(
     connectionState,
     error,
     retry,
+    transfers,
     getFile,
     reconnect,
     disconnect,
