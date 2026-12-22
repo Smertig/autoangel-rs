@@ -1,6 +1,6 @@
 [package]
 name = "autoangel-core"
-version = "0.14.3"
+version = "0.15.0"
 authors = ["Smertig <akaraevz@mail.ru>"]
 edition = "2024"
 
