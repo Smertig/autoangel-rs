@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import type { SimConfig, SimState, ParticleInstance } from '../simulation';
 import { createParticleMesh } from '../mesh';
-import { minimalParticleBody } from '../../__tests__/_fixtures';
+import { minimalParticleElement } from '../../__tests__/_fixtures';
 
 function minimalCfg(quota: number): SimConfig {
   return {
@@ -31,9 +31,14 @@ function particle(overrides: Partial<ParticleInstance> = {}): ParticleInstance {
   };
 }
 
+function particleElement(body: Record<string, unknown>, element: Record<string, unknown> = {}) {
+  const base = minimalParticleElement();
+  return { ...base, ...element, body: { ...base.body, ...body } };
+}
+
 describe('createParticleMesh', () => {
   it('creates an InstancedMesh sized to cfg.quota', () => {
-    const m = createParticleMesh(minimalCfg(42), minimalParticleBody(), null as any, THREE);
+    const m = createParticleMesh(minimalCfg(42), minimalParticleElement(), null as any, THREE);
     expect(m.object3D).toBeInstanceOf(THREE.InstancedMesh);
     const mesh = m.object3D as THREE.InstancedMesh;
     // Capacity = underlying InstancedBufferAttribute length. `mesh.count` starts
@@ -44,7 +49,7 @@ describe('createParticleMesh', () => {
   });
 
   it('writeState pushes alive particle positions to instance matrix', () => {
-    const m = createParticleMesh(minimalCfg(4), minimalParticleBody(), null as any, THREE);
+    const m = createParticleMesh(minimalCfg(4), minimalParticleElement(), null as any, THREE);
     const state: SimState = {
       alive: [particle({ px: 1, py: 2, pz: 3 })],
       emissionAcc: 0, time: 0, dirtyIndices: [0], shapeState: null,
@@ -61,7 +66,7 @@ describe('createParticleMesh', () => {
   });
 
   it('dispose frees geometry + material', () => {
-    const m = createParticleMesh(minimalCfg(4), minimalParticleBody(), null as any, THREE);
+    const m = createParticleMesh(minimalCfg(4), minimalParticleElement(), null as any, THREE);
     const mesh = m.object3D as THREE.InstancedMesh;
     const geomDispose = vi.spyOn(mesh.geometry, 'dispose');
     const matDispose = vi.spyOn(mesh.material as THREE.Material, 'dispose');
@@ -77,7 +82,7 @@ describe('particle quads', () => {
     body: Record<string, unknown>, p: Partial<ParticleInstance>, u: number, v: number,
   ): number[] {
     const m = createParticleMesh(
-      minimalCfg(1), { ...minimalParticleBody(), ...body }, null, THREE,
+      minimalCfg(1), particleElement(body), null, THREE,
     );
     m.writeState({
       alive: [particle(p)], emissionAcc: 0, time: 0, dirtyIndices: [0], shapeState: null,
@@ -127,5 +132,62 @@ describe('particle quads', () => {
     expect(cornerAt(facing, { py: 5, oldY: 4 }, 0, 0)).toEqual([0, 3, 0]);
     // Standing still: along the emission direction.
     expect(cornerAt(facing, { dy: 1, dz: 0 }, 0, 0)).toEqual([0, 2, 0]);
+  });
+});
+
+describe('particle textures', () => {
+  /** Texture coordinates the first particle shows at the quad's (u, v), as the
+   *  vertex shader computes them. */
+  function shownAt(
+    element: Record<string, unknown>, body: Record<string, unknown>,
+    p: Partial<ParticleInstance>, localMs: number, u: number, v: number,
+  ): number[] {
+    const el = particleElement(body, { tex_interval: 50, ...element });
+    const cfg = {
+      ...minimalCfg(1), atlasRows: el.tex_row, atlasCols: el.tex_col,
+      atlasFrames: el.tex_row * el.tex_col,
+    };
+    const source = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+    const m = createParticleMesh(cfg, el, { texture: source }, THREE);
+    m.writeState({
+      alive: [particle(p)], emissionAcc: 0, time: 0, dirtyIndices: [0], shapeState: null,
+    }, 1, localMs);
+    const mesh = m.object3D as THREE.InstancedMesh;
+    const { uUvMatrix, uUvExchg, uAtlasCols, uFrameSize } =
+      (mesh.material as THREE.ShaderMaterial).uniforms;
+    const index = mesh.geometry.attributes.instanceAtlas.getX(0);
+    const frame = [
+      (index % uAtlasCols.value) * uFrameSize.value.x,
+      Math.floor(index / uAtlasCols.value) * uFrameSize.value.y,
+    ];
+    if (uUvExchg.value) frame.reverse();
+    const uv = new THREE.Vector2(u, v).applyMatrix3(uUvMatrix.value);
+    m.dispose();
+    return [uv.x + frame[0], uv.y + frame[1]];
+  }
+  const sheet = { tex_row: 2, tex_col: 4 };
+
+  it('plays the flipbook in step for all particles', () => {
+    expect(shownAt(sheet, {}, {}, 0, 1, 1)).toEqual([0.25, 0.5]);
+    expect(shownAt(sheet, {}, { age: 9 }, 250, 0, 0)).toEqual([0.25, 0.5]); // frame 5
+  });
+
+  it('keeps the random frame a particle was born with', () => {
+    const random = { init_random_texture: true };
+    expect(shownAt(sheet, random, { atlasFrame: 6 }, 250, 0, 0)).toEqual([0.5, 0.5]);
+    // Swapped axes: the frame's column runs along V.
+    expect(shownAt({ ...sheet, uv_exchg: 1 }, random, { atlasFrame: 6 }, 250, 1, 0))
+      .toEqual([0.5, 0.75]);
+  });
+
+  it('plays the flipbook from the birth of each particle with is_use_par_uv', () => {
+    const own = { is_use_par_uv: true };
+    expect(shownAt(sheet, own, { age: 0.26 }, 0, 0, 0)).toEqual([0.25, 0.5]);
+  });
+
+  it('tiles and scrolls', () => {
+    const tiled = { tile_mode: 1, tex_col: 3, tex_speed: [0.5, 0] };
+    expect(shownAt(tiled, {}, {}, 1000, 0, 0)).toEqual([0.5, 0]);
+    expect(shownAt(tiled, {}, {}, 1000, 1, 1)).toEqual([3.5, 1]);
   });
 });
