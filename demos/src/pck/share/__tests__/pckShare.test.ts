@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildTree } from '@shared/components/FileTree';
 import { PackageRemovedError, type PackageSlot } from '../../usePackageSlots';
 import { createPckRelayHandler } from '../host';
-import { isValidPckManifest } from '../protocol';
+import type { Edge } from '../../index/types';
+import { isValidPckManifest, isValidPckRefs } from '../protocol';
 
 function makeSlot(overrides: Partial<PackageSlot> = {}): PackageSlot {
   const fileList = overrides.fileList ?? ['models\\sword.ecm', 'textures\\blade.dds'];
@@ -28,7 +29,7 @@ describe('createPckRelayHandler', () => {
     const getFile = vi.fn(async (_pkgId: number, path: string) =>
       path === 'models\\sword.ecm' ? new Uint8Array([1, 2, 3]) : new Uint8Array([4]),
     );
-    const handler = createPckRelayHandler(() => slots, getFile);
+    const handler = createPckRelayHandler(() => slots, getFile, () => null);
     const signal = new AbortController().signal;
 
     const manifestRes = await handler('manifest', {}, signal);
@@ -59,5 +60,62 @@ describe('createPckRelayHandler', () => {
     slots = [];
     const closed = await handler('file', { pkgId: '1', path: 'models\\sword.ecm' }, signal);
     expect(closed.status).toBe(410);
+  });
+});
+
+function makeEdge(fromPath: string, resolved: string | null): Edge {
+  return {
+    fromPkgId: 1,
+    fromPath,
+    fromName: 'ecm',
+    kind: 'skin-model',
+    raw: resolved ?? 'missing.ski',
+    candidates: [resolved ?? 'missing.ski'],
+    resolved,
+  };
+}
+
+describe('createPckRelayHandler refs', () => {
+  const signal = new AbortController().signal;
+  const getFile = async () => new Uint8Array();
+  const edge = makeEdge('models/sword.ecm', 'models/sword.ski');
+  const index = {
+    getOutgoing: vi.fn((key: string) => (key === 'models/sword.ecm' ? [edge] : [])),
+    getIncoming: vi.fn((key: string) => (key === 'models/sword.ski' ? [edge] : [])),
+  };
+
+  async function manifestIndexing(handler: ReturnType<typeof createPckRelayHandler>) {
+    const res = await handler('manifest', {}, signal);
+    return (JSON.parse(String(res.body)) as { indexingEnabled: boolean }).indexingEnabled;
+  }
+
+  it('answers with the index edges of the canonical path while indexing is on', async () => {
+    const handler = createPckRelayHandler(() => [makeSlot()], getFile, () => index);
+    expect(await manifestIndexing(handler)).toBe(true);
+
+    const res = await handler('refs', { path: 'Models\\Sword.ecm' }, signal);
+    expect(res.status).toBe(200);
+    const refs = JSON.parse(String(res.body)) as unknown;
+    expect(isValidPckRefs(refs)).toBe(true);
+    expect(refs).toEqual({ outgoing: [edge], incoming: [] });
+    expect(index.getOutgoing).toHaveBeenCalledWith('models/sword.ecm');
+
+    expect((await handler('refs', {}, signal)).status).toBe(400);
+  });
+
+  it('refuses refs and reports indexing off in the manifest while indexing is off', async () => {
+    const handler = createPckRelayHandler(() => [makeSlot()], getFile, () => null);
+    expect(await manifestIndexing(handler)).toBe(false);
+    expect((await handler('refs', { path: 'models\\sword.ecm' }, signal)).status).toBe(404);
+  });
+});
+
+describe('isValidPckRefs', () => {
+  it('rejects replies with malformed edges', () => {
+    const edge = makeEdge('a.ecm', null);
+    expect(isValidPckRefs({ outgoing: [edge], incoming: [] })).toBe(true);
+    expect(isValidPckRefs({ outgoing: [edge] })).toBe(false);
+    expect(isValidPckRefs({ outgoing: [{ ...edge, resolved: 1 }], incoming: [] })).toBe(false);
+    expect(isValidPckRefs({ outgoing: [], incoming: [{ ...edge, candidates: [1] }] })).toBe(false);
   });
 });

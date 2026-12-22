@@ -41,19 +41,22 @@ export function IndexerStatus({
   if (status.kind === 'disabled') {
     return (
       <span className={styles.row}>
-        <span className={styles.label} title={ENABLE_TOOLTIP}>
+        <span className={styles.label} title={onEnable ? ENABLE_TOOLTIP : undefined}>
           indexing off
         </span>
-        <span className={styles.sep}>·</span>
-        <button
-          type="button"
-          className={styles.linkBtn}
-          onClick={onEnable}
-          disabled={!onEnable}
-          title={ENABLE_TOOLTIP}
-        >
-          enable
-        </button>
+        {onEnable && (
+          <>
+            <span className={styles.sep}>·</span>
+            <button
+              type="button"
+              className={styles.linkBtn}
+              onClick={onEnable}
+              title={ENABLE_TOOLTIP}
+            >
+              enable
+            </button>
+          </>
+        )}
         {onClear && (
           <>
             <span className={styles.sep}>·</span>

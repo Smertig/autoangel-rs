@@ -28,9 +28,10 @@ import type { TaggedTreeFile } from './merge-tree';
 import { usePackageSlots, type PackageSlot } from './usePackageSlots';
 import { usePackageView } from './usePackageView';
 import { usePckDebugHandle } from './usePckDebugHandle';
-import { createPckRelayHandler } from './share/host';
+import { createPckRelayHandler, type PckShareIndex } from './share/host';
 import { TransferIndicator } from './components/TransferIndicator';
 import { useRemoteNotices } from './share/useRemoteNotices';
+import { useRemoteRefs } from './share/useRemoteRefs';
 import { ToastStack } from '@shared/components/Toasts';
 import {
   useRemotePackageSlots,
@@ -317,8 +318,10 @@ function LocalPckApp() {
   // HTTP relay share host
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
+  // Filled in once the file index exists below; `null` while indexing is off.
+  const shareIndexRef = useRef<PckShareIndex | null>(null);
   const shareHandler = useMemo(
-    () => createPckRelayHandler(() => slotsRef.current, getFile),
+    () => createPckRelayHandler(() => slotsRef.current, getFile, () => shareIndexRef.current),
     [getFile],
   );
 
@@ -328,10 +331,6 @@ function LocalPckApp() {
     handler: shareHandler,
   });
 
-  useEffect(() => {
-    if (share.status !== 'active') return;
-    share.notifyManifestChanged();
-  }, [share.status, share.notifyManifestChanged, slots]);
 
   // Handle file drop / picker
   const handleDrop = useCallback(
@@ -540,6 +539,12 @@ function LocalPckApp() {
     mergedPathIndex: indexerPathMap,
     enabled: indexingEnabled,
   });
+  shareIndexRef.current = indexingEnabled ? fileIndex : null;
+
+  useEffect(() => {
+    if (share.status !== 'active') return;
+    share.notifyManifestChanged();
+  }, [share.status, share.notifyManifestChanged, slots, indexingEnabled]);
 
   const handleEnableIndexing = useCallback(() => {
     if (!currentSessionId) return;
@@ -720,9 +725,10 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
 
   const {
-    slots, manifestReceived, connectionState, error: connError, retry, transfers, getFile,
-    reconnect,
+    slots, manifestReceived, indexingEnabled, connectionState, error: connError, retry, transfers,
+    getFile, getRefs, reconnect,
   } = useRemotePackageSlots(roomCode, RELAY_BASE_URL);
+  const refs = useRemoteRefs(getRefs, selectedFile, indexingEnabled, slots);
   const now = useNow(retry?.nextAt != null);
 
   useEffect(() => {
@@ -829,6 +835,19 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
           onNavigateToFile={handleNavigateToFile}
           onResetSelection={handleReset}
           footerLeftExtra=" · Read-only (remote)"
+          rightPanel={
+            indexingEnabled ? (
+              <RefsPanel
+                outgoing={refs.outgoing}
+                incoming={refs.incoming}
+                onNavigate={handleNavigateToFile}
+                selectedPath={selectedFile?.path ?? null}
+                pkg={pkg}
+                wasm={wasmRef.current ?? undefined}
+              />
+            ) : undefined
+          }
+          footerExtra={indexingEnabled ? undefined : <IndexerStatus status={{ kind: 'disabled' }} />}
         />
       )}
 
