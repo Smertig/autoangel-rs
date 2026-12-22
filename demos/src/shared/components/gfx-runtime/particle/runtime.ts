@@ -7,7 +7,7 @@ import { createSimState, tickSim } from './simulation';
 import { resolvePreloadedTexture } from '../texture';
 import { createAnimatedGroupPair } from '../animated-group';
 import { createNoopRuntime } from '../noop';
-import { type DurationContext, type DurationElement, keyPointSetDurationSec } from '../duration';
+import { type DurationContext, type DurationElement, keyPointsDurationSec } from '../duration';
 import type { ElementBody } from '../../gfx/types';
 import type { GfxElementRuntime, SpawnOpts } from '../types';
 
@@ -20,7 +20,7 @@ export function computeParticleDurationSec(
   el: DurationElement,
   _ctx: DurationContext,
 ): number {
-  return keyPointSetDurationSec(el.key_point_set);
+  return keyPointsDurationSec(el);
 }
 
 /**
@@ -56,7 +56,8 @@ export function spawnParticleRuntime(
   // exists for the standalone preview so the canvas isn't blank when you
   // first open it; for an event-fired GFX it spawns 30 particles in the
   // same frame at the hook, producing a white blob instead of a stream.
-  const state = createSimState(0);
+  let state = createSimState(0);
+  let pass = 0;
   const rng = Math.random;
 
   const element = opts.element;
@@ -87,12 +88,19 @@ export function spawnParticleRuntime(
       elapsed += dt;
       elapsedMs += scaled * 1000;
       const sample = animator?.tickTo(elapsedMs, animated);
-      tickSim(scaled, state, cfg, rng);
-      const gfxAlpha = opts.alpha?.value ?? 1;
-      mesh?.writeState(state, gfxAlpha);
-      if (dummies) {
-        const ownAlpha = sample ? argbChannels(sample.color)[3] : 1;
-        dummies.update(state, dt, ownAlpha * gfxAlpha);
+      if (animated.visible) {
+        if (animator && animator.pass() !== pass) {
+          // Engine `ResumeLoop`: every repeat starts without particles.
+          pass = animator.pass();
+          state = createSimState(0);
+        }
+        tickSim(scaled, state, cfg, rng);
+        const gfxAlpha = opts.alpha?.value ?? 1;
+        mesh?.writeState(state, gfxAlpha);
+        if (dummies) {
+          const ownAlpha = sample ? argbChannels(sample.color)[3] : 1;
+          dummies.update(state, dt, ownAlpha * gfxAlpha);
+        }
       }
       if (opts.timeSpanSec !== undefined && elapsed >= opts.timeSpanSec) {
         finished = true;
@@ -104,6 +112,6 @@ export function spawnParticleRuntime(
       dummies?.dispose();
       outer.removeFromParent?.();
     },
-    finished: () => finished,
+    finished: () => finished || (animator?.finished() ?? false),
   };
 }

@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-keypoints',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Repeating and fading GFX effects',
+    body: 'Effects repeat, fade, move and spin on the timing set in their files, so flashes die out and flags or notes no longer vanish after one pass.',
+  },
+  {
     id: '2026-12-22-pck-gfx-lightning',
     date: '2026-12-22',
     scope: 'pck',

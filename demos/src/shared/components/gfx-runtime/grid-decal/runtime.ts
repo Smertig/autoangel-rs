@@ -2,7 +2,7 @@ import { createAnimatedGroupPair } from '../animated-group';
 import { createNoopRuntime } from '../noop';
 import { createGridDecalMesh } from './mesh';
 import { resolvePreloadedTexture } from '../texture';
-import { type DurationContext, type DurationElement, keyPointSetDurationSec } from '../duration';
+import { type DurationContext, type DurationElement, keyPointsDurationSec } from '../duration';
 import type { ElementBody } from '../../gfx/types';
 import type { GfxElementRuntime, SpawnOpts } from '../types';
 
@@ -18,7 +18,7 @@ export function computeGridDecalDurationSec(
   el: DurationElement,
   _ctx: DurationContext,
 ): number {
-  const kpsDur = keyPointSetDurationSec(el.key_point_set);
+  const kpsDur = keyPointsDurationSec(el);
   if (el.body.kind !== 'grid_decal_3d') return kpsDur;
   const keys = el.body.animation_keys;
   const gridDurSec = keys.length > 0 ? keys[keys.length - 1].time_ms / 1000 : 0;
@@ -76,6 +76,6 @@ export function spawnGridDecalRuntime(
       mesh.dispose();
       outer.removeFromParent?.();
     },
-    finished: () => finished,
+    finished: () => finished || (animator?.finished() ?? false),
   };
 }

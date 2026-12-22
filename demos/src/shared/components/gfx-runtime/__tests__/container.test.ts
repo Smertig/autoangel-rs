@@ -119,6 +119,39 @@ describe('spawnContainerRuntime', () => {
     rt.dispose();
   });
 
+  it('starts the nested GFX over on every repeat with loop_flag', () => {
+    const disposed: number[] = [];
+    spawnChildMock.mockImplementation(() => ({
+      root: new THREE.Object3D(), tick: () => {}, finished: () => true,
+      dispose: () => { disposed.push(1); },
+    }));
+    const childEl = { type_id: 120, body: { kind: 'particle' } };
+    const preloadedGfx = new Map<string, unknown>([
+      ['gfx/effects/nested.gfx', { elements: [childEl] }],
+    ]);
+    const kps = { start_time: 0, keypoints: [{
+      time_span: 1000, interpolate_mode: 0, color: 0xffffffff, position: [0, 0, 0],
+      scale: 1, direction: [0, 0, 0, 1], rad_2d: 0, controllers: [],
+    }] };
+    const element = { ...containerElement(kps), repeat_count: -1 };
+    const spawn = (loop_flag: boolean) =>
+      spawnContainerRuntime(containerBody({ loop_flag }), containerOpts({ preloadedGfx, element }));
+
+    const rt = spawn(true);
+    rt.tick(0.5);
+    expect(rt.finished!()).toBe(false); // the children are, but will start over
+    rt.tick(0.6);
+    expect(spawnChildMock).toHaveBeenCalledTimes(2);
+    expect(disposed).toHaveLength(1);
+    rt.dispose();
+
+    spawnChildMock.mockClear();
+    const once = spawn(false);
+    once.tick(1.1);
+    expect(spawnChildMock).toHaveBeenCalledTimes(1);
+    once.dispose();
+  });
+
   it('warns and mounts nothing when nested gfx is not preloaded', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const rt = spawnContainerRuntime(containerBody(), containerOpts());

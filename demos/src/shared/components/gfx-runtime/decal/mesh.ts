@@ -1,5 +1,5 @@
 import type { Object3D, Texture } from 'three';
-import type { Sample } from '../../gfx/util/keypointTrack';
+import type { Sample } from '../../gfx/util/keypointApply';
 import { decalBlendingProps } from './blend';
 import { createElementTexture, type ElementTexture } from '../element-texture';
 import type { ElementBody, GfxElement } from '../../gfx/types';

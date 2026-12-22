@@ -1,6 +1,6 @@
 import type { FieldRow } from '../fieldPanel';
 import { BoolDot, MonoNum, PathOrText } from '../formatters';
-import { buildTrack } from '../util/keypointTrack';
+import { summarizeTrack } from '../util/keypointTrack';
 import { formatBlendMode } from '../util/blendModes';
 import type { ElementBody, GfxElement, ViewerCtx } from '../types';
 import { flagRows } from './_helpers';
@@ -13,7 +13,7 @@ export function buildGridDecalRows(
   element: GfxElement,
   ctx: ViewerCtx,
 ): FieldRow[] {
-  const track = buildTrack(element.key_point_set);
+  const track = summarizeTrack(element.key_point_set);
   const animKeys = body.animation_keys ?? [];
 
   const rows: FieldRow[] = [
@@ -76,14 +76,14 @@ export function buildGridDecalRows(
     ),
   });
 
-  if (track.colors.length > 0) {
+  if (track.count > 0) {
     rows.push({ divider: true });
     rows.push({ label: 'kp_start', value: <MonoNum value={track.startTimeMs} /> });
-    rows.push({ label: 'kp_count', value: <MonoNum value={track.colors.length} /> });
+    rows.push({ label: 'kp_count', value: <MonoNum value={track.count} /> });
     rows.push({
       label: 'kp_duration',
-      value: track.loopable ? (
-        <MonoNum value={track.loopDurationMs} />
+      value: track.passMs !== null ? (
+        <MonoNum value={track.passMs} />
       ) : (
         <span className={styles.holdForever}>∞ (hold)</span>
       ),
