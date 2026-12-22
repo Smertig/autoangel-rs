@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildTree } from '@shared/components/FileTree';
+import { reconnectDelayMs } from '@shared/share/backoff';
 import {
   RelayOfflineError,
   fetchRelay,
@@ -8,14 +9,29 @@ import {
 import { PackageRemovedError, type PackageSlot } from '../usePackageSlots';
 import { PCK_OP_FILE, PCK_OP_MANIFEST, isValidPckManifest } from './protocol';
 
-export type RemoteConnectionState = 'connecting' | 'connected' | 'disconnected' | 'error';
+export type RemoteConnectionState =
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+  | 'error';
+
+export interface RemoteRetryState {
+  /** 1-based number of the pending or running reconnect attempt. */
+  attempt: number;
+  /** When the next attempt starts (epoch ms); `null` while an attempt is running. */
+  nextAt: number | null;
+}
 
 export interface UseRemotePackageSlotsResult {
   slots: PackageSlot[];
   manifestReceived: boolean;
   connectionState: RemoteConnectionState;
   error: string | null;
+  /** Set while `connectionState === 'reconnecting'`. */
+  retry: RemoteRetryState | null;
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>;
+  /** Reconnect immediately, skipping any pending backoff delay. */
   reconnect: () => void;
   disconnect: () => void;
 }
@@ -28,7 +44,16 @@ export function useRemotePackageSlots(
   const [manifestReceived, setManifestReceived] = useState(false);
   const [connectionState, setConnectionState] = useState<RemoteConnectionState>('connecting');
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState<RemoteRetryState | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Consecutive failed connection attempts; drives the backoff and survives effect re-runs.
+  const failedAttemptsRef = useRef(0);
+  const loadedRoomRef = useRef<string | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current !== null) clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = null;
+  }, []);
 
   const abortRef = useRef<AbortController | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
@@ -49,14 +74,40 @@ export function useRemotePackageSlots(
     const ctrl = new AbortController();
     abortRef.current = ctrl;
 
-    setConnectionState('connecting');
-    setError(null);
-    setSlots([]);
-    setManifestReceived(false);
+    // A retry keeps the last known slots so the tree stays browsable while reconnecting.
+    if (loadedRoomRef.current !== roomCode) {
+      loadedRoomRef.current = roomCode;
+      failedAttemptsRef.current = 0;
+      setSlots([]);
+      setManifestReceived(false);
+      setError(null);
+    }
+    if (failedAttemptsRef.current > 0) {
+      setConnectionState('reconnecting');
+      setRetry({ attempt: failedAttemptsRef.current, nextAt: null });
+    } else {
+      setConnectionState('connecting');
+    }
 
     const stopEvents = () => {
       unsubscribeRef.current?.();
       unsubscribeRef.current = null;
+    };
+
+    /** Give up on this connection and retry from scratch after the backoff delay. */
+    const scheduleRetry = () => {
+      if (cancelled || retryTimerRef.current !== null) return;
+      hostOffline = true;
+      manifestCtrl?.abort();
+      stopEvents();
+      const delay = reconnectDelayMs(failedAttemptsRef.current);
+      failedAttemptsRef.current++;
+      setConnectionState('reconnecting');
+      setRetry({ attempt: failedAttemptsRef.current, nextAt: Date.now() + delay });
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+        setAttempt((n) => n + 1);
+      }, delay);
     };
 
     const loadManifest = async () => {
@@ -72,16 +123,26 @@ export function useRemotePackageSlots(
         const res = await fetchRelay(relayUrl, roomCode, PCK_OP_MANIFEST, undefined, {
           signal: thisCtrl.signal,
         });
-        const raw: unknown = await res.json();
+        let raw: unknown;
+        try {
+          raw = await res.json();
+        } catch (parseErr) {
+          // Malformed JSON is an invalid manifest, not a transient failure worth retrying.
+          if (!(parseErr instanceof SyntaxError)) throw parseErr;
+          raw = undefined;
+        }
         if (cancelled || hostOffline || thisCtrl.signal.aborted || loadId < appliedLoadId) return;
         if (!isValidPckManifest(raw)) {
           hostOffline = true;
           stopEvents();
+          setRetry(null);
           setConnectionState('error');
           setError('Received invalid manifest from host.');
           return;
         }
         appliedLoadId = loadId;
+        failedAttemptsRef.current = 0;
+        setRetry(null);
         setManifestReceived(true);
         setConnectionState('connected');
         setError(null);
@@ -93,14 +154,8 @@ export function useRemotePackageSlots(
         );
       } catch (err) {
         if (cancelled || hostOffline || thisCtrl.signal.aborted || loadId < appliedLoadId) return;
-        if (err instanceof RelayOfflineError) {
-          hostOffline = true;
-          stopEvents();
-          setConnectionState('disconnected');
-        } else {
-          setConnectionState('error');
-        }
         setError(err instanceof Error ? err.message : String(err));
+        scheduleRetry();
       } finally {
         ctrl.signal.removeEventListener('abort', onParentAbort);
       }
@@ -116,11 +171,8 @@ export function useRemotePackageSlots(
       },
       onHostOffline: () => {
         if (cancelled) return;
-        hostOffline = true;
-        manifestCtrl?.abort();
-        stopEvents();
-        setConnectionState('disconnected');
         setError('Host stopped sharing.');
+        scheduleRetry();
       },
       onError: () => {
         if (cancelled || hostOffline) return;
@@ -136,12 +188,13 @@ export function useRemotePackageSlots(
 
     return () => {
       cancelled = true;
+      clearRetryTimer();
       manifestCtrl?.abort();
       ctrl.abort();
       abortRef.current = null;
       stopEvents();
     };
-  }, [roomCode, relayUrl, attempt]);
+  }, [roomCode, relayUrl, attempt, clearRetryTimer]);
 
   const getFile = useCallback(
     async (pkgId: number, path: string): Promise<Uint8Array> => {
@@ -166,15 +219,26 @@ export function useRemotePackageSlots(
   );
 
   const disconnect = useCallback(() => {
+    clearRetryTimer();
+    setRetry(null);
     abortRef.current?.abort();
     unsubscribeRef.current?.();
     unsubscribeRef.current = null;
     setConnectionState('disconnected');
-  }, []);
+  }, [clearRetryTimer]);
 
   const reconnect = useCallback(() => {
     setAttempt((n) => n + 1);
   }, []);
 
-  return { slots, manifestReceived, connectionState, error, getFile, reconnect, disconnect };
+  return {
+    slots,
+    manifestReceived,
+    connectionState,
+    error,
+    retry,
+    getFile,
+    reconnect,
+    disconnect,
+  };
 }

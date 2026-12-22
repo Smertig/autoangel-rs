@@ -197,6 +197,11 @@
   border-color: #2f9e4466;
 }
 
+.remoteBadge[data-state='reconnecting'] {
+  color: #f08c00;
+  border-color: #f08c0066;
+}
+
 .remoteBadge[data-state='error'],
 .remoteBadge[data-state='disconnected'] {
   color: #e03131;
