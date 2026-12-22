@@ -3,7 +3,7 @@ import { buildTree } from '@shared/components/FileTree';
 import { PackageRemovedError, type PackageSlot } from '../../usePackageSlots';
 import { createPckRelayHandler } from '../host';
 import type { Edge } from '../../index/types';
-import { isValidPckManifest, isValidPckRefs } from '../protocol';
+import { MANIFEST_WITHOUT_LISTS, isValidPckManifest, isValidPckRefs } from '../protocol';
 
 function makeSlot(overrides: Partial<PackageSlot> = {}): PackageSlot {
   const fileList = overrides.fileList ?? ['models\\sword.ecm', 'textures\\blade.dds'];
@@ -60,6 +60,31 @@ describe('createPckRelayHandler', () => {
     slots = [];
     const closed = await handler('file', { pkgId: '1', path: 'models\\sword.ecm' }, signal);
     expect(closed.status).toBe(410);
+  });
+});
+
+describe('createPckRelayHandler file lists', () => {
+  const signal = new AbortController().signal;
+  const handler = createPckRelayHandler(() => [makeSlot()], async () => new Uint8Array(), () => null);
+
+  it('leaves lists out of the manifest only for guests that ask for them separately', async () => {
+    const slotsFor = async (query: Record<string, string>) => {
+      const parsed: unknown = JSON.parse(String((await handler('manifest', query, signal)).body));
+      if (!isValidPckManifest(parsed)) throw new Error('invalid manifest');
+      return parsed.slots;
+    };
+    expect((await slotsFor({}))[0].fileList).toEqual(makeSlot().fileList);
+    const [slim] = await slotsFor(MANIFEST_WITHOUT_LISTS);
+    expect(slim).not.toHaveProperty('fileList');
+    expect(slim).toMatchObject({ pckName: 'models.pck', fileCount: 2 });
+  });
+
+  it('serves the list of one open package', async () => {
+    const res = await handler('file-list', { pkgId: '1' }, signal);
+    expect(res.status).toBe(200);
+    expect(JSON.parse(String(res.body))).toEqual(makeSlot().fileList);
+    expect((await handler('file-list', {}, signal)).status).toBe(400);
+    expect((await handler('file-list', { pkgId: '2' }, signal)).status).toBe(410);
   });
 });
 

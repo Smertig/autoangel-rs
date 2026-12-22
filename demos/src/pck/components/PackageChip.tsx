@@ -33,6 +33,8 @@ interface LoadingProps extends BaseProps {
   state: 'loading';
   /** 0..100, or null = indeterminate (parse started but no progress yet). */
   progress: number | null;
+  /** Set when the count is known and only the file list is still loading. */
+  fileCount?: number;
 }
 
 export type PackageChipProps = LoadedProps | LoadingProps;
@@ -43,7 +45,9 @@ export function PackageChip(props: PackageChipProps) {
   const isLoading = props.state === 'loading';
 
   const meta = isLoading
-    ? 'Parsing\u2026'
+    ? props.fileCount === undefined
+      ? 'Parsing\u2026'
+      : `${props.fileCount.toLocaleString()} files \u00b7 loading\u2026`
     : `${props.fileCount.toLocaleString()} files \u00b7 v0x${props.version.toString(16).toUpperCase()}`;
 
   const progressBarStyle: CSSProperties | undefined = isLoading

@@ -61,6 +61,7 @@ export function PackageChipRow({
           stem: entry.stem,
           color: entry.color,
           progress: entry.progress,
+          fileCount: entry.fileCount,
         },
       });
     }

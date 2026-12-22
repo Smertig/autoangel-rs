@@ -88,7 +88,7 @@ test('host and guest share a session through the relay', async ({ context }) => 
   await expect(host.getByTestId('toast')).toHaveText(/Guest A connected/);
   await expect(host.getByTestId('toast-stack')).toHaveScreenshot('host-toast-guest-connected.png', SHOT);
 
-  // The guest's join and its package list request reach the host in no fixed order,
+  // The guest's join and its list requests reach the host in no fixed order,
   // so clear them from the log to keep the popover screenshot below stable.
   await host.getByTestId('share-toggle').click();
   const logToggle = host.getByTestId('share-popover').getByText(/Activity log/);
@@ -96,6 +96,7 @@ test('host and guest share a session through the relay', async ({ context }) => 
   const activityLog = host.getByTestId('share-activity-log');
   await expect(activityLog).toContainText(/connected/);
   await expect(activityLog).toContainText(/package list/);
+  await expect(activityLog).toContainText(/file list of left\.pck/);
   await host.getByTestId('share-popover').getByRole('button', { name: 'Clear' }).click();
   await logToggle.click();
   await host.keyboard.press('Escape');
@@ -136,6 +137,7 @@ test('host and guest share a session through the relay', async ({ context }) => 
 
   // Host opens another package: the guest is told and the new chip lights up.
   await openPackage(host, RIGHT_PCK);
+  await expect(host.getByTestId('package-chip')).toHaveCount(2, { timeout: 15000 });
   await expect(guest.getByTestId('toast')).toHaveText(/Host opened right\.pck/);
   await expect(guest.locator('[data-testid="package-chip"][data-highlighted]')).toHaveCount(1);
   await expect(guest.getByTestId('toast-stack')).toHaveScreenshot('guest-toast-host-opened.png', SHOT);
@@ -167,7 +169,7 @@ test('guest sees each step of joining a session', async ({ context }) => {
 
   relay.holdEvents();
   relay.holdFiles(/^manifest$/);
-  relay.streamHalf(/^manifest$/);
+  relay.streamHalf(/^file-list:1$/);
   await guest.goto(gotoPath('/pck/') + shareHash);
   const card = guest.getByTestId('join-progress');
   const step = card.locator('[aria-current="step"]');
@@ -179,12 +181,32 @@ test('guest sees each step of joining a session', async ({ context }) => {
   await expect(card).toHaveScreenshot('guest-join-host.png', SHOT);
 
   relay.releaseFiles();
-  await expect(step).toHaveText(/Loading package list…\d+ B \/ \d+ B/);
-  await expect(card).toContainText('49%');
-  await expect(card).toHaveScreenshot('guest-join-download.png', SHOT);
+  await expect(step).toHaveText(/Loading file lists…\d+ B \/ \d+ B/);
+  await expect(card).toContainText(/\d+%/);
+  await expect(card).toHaveScreenshot('guest-join-lists.png', SHOT);
+  const chips = guest.getByTestId('package-chip');
+  await expect(chips).toHaveAttribute('data-state', 'loading');
+  await expect(chips).toHaveScreenshot('guest-chip-loading.png', SHOT);
 
   relay.finishStreams();
   await expect(guest.locator('[class*="treeItem"]', { hasText: 'game.ini' })).toBeVisible();
+  await expect(card).toHaveCount(0);
+
+  // Another package loads while the first stays browsable.
+  relay.holdFiles(/^file-list:2$/);
+  await host.keyboard.press('Escape');
+  await openPackage(host, RIGHT_PCK);
+  await expect(host.getByTestId('package-chip')).toHaveCount(2, { timeout: 15000 });
+  await expect(guest.locator('[data-testid="package-chip"][data-state="loading"]')).toContainText('right');
+  await guest.locator('[class*="treeItem"]', { hasText: 'game.ini' }).click();
+  await expect(guest.locator('pre code')).toContainText('fps=60');
+  relay.releaseFiles();
+  await expect(guest.locator('[data-testid="package-chip"][data-state="loaded"]')).toHaveCount(2);
+
+  // A session with no packages left is not a loading one.
+  await host.getByRole('button', { name: 'Remove left' }).click();
+  await host.getByRole('button', { name: 'Remove right' }).click();
+  await expect(guest.getByText('Host has no packages open.')).toBeVisible();
   await expect(card).toHaveCount(0);
 });
 

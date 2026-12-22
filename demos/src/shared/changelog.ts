@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-share-progressive-lists',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Browse shared packages while others load',
+    body: 'Share guests see all package names at once, and each package opens as soon as its file list arrives.',
+  },
+  {
     id: '2026-12-22-pck-reflect-textures-opaque',
     date: '2026-12-22',
     scope: 'pck',

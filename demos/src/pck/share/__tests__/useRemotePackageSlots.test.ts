@@ -21,6 +21,7 @@ vi.mock('@shared/share/relay', async (importActual) => {
 const { RelayOfflineError } = await import('@shared/share/relay');
 const { useRemotePackageSlots } = await import('../useRemotePackageSlots');
 
+/** From a host that predates separate file lists, so the lists come inside. */
 const MANIFEST = {
   slots: [
     {
@@ -67,6 +68,150 @@ const failStream = () =>
     subscriptions.at(-1)!.onError?.();
     await vi.advanceTimersByTimeAsync(0);
   });
+
+const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** A host serving file lists separately; each list waits until the test settles it. */
+function fakeHost(pkgIds: number[]) {
+  const host = {
+    pkgIds,
+    lists: new Map<number, ReturnType<typeof deferred<Response>>>(),
+    manifest: () =>
+      new Response(
+        JSON.stringify({
+          slots: host.pkgIds.map((pkgId) => ({
+            ...MANIFEST.slots[0],
+            fileList: undefined,
+            pkgId,
+            stem: `p${pkgId}`,
+            fileId: `fp${pkgId}`,
+          })),
+        }),
+      ),
+    sendList: async (pkgId: number) => {
+      host.lists.get(pkgId)!.resolve(new Response(JSON.stringify([`p${pkgId}.txt`])));
+      await settle();
+    },
+  };
+  fetchRelay.mockImplementation(
+    (_url: string, _room: string, op: string, query: Record<string, string>) => {
+      if (op === 'manifest') return Promise.resolve(host.manifest());
+      const list = deferred<Response>();
+      host.lists.set(Number(query.pkgId), list);
+      return list.promise;
+    },
+  );
+  return host;
+}
+
+describe('useRemotePackageSlots file lists', () => {
+  const ids = (items: Array<{ pkgId: number }>) => items.map((i) => i.pkgId);
+
+  it('shows every package at once and opens each as its list arrives', async () => {
+    const host = fakeHost([1, 2]);
+    const { result } = render();
+    await openStream();
+    expect(result.current.connectionState).toBe('connected');
+    expect(ids(result.current.packages)).toEqual([1, 2]);
+    expect(ids(result.current.loadingEntries)).toEqual([1, 2]);
+
+    await host.sendList(2);
+    expect(ids(result.current.slots)).toEqual([2]);
+    expect(ids(result.current.loadingEntries)).toEqual([1]);
+    await host.sendList(1);
+    expect(ids(result.current.slots)).toEqual([1, 2]);
+  });
+
+  it('connects to a host with no packages and picks up the first one opened', async () => {
+    const host = fakeHost([]);
+    const { result } = render();
+    await openStream();
+    expect(result.current.connectionState).toBe('connected');
+    expect(result.current.loadingEntries).toEqual([]);
+
+    host.pkgIds = [1];
+    act(() => subscriptions[0].onManifestChanged?.());
+    await settle();
+    await host.sendList(1);
+    expect(ids(result.current.slots)).toEqual([1]);
+  });
+
+  it('downloads a limited number of lists at once', async () => {
+    const host = fakeHost([1, 2, 3, 4, 5, 6]);
+    render();
+    await openStream();
+    expect([...host.lists.keys()]).toEqual([1, 2, 3, 4]);
+    await host.sendList(3);
+    expect([...host.lists.keys()]).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('fetches only new lists when the manifest changes', async () => {
+    const host = fakeHost([1, 2]);
+    const { result } = render();
+    await openStream();
+    await host.sendList(1);
+    const running = host.lists.get(2)!;
+    host.lists.clear();
+
+    host.pkgIds = [1, 2, 3];
+    act(() => subscriptions[0].onManifestChanged?.());
+    await settle();
+    expect([...host.lists.keys()]).toEqual([3]);
+    host.lists.set(2, running);
+    await host.sendList(2);
+    expect(ids(result.current.slots)).toEqual([1, 2]);
+  });
+
+  it('stays connected when the host closes a package whose list is loading', async () => {
+    const host = fakeHost([1, 2]);
+    const { result } = render();
+    await openStream();
+    host.pkgIds = [1];
+    host.lists.get(2)!.reject(new RelayOfflineError());
+    await settle();
+    expect(result.current.connectionState).toBe('connected');
+    expect(ids(result.current.packages)).toEqual([1]);
+  });
+
+  it('retries a failing list with growing delays, keeping the loaded ones', async () => {
+    const host = fakeHost([1, 2]);
+    const { result } = render();
+    await openStream();
+    await host.sendList(1);
+    host.lists.get(2)!.reject(new Error('HTTP 502'));
+    await settle();
+    expect(result.current.retry).toMatchObject({ attempt: 1 });
+    expect(ids(result.current.slots)).toEqual([1]);
+
+    host.lists.clear();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await openStream();
+    expect([...host.lists.keys()]).toEqual([2]);
+    host.lists.get(2)!.reject(new Error('HTTP 502'));
+    await settle();
+    expect(result.current.retry).toMatchObject({ attempt: 2 });
+  });
+
+  it('does not retry an invalid list', async () => {
+    const host = fakeHost([1]);
+    const { result } = render();
+    await openStream();
+    host.lists.get(1)!.resolve(new Response('{"nope": 1}'));
+    await settle();
+    expect(result.current.connectionState).toBe('error');
+    expect(result.current.retry).toBeNull();
+  });
+});
 
 describe('useRemotePackageSlots reconnect', () => {
   it('requests the manifest once, after the event stream opens', async () => {
@@ -170,28 +315,40 @@ describe('useRemotePackageSlots reconnect', () => {
 });
 
 describe('useRemotePackageSlots join', () => {
-  it('goes from the relay to the host to the package list download', async () => {
-    let respond!: (res: Response) => void;
-    fetchRelay.mockReturnValueOnce(new Promise<Response>((r) => (respond = r)));
+  it('goes from the relay to the host to the file list download', async () => {
+    const host = fakeHost([1]);
     const { result } = render();
     expect(result.current.join).toEqual({ stage: 'relay' });
+    const manifest = deferred<Response>();
+    fetchRelay.mockReturnValueOnce(manifest.promise);
     await openStream();
     expect(result.current.join).toEqual({ stage: 'host' });
 
-    const bytes = new TextEncoder().encode(JSON.stringify(MANIFEST));
+    manifest.resolve(host.manifest());
+    await settle();
+    expect(result.current.join).toEqual({ stage: 'lists', received: 0, size: null });
+
+    const bytes = new TextEncoder().encode(JSON.stringify(['a.ecm', 'b.ecm']));
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
-    respond(new Response(body, { headers: { 'X-Share-Size': String(bytes.length) } }));
-    controller.enqueue(bytes.slice(0, 40));
+    host.lists.get(1)!.resolve(
+      new Response(body, { headers: { 'X-Share-Size': String(bytes.length) } }),
+    );
+    controller.enqueue(bytes.slice(0, bytes.length / 2));
     await act(() => vi.advanceTimersByTimeAsync(100));
-    expect(result.current.join).toEqual({ stage: 'download', received: 40, size: bytes.length });
+    expect(result.current.join).toEqual({
+      stage: 'lists',
+      received: Math.floor(bytes.length / 2),
+      size: bytes.length,
+    });
+    expect(result.current.loadingEntries[0].progress).toBe(47);
     expect(result.current.transfers.active).toEqual([]);
 
-    controller.enqueue(bytes.slice(40));
+    controller.enqueue(bytes.slice(bytes.length / 2));
     controller.close();
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(result.current.connectionState).toBe('connected');
-    expect(result.current.slots).toHaveLength(1);
+    await settle();
+    expect(result.current.slots.map((p) => p.fileList)).toEqual([['a.ecm', 'b.ecm']]);
+    expect(result.current.loadingEntries).toEqual([]);
   });
 
   it('stays on the relay step while probing a stream that failed to open', async () => {

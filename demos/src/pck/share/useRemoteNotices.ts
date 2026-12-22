@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useToasts } from '@shared/components/Toasts';
-import type { PackageSlot } from '../usePackageSlots';
+import type { RemoteSlotMeta } from './protocol';
 import type { RemoteConnectionState } from './useRemotePackageSlots';
 
 export function diffSlots(
-  prev: readonly PackageSlot[],
-  next: readonly PackageSlot[],
-): { opened: PackageSlot[]; closed: PackageSlot[] } {
+  prev: readonly RemoteSlotMeta[],
+  next: readonly RemoteSlotMeta[],
+): { opened: RemoteSlotMeta[]; closed: RemoteSlotMeta[] } {
   const prevIds = new Set(prev.map((s) => s.pkgId));
   const nextIds = new Set(next.map((s) => s.pkgId));
   return {
@@ -18,7 +18,7 @@ export function diffSlots(
 }
 
 export function useRemoteNotices(
-  slots: PackageSlot[],
+  packages: RemoteSlotMeta[],
   manifestReceived: boolean,
   connectionState: RemoteConnectionState,
 ) {
@@ -27,13 +27,13 @@ export function useRemoteNotices(
   const [openedToasts, setOpenedToasts] = useState<ReadonlyMap<number, number>>(() => new Map());
 
   // The first manifest is the initial state, not news.
-  const prevSlotsRef = useRef<PackageSlot[] | null>(null);
+  const prevPackagesRef = useRef<RemoteSlotMeta[] | null>(null);
   useEffect(() => {
     if (!manifestReceived) return;
-    const prev = prevSlotsRef.current;
-    prevSlotsRef.current = slots;
+    const prev = prevPackagesRef.current;
+    prevPackagesRef.current = packages;
     if (!prev) return;
-    const { opened, closed } = diffSlots(prev, slots);
+    const { opened, closed } = diffSlots(prev, packages);
     const announced: Array<[number, number]> = [];
     for (const s of opened) {
       const id = push({
@@ -51,7 +51,7 @@ export function useRemoteNotices(
       });
     }
     if (announced.length > 0) setOpenedToasts((cur) => new Map([...cur, ...announced]));
-  }, [slots, manifestReceived, push]);
+  }, [packages, manifestReceived, push]);
 
   const highlighted = useMemo(() => {
     const ids = new Set<number>();
