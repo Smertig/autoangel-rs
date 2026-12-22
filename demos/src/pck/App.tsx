@@ -30,6 +30,8 @@ import { usePackageView } from './usePackageView';
 import { usePckDebugHandle } from './usePckDebugHandle';
 import { createPckRelayHandler } from './share/host';
 import { TransferIndicator } from './components/TransferIndicator';
+import { useRemoteNotices } from './share/useRemoteNotices';
+import { ToastStack } from '@shared/components/Toasts';
 import {
   useRemotePackageSlots,
   type RemoteConnectionState,
@@ -736,6 +738,11 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
 
   const { mergedTree, slotLookup, pathIndex, pkg } = usePackageView(slots, selectedPkgId, getFile);
   usePckDebugHandle('remote', slots, getFile);
+  const {
+    toasts,
+    dismissToast,
+    highlighted: highlightedPkgIds,
+  } = useRemoteNotices(slots, manifestReceived, connectionState);
 
   const handleSelectFile = useCallback((file: TreeFile) => {
     const pkgId = (file as TaggedTreeFile).pkgIndex;
@@ -762,7 +769,12 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
     <div className={styles.appContainer}>
       <NavBar active="pck" />
       <header className={styles.header}>
-        <PackageChipRow slots={slots} loadingEntries={[]} readOnly />
+        <PackageChipRow
+          slots={slots}
+          loadingEntries={[]}
+          readOnly
+          highlightPkgIds={highlightedPkgIds}
+        />
 
         {wasmStatus !== null && <span className={styles.status}>{wasmStatus}</span>}
 
@@ -819,6 +831,8 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
           footerLeftExtra=" · Read-only (remote)"
         />
       )}
+
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

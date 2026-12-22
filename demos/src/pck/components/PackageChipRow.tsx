@@ -13,6 +13,8 @@ interface PackageChipRowProps {
   /** Resolves a slot's indexer details for chip display + popover.
    *  Returns null when the indexer hasn't seen this pkgId yet. */
   getIndexDetails?: (pkgId: number) => IndexDetails | null;
+  /** Loaded packages to draw attention to, e.g. ones a share host just opened. */
+  highlightPkgIds?: ReadonlySet<number>;
 }
 
 const NOOP_DROP = () => {};
@@ -24,6 +26,7 @@ export function PackageChipRow({
   onDrop,
   readOnly = false,
   getIndexDetails,
+  highlightPkgIds,
 }: PackageChipRowProps) {
   const { over, dragProps, inputProps, triggerPicker } = useFileDrop({
     onFiles: onDrop ?? NOOP_DROP,
@@ -46,6 +49,7 @@ export function PackageChipRow({
           version: slot.version,
           onRemove: !readOnly && onRemove ? () => onRemove(slot.pkgId) : undefined,
           indexDetails: getIndexDetails?.(slot.pkgId) ?? null,
+          highlighted: highlightPkgIds?.has(slot.pkgId) ?? false,
         },
       });
     }
@@ -62,7 +66,7 @@ export function PackageChipRow({
     }
     items.sort((a, b) => a.key.localeCompare(b.key));
     return items;
-  }, [slots, loadingEntries, onRemove, readOnly, getIndexDetails]);
+  }, [slots, loadingEntries, onRemove, readOnly, getIndexDetails, highlightPkgIds]);
 
   return (
     <div className={styles.row}>

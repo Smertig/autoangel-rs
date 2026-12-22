@@ -23,9 +23,11 @@ export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(1);
 
-  const push = useCallback((toast: ToastInput) => {
+  /** Show a toast; returns its id, which stays in `toasts` while it is visible. */
+  const push = useCallback((toast: ToastInput): number => {
     const id = nextId.current++;
     setToasts((prev) => [...prev, { ...toast, id }].slice(-MAX_TOASTS));
+    return id;
   }, []);
 
   const dismiss = useCallback((id: number) => {

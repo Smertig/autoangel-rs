@@ -26,6 +26,7 @@ interface LoadedProps extends BaseProps {
    *  progress strip (when in flight) and the hover popover. Null when
    *  the indexer hasn't been told about this slot yet. */
   indexDetails?: IndexDetails | null;
+  highlighted?: boolean;
 }
 
 interface LoadingProps extends BaseProps {
@@ -79,6 +80,7 @@ export function PackageChip(props: PackageChipProps) {
         style={chipStyle}
         data-testid="package-chip"
         data-state={props.state}
+        data-highlighted={(!isLoading && props.highlighted) || undefined}
       >
         <div className={styles.stem}>{stem}</div>
         <div className={styles.meta}>
