@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-share-transfers-popover',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Readable download list for share guests',
+    body: 'The list fits the window, stays open when you move the pointer onto it, and lines up file paths.',
+  },
+  {
     id: '2026-12-22-pck-gfx-trails',
     date: '2026-12-22',
     scope: 'pck',
