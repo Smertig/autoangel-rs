@@ -25,11 +25,7 @@ export function computeParticleDurationSec(
 
 /**
  * Adapter that wraps the standalone particle simulation as a GfxElementRuntime
- * the ECM scheduler can drive. The texture loads asynchronously: the mesh
- * starts un-textured (colored quads from per-instance color) and `setTexture`
- * swaps in the real texture once `loadParticleTexture` resolves. If the texture
- * can't be resolved or fails to load, particles stay as colored quads —
- * acceptable degradation, same as the standalone preview's no-texture path.
+ * the ECM scheduler can drive.
  */
 export function spawnParticleRuntime(
   body: ParticleBody,
@@ -50,7 +46,10 @@ export function spawnParticleRuntime(
   );
   let elapsedMs = 0;
 
-  const cfg = buildSimConfig(body, 1, 1, opts.element.affectors);
+  const cfg = buildSimConfig(
+    body, Math.max(1, opts.element.tex_row), Math.max(1, opts.element.tex_col),
+    opts.element.affectors,
+  );
   // puffCount=0 — engine A3DParticleEmitter starts empty (m_fRemainder=0)
   // and emits gradually at the configured rate. The default puffCount=30
   // exists for the standalone preview so the canvas isn't blank when you
@@ -69,7 +68,7 @@ export function spawnParticleRuntime(
   } else {
     const preTex = resolvePreloadedTexture(element.tex_file, opts.pkg, opts.preloadedTextures, 'particle');
     if (!preTex) return createNoopRuntime(THREE);
-    mesh = createParticleMesh(cfg, body, {
+    mesh = createParticleMesh(cfg, element, {
       texture: preTex,
       srcBlend: d3dBlendToThreeFactor(element.src_blend, THREE),
       dstBlend: d3dBlendToThreeFactor(element.dest_blend, THREE),
@@ -96,7 +95,7 @@ export function spawnParticleRuntime(
         }
         tickSim(scaled, state, cfg, rng);
         const gfxAlpha = opts.alpha?.value ?? 1;
-        mesh?.writeState(state, gfxAlpha);
+        mesh?.writeState(state, gfxAlpha, elapsedMs);
         if (dummies) {
           const ownAlpha = sample ? argbChannels(sample.color)[3] : 1;
           dummies.update(state, dt, ownAlpha * gfxAlpha);

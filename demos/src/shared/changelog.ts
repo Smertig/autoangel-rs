@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-particle-textures',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Animated textures on GFX particles',
+    body: 'Particles play their flipbook frame by frame instead of showing the whole sheet, and tiled particle textures scroll.',
+  },
+  {
     id: '2026-12-22-pck-gfx-keypoints',
     date: '2026-12-22',
     scope: 'pck',

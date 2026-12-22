@@ -4,7 +4,8 @@
 // binding can back both the ParticlePreview canvas and the upcoming ECM-side
 // GFX runtime.
 
-import type { ElementBody } from '../../gfx/types';
+import { createElementTexture } from '../element-texture';
+import type { ElementBody, GfxElement } from '../../gfx/types';
 import type { SimConfig, SimState } from './simulation';
 
 type ParticleBody = Extract<ElementBody, { kind: 'particle' }>;
@@ -24,11 +25,10 @@ export interface ParticleMeshInputs {
 
 export interface ParticleMesh {
   readonly object3D: any; // THREE.Object3D (specifically THREE.InstancedMesh)
-  /** `alpha` multiplies the opacity of every particle. */
-  writeState(state: SimState, alpha?: number): void;
-  /** Replace the texture uniform. Caller owns the texture lifecycle —
-   *  `dispose()` does not touch it. */
-  setTexture(texture: any): void;
+  /** `alpha` multiplies the opacity of every particle, `localMs` drives the
+   *  texture animation the particles share. */
+  writeState(state: SimState, alpha?: number, localMs?: number): void;
+  /** Leaves the source texture alone: the caller owns it. */
   dispose(): void;
 }
 
@@ -66,13 +66,21 @@ function createQuadGeometry(body: ParticleBody, mode: QuadMode, THREE: any): any
 
 export function createParticleMesh(
   cfg: SimConfig,
-  body: ParticleBody,
+  element: GfxElement,
   inputs: ParticleMeshInputs | null,
   three: any,
 ): ParticleMesh {
   const THREE = three;
   const quota = cfg.quota;
-  let texture: any = inputs?.texture ?? null;
+  const body = element.body as ParticleBody;
+  const texture = inputs?.texture ? createElementTexture(inputs.texture, element, THREE) : null;
+  // The engine animates one texture for all particles, unless each keeps the
+  // random frame it was born with or plays the flipbook from its own birth;
+  // then a tiled texture doesn't scroll either.
+  const ownFrames = !!body.init_random_texture || !!body.is_use_par_uv;
+  const ownFlipbook = !!body.is_use_par_uv && element.tex_interval > 0;
+  const frames = Math.max(1, cfg.atlasFrames);
+  const uvSize = (n: number) => (element.tile_mode ? n : 1 / n);
   const srcFactor = inputs?.srcBlend ?? null;
   const dstFactor = inputs?.dstBlend ?? null;
 
@@ -89,11 +97,13 @@ export function createParticleMesh(
     defines: { [`QUAD_${mode.toUpperCase()}`]: '' },
     uniforms: {
       uNoScale: { value: new THREE.Vector2(Number(noScaleX), Number(noScaleY)) },
-      uTex: { value: texture },
+      uTex: { value: texture?.map ?? null },
       uHasTex: { value: texture ? 1 : 0 },
       uAlpha: { value: 1 },
+      uUvMatrix: { value: texture?.map.matrix ?? new THREE.Matrix3() },
+      uUvExchg: { value: element.uv_exchg ? 1 : 0 },
       uAtlasCols: { value: cfg.atlasCols },
-      uAtlasRows: { value: cfg.atlasRows },
+      uFrameSize: { value: new THREE.Vector2(uvSize(cfg.atlasCols), uvSize(cfg.atlasRows)) },
     },
     vertexShader: PARTICLE_VERT,
     fragmentShader: PARTICLE_FRAG,
@@ -130,8 +140,9 @@ export function createParticleMesh(
   const xAxis = new THREE.Vector3(1, 0, 0);
   const zAxis = new THREE.Vector3(0, 0, 1);
 
-  function writeState(state: SimState, alpha = 1): void {
+  function writeState(state: SimState, alpha = 1, localMs = 0): void {
     material.uniforms.uAlpha.value = alpha;
+    if (!ownFrames) texture?.update(localMs);
     const alive = state.alive;
     const count = alive.length;
 
@@ -159,6 +170,14 @@ export function createParticleMesh(
     mesh.count = count;
     mesh.instanceMatrix.needsUpdate = true;
 
+    if (ownFlipbook) {
+      for (let i = 0; i < count; i++) {
+        const { atlasFrame, age } = alive[i];
+        instAtlas[i] = (atlasFrame + Math.floor(age * 1000 / element.tex_interval)) % frames;
+      }
+      geom.attributes.instanceAtlas.needsUpdate = true;
+    }
+
     // Color / alpha / atlas are sampled at spawn and held for life —
     // only rewrite slots that changed ownership this tick (births +
     // swap-remove targets).
@@ -171,7 +190,7 @@ export function createParticleMesh(
         tmpColor.setRGB(p.r, p.g, p.b);
         mesh.setColorAt(i, tmpColor);
         instAlpha[i] = p.a;
-        instAtlas[i] = p.atlasFrame;
+        if (!ownFlipbook) instAtlas[i] = p.atlasFrame;
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       (geom.attributes.instanceAlpha as any).needsUpdate = true;
@@ -179,19 +198,13 @@ export function createParticleMesh(
     }
   }
 
-  function setTexture(tex: any): void {
-    texture = tex ?? null;
-    material.uniforms.uTex.value = texture;
-    material.uniforms.uHasTex.value = texture ? 1 : 0;
-  }
-
   function dispose(): void {
     geom.dispose();
     material.dispose();
-    // Texture is owned by the caller (preload cache or standalone preview).
+    texture?.dispose();
   }
 
-  return { object3D: mesh, writeState, setTexture, dispose };
+  return { object3D: mesh, writeState, dispose };
 }
 
 // --- Shaders --------------------------------------------------------------
@@ -204,8 +217,10 @@ const PARTICLE_VERT = /* glsl */ `
 attribute float instanceAlpha;
 attribute float instanceAtlas;
 
+uniform mat3 uUvMatrix;
+uniform float uUvExchg;
 uniform float uAtlasCols;
-uniform float uAtlasRows;
+uniform vec2 uFrameSize;
 uniform vec2 uNoScale;
 
 varying vec2 vUv;
@@ -242,11 +257,11 @@ void main() {
 #endif
 #endif
 
-  // Atlas UV: shift quad-local [0,1] into the tile for this instance.
-  float col = mod(instanceAtlas, uAtlasCols);
-  float row = floor(instanceAtlas / uAtlasCols);
-  vec2 tileSize = vec2(1.0 / uAtlasCols, 1.0 / uAtlasRows);
-  vUv = vec2(col, row) * tileSize + uv * tileSize;
+  // The matrix shows the frame shared by all particles (the first one if they
+  // have their own); shift it to the frame of this instance.
+  vec2 frame = vec2(mod(instanceAtlas, uAtlasCols), floor(instanceAtlas / uAtlasCols))
+    * uFrameSize;
+  vUv = (uUvMatrix * vec3(uv, 1.0)).xy + mix(frame, frame.yx, uUvExchg);
 
   vColor = instanceColor;
   vAlpha = instanceAlpha;
