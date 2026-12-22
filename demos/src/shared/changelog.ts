@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-hooked-gfx-orientation',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Hooked GFX alignment',
+    body: 'Weapon effects on hooks follow the model instead of sticking out at an angle, and camera-facing decal glows run along their axis.',
+  },
+  {
     id: '2026-12-22-pck-ecm-co-gfx',
     date: '2026-12-22',
     scope: 'pck',
