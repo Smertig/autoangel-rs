@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-model-fixes',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'More accurate effects and opening view for models',
+    body: 'Effects sit in their proper place, tiled textures no longer flicker, stray oversized halos are gone, and animated models open in view with a real action.',
+  },
+  {
     id: '2026-12-22-pck-gfx-space-warp-hidden',
     date: '2026-12-22',
     scope: 'pck',
