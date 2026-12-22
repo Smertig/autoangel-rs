@@ -170,19 +170,21 @@ export function mountScene(
   const toolbar = document.createElement('div');
   toolbar.className = styles.modelToolbar;
 
+  let wireframe = false;
   const wireBtn = makeToolbarBtn('Wireframe', () => {
-    (wireBtn as any)._on = !(wireBtn as any)._on;
-    group.traverse((c: any) => { if (c.material) c.material.wireframe = (wireBtn as any)._on; });
-    wireBtn.classList.toggle(styles.btnActive, (wireBtn as any)._on);
+    wireframe = !wireframe;
+    group.traverse((c: any) => { if (c.material) c.material.wireframe = wireframe; });
+    wireBtn.classList.toggle(styles.btnActive, wireframe);
     v.requestRender();
   });
   toolbar.appendChild(wireBtn);
 
+  let lightBg = false;
   const bgBtn = makeToolbarBtn('Light BG', () => {
-    (bgBtn as any)._on = !(bgBtn as any)._on;
-    scene.background = new THREE.Color((bgBtn as any)._on ? 0xe0e0e0 : 0x2a2a2a);
-    setGridTheme((bgBtn as any)._on);
-    bgBtn.classList.toggle(styles.btnActive, (bgBtn as any)._on);
+    lightBg = !lightBg;
+    scene.background = new THREE.Color(lightBg ? 0xe0e0e0 : 0x2a2a2a);
+    setGridTheme(lightBg);
+    bgBtn.classList.toggle(styles.btnActive, lightBg);
     v.requestRender();
   });
   toolbar.appendChild(bgBtn);
@@ -199,9 +201,10 @@ export function mountScene(
   let bonesBtn: HTMLButtonElement | undefined;
   if (skeleton) {
     let skeletonHelper: InstanceType<typeof THREE.SkeletonHelper> | null = null;
+    let showBones = false;
     bonesBtn = makeToolbarBtn('Bones', () => {
-      (bonesBtn as any)._on = !(bonesBtn as any)._on;
-      if ((bonesBtn as any)._on) {
+      showBones = !showBones;
+      if (showBones) {
         skeletonHelper = new THREE.SkeletonHelper(group);
         scene.add(skeletonHelper);
       } else if (skeletonHelper) {
@@ -209,7 +212,7 @@ export function mountScene(
         skeletonHelper.dispose();
         skeletonHelper = null;
       }
-      bonesBtn!.classList.toggle(styles.btnActive, (bonesBtn as any)._on);
+      bonesBtn!.classList.toggle(styles.btnActive, showBones);
       v.requestRender();
     });
     toolbar.appendChild(bonesBtn);
@@ -1058,7 +1061,6 @@ export function makeToolbarBtn(label: string, onclick: (() => void) | null): HTM
   const btn = document.createElement('button');
   btn.className = styles.btn;
   btn.textContent = label;
-  (btn as any)._on = false;
   if (onclick) btn.onclick = onclick;
   return btn;
 }
