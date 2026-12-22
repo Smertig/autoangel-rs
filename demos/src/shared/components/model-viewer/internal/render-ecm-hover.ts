@@ -210,16 +210,17 @@ export async function renderEcmHoverPreview(
 
     const gfxRoot = skel?.modelRoot ?? group;
 
-    const { scene, camera, renderer: r } = setupHoverScene(THREE, canvas, group);
-    renderer = r;
-
     let action: ThreeModule.AnimationAction | null = null;
     if (clip) {
       mixer = new THREE.AnimationMixer(group);
       action = mixer.clipAction(clip);
       action.loop = THREE.LoopRepeat;
       action.play();
+      mixer.update(0); // the camera frames the clip's first pose
     }
+
+    const { scene, camera, renderer: r } = setupHoverScene(THREE, canvas, group);
+    renderer = r;
 
     if (action && animEvents.length > 0) {
       const resolveGfxPath = (p: string) =>

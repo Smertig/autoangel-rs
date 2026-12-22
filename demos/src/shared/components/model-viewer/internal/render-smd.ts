@@ -662,6 +662,10 @@ export async function renderFromSmd(
       }
     : undefined;
 
+  // Frame the camera on the clip's first pose: some clips move the model far
+  // from its bind pose.
+  if (initialClip) v.mixer.update(0);
+
   const sceneApi = mountScene(
     container, group, totalStats,
     opts?.source?.data ?? smdData,
