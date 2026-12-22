@@ -1,0 +1,12 @@
+name = "autoangel-relay"
+main = "worker.js"
+compatibility_date = "2026-05-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "ShareRoom"
+
+# SQLite-backed class is required on the Workers Free plan (no storage writes are made).
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ShareRoom"]
