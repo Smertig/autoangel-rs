@@ -116,6 +116,17 @@ test('host and guest share a session through the relay', async ({ context }) => 
   await expect(transfers).toContainText(/unchanged\.txt22 B \/ 45 B · 48%/);
   await expect(transfers).toContainText(/left\.pck:configs\/game\.ini38 B · 0ms/);
   await expect(transfers).toHaveScreenshot('guest-transfers-loading.png', SHOT);
+
+  // The list fits the window and stays open while the pointer crosses the gap to it.
+  const toggleBox = (await indicator.boundingBox())!;
+  const listBox = (await transfers.boundingBox())!;
+  expect(listBox.x).toBeGreaterThanOrEqual(0);
+  expect(listBox.x + listBox.width).toBeLessThanOrEqual(guest.viewportSize()!.width);
+  const toggleX = toggleBox.x + toggleBox.width / 2;
+  await guest.mouse.move(toggleX, toggleBox.y + toggleBox.height / 2);
+  await guest.mouse.move(toggleX, listBox.y + 20, { steps: 30 });
+  await expect(transfers).toBeVisible();
+
   relay.releaseFiles();
   relay.finishStreams();
   await expect(indicator).not.toContainText('loading');
