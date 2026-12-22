@@ -108,6 +108,17 @@ describe('spawnContainerRuntime', () => {
     rt.dispose();
   });
 
+  it('scales the nested GFX by the enclosing scale once, times its own', () => {
+    const childEl = { type_id: 120, body: { kind: 'particle' } };
+    const preloadedGfx = new Map<string, unknown>([
+      ['gfx/effects/nested.gfx', { default_scale: 0.5, elements: [childEl] }],
+    ]);
+    const rt = spawnContainerRuntime(containerBody(), containerOpts({ preloadedGfx, gfxScale: 3 }));
+    expect(rt.root.scale.x).toBe(3);
+    expect(spawnChildMock.mock.calls[0]![1].gfxScale).toBe(0.5);
+    rt.dispose();
+  });
+
   it('warns and mounts nothing when nested gfx is not preloaded', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const rt = spawnContainerRuntime(containerBody(), containerOpts());

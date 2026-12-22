@@ -61,7 +61,8 @@ export function createSpawnFromPreloaded(
     for (const el of fx.elements) {
       const rt = spawnElementRuntime(el.body, {
         three: THREE,
-        gfxScale: ev.gfxScale,
+        // Engine CalcActualScale: the file's own scale times the event's.
+        gfxScale: ev.gfxScale * (fx.default_scale ?? 1),
         gfxSpeed: ev.gfxSpeed,
         timeSpanSec: ev.timeSpan > 0 ? ev.timeSpan / 1000 : computeElementDurationSec(el, durCtx),
         pkg,
