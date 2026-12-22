@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-lightning',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Lightning and light ribbons in GFX',
+    body: 'Lightning elements (types 150 and 152) are drawn, and effect parts with a start delay appear at their own time instead of all at once.',
+  },
+  {
     id: '2026-12-22-pck-gfx-true-size',
     date: '2026-12-22',
     scope: 'pck',
