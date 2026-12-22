@@ -169,6 +169,13 @@ impl EcmModel {
     pub fn co_gfx_fx_file_path(&self, i: usize) -> Option<String> {
         self.inner.co_gfx.get(i).map(|e| e.fx_file_path.clone())
     }
+
+    /// Full CoGfx event (path, hook, offset, rotation, scale) at the given
+    /// index. Returns `undefined` if the index is out of bounds.
+    #[wasm_bindgen(js_name = "getCoGfx")]
+    pub fn get_co_gfx(&self, i: usize) -> Option<autoangel_core::model::ecm::EcmEvent> {
+        self.inner.co_gfx.get(i).cloned()
+    }
 }
 
 /// Parse an SMD (skin model data) file from bytes. Returns an `SmdModel` —

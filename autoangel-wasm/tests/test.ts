@@ -552,6 +552,7 @@ describe("dump packages", () => {
 
 const CARNIVORE_ECM = readFileSync(resolve(root, "test_data/models/carnivore_plant/carnivore_plant.ecm"));
 const FALLEN_ECM = readFileSync(resolve(root, "test_data/models/fallen_general/fallen_general.ecm"));
+const CO_GFX_ECM = readFileSync(resolve(root, "test_data/models/co_gfx/co_gfx_v71.ecm"));
 
 describe("EcmModel", () => {
   it("parses carnivore_plant ECM", () => {
@@ -581,6 +582,29 @@ describe("EcmModel", () => {
 
   it("rejects empty bytes", () => {
     assert.throws(() => EcmModel.parse(new Uint8Array([])));
+  });
+});
+
+describe("EcmModel getCoGfx", () => {
+  it("returns the persistent CoGfx event with its hook placement", () => {
+    using ecm = EcmModel.parse(CO_GFX_ECM);
+    assert.equal(ecm.coGfxCount, 1);
+    const ev = ecm.getCoGfx(0);
+    assert.ok(ev, "CoGfx should exist");
+    assert.equal(ev.event_type, 100);
+    assert.equal(ev.time_span, -1);
+    assert.equal(ev.fx_file_path, "weapon\\glow.gfx");
+    assert.equal(ev.hook_name, "CC_weapon");
+    assert.ok(Math.abs(ev.hook_offset[0] - 0.520358) < 1e-5);
+    assert.ok(Math.abs(ev.hook_yaw - 0.610865) < 1e-5);
+    assert.ok(Math.abs(ev.hook_rot + 1.500983) < 1e-5);
+    assert.equal(ev.bind_parent, true);
+    assert.equal(ev.gfx_scale, 1.5);
+  });
+
+  it("returns undefined out of range", () => {
+    using ecm = EcmModel.parse(CO_GFX_ECM);
+    assert.equal(ecm.getCoGfx(1), undefined);
   });
 });
 
