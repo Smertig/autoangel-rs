@@ -111,6 +111,34 @@ export function isReflectMaskTexture(texName: string): boolean {
   return title.startsWith('r_');
 }
 
+/** Sphere map that `armor.sdr` adds on top of `r_` textures
+ *  (stage 1, Shaders/armor.sdr); it lives in textures.pck. */
+export const ARMOR_REFLECT_MAP = 'textures/reflect/armorreflect.bmp';
+
+/** Port of the `armor.sdr` pixel shader (`armorrender.txt`):
+ *  `rgb = diffuse * (tex.rgb + reflect.rgb * tex.a)`, alpha from the diffuse.
+ *  The reflection is looked up by the camera-space normal, mapped to UV with
+ *  the shader's texture transform (scale 0.5/-0.5, offset 0.5). The material
+ *  disposes `reflectMap` together with itself. */
+export function applyArmorReflect(
+  mat: ThreeModule.MeshStandardMaterial,
+  reflectMap: ThreeModule.Texture,
+): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.reflectMap = { value: reflectMap };
+    shader.fragmentShader = ('uniform sampler2D reflectMap;\n' + shader.fragmentShader)
+      .replace('#include <map_fragment>', 'vec3 reflectBase = diffuseColor.rgb;\n#include <map_fragment>')
+      .replace(
+        '#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\n'
+        + 'diffuseColor.rgb += reflectBase * sampledDiffuseColor.a'
+        + ' * texture2D(reflectMap, normal.xy * vec2(0.5, -0.5) + 0.5).rgb;',
+      );
+  };
+  mat.customProgramCacheKey = () => 'armor-reflect';
+  mat.addEventListener('dispose', () => reflectMap.dispose());
+}
+
 export async function loadSkinFile(
   wasm: AutoangelModule,
   pkg: PackageView,
@@ -118,10 +146,16 @@ export async function loadSkinFile(
   skiData: Uint8Array,
   skeleton?: any,
   skelBoneNames?: string[],
-): Promise<{ meshes: ThreeModule.Mesh[]; stats: SkinStats }> {
+): Promise<{
+  meshes: ThreeModule.Mesh[];
+  stats: SkinStats;
+  /** The skin has `r_` textures but textures.pck with the reflection map is not open. */
+  missingReflectMap: boolean;
+}> {
   using skin = wasm.Skin.parse(skiData);
   const stats: SkinStats = { verts: 0, tris: 0, meshes: 0, textures: 0 };
   const meshes: ThreeModule.Mesh[] = [];
+  let missingReflectMap = false;
 
   {
     // Build remap table: SKI bone index → skeleton (BON) bone index
@@ -170,6 +204,17 @@ export async function loadSkinFile(
       if (mesh) meshes.push(mesh);
     }
 
+    const reflectMasks = new Set(textures.filter((t, i) => t && isReflectMaskTexture(textureNames[i])));
+    const reflectMats = meshes
+      .map((m) => m.material as ThreeModule.MeshStandardMaterial)
+      .filter((mat) => mat.map && reflectMasks.has(mat.map));
+    if (reflectMats.length > 0) {
+      const data = await pkg.read(ARMOR_REFLECT_MAP);
+      const reflectMap = data && await loadThreeTexture(wasm, data, ARMOR_REFLECT_MAP);
+      missingReflectMap = !reflectMap;
+      if (reflectMap) for (const mat of reflectMats) applyArmorReflect(mat, reflectMap);
+    }
+
     for (const m of meshes) {
       stats.meshes++;
       stats.verts += m.geometry.attributes.position.count;
@@ -177,7 +222,7 @@ export async function loadSkinFile(
     }
   }
 
-  return { meshes, stats };
+  return { meshes, stats, missingReflectMap };
 }
 
 /** Load every SKI variant in parallel (independent reads, decode, GPU upload).

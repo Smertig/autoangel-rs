@@ -52,8 +52,9 @@ export interface MountSceneExtras {
     allKinds: readonly ElementBodyKind[];
     onChange: (next: Set<ElementBodyKind>) => void;
   };
-  /** Non-fatal notice shown as a chip appended to the bottom-left stats row. */
-  warning?: string;
+  /** Non-fatal notices, each shown as a chip (label, details on hover)
+   *  appended to the bottom-left stats row. */
+  warnings?: ModelWarning[];
   /**
    * Synchronous resolver: given an animation event, return the canonical
    * in-package path or null when unresolvable. Keeps engine-prefix routing
@@ -107,6 +108,17 @@ export function addStandardLights(THREE: typeof import('three'), scene: import('
   dirLight.position.set(5, 10, 7);
   scene.add(dirLight);
 }
+
+export interface ModelWarning {
+  label: string;
+  detail: string;
+}
+
+/** Shown when a skin has `r_` textures but the reflection map is missing. */
+export const MISSING_REFLECT_MAP_WARNING: ModelWarning = {
+  label: 'no reflections',
+  detail: 'Open textures.pck to render reflections on r_ textures correctly.',
+};
 
 export function mountScene(
   container: HTMLElement,
@@ -1001,11 +1013,11 @@ export function mountScene(
     `<span>${Math.round(totalStats.tris).toLocaleString()} tris</span>` +
     `<span>${totalStats.textures} tex</span>`;
 
-  if (extras?.warning) {
+  for (const w of extras?.warnings ?? []) {
     const warnChip = document.createElement('span');
     warnChip.className = styles.modelInfoWarn;
-    warnChip.textContent = 'guessed skin';
-    warnChip.title = extras.warning;
+    warnChip.textContent = w.label;
+    warnChip.title = w.detail;
     info.appendChild(warnChip);
   }
 

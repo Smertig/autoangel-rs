@@ -17,7 +17,7 @@ import { ClipCache, buildAnimationClip, sliceEmbeddedAnimationClip } from './cli
 import { pickDefaultClip } from './animated-assets';
 import { type AnimEvent, buildAnimEventMap, readCoGfxEvents, EVENT_GFX, EVENT_SOUND } from './event-map';
 import { getViewer } from './viewer';
-import { mountScene, type LoopMode } from './scene';
+import { MISSING_REFLECT_MAP_WARNING, mountScene, type LoopMode, type ModelWarning } from './scene';
 import type { ModelStatePorts } from '../state';
 import { createGfxEventScheduler, type GfxEventScheduler } from '../../gfx-runtime/scheduler';
 import {
@@ -116,13 +116,14 @@ export async function renderFromSmd(
     opts?.additionalSkins?.basePath ?? smdPath,
     opts?.additionalSkins?.paths ?? [],
   );
-  let skinFallbackWarning: string | undefined;
+  const warnings: ModelWarning[] = [];
   if (allSkinPaths.length === 0) {
     const fallback = await tryFallbackSkiPath(smdPath, pkg);
     if (!fallback) throw new Error('No skin files referenced by SMD');
     allSkinPaths.push(fallback);
-    skinFallbackWarning = `No skin declared by SMD/ECM. Showing ${basename(fallback)} as a guess — the game picks one of the *.ski variants in this folder at runtime.`;
-    console.warn(`[model] ${skinFallbackWarning}`);
+    const detail = `No skin declared by SMD/ECM. Showing ${basename(fallback)} as a guess — the game picks one of the *.ski variants in this folder at runtime.`;
+    warnings.push({ label: 'guessed skin', detail });
+    console.warn(`[model] ${detail}`);
   }
 
   // Discover animation file paths (no parsing yet — clips are loaded lazily on click)
@@ -209,8 +210,11 @@ export async function renderFromSmd(
     const ski = await tryLoadSki(skiPath, pkg);
     if (!ski) { console.warn('[model] SKI not found:', skiPath); continue; }
 
-    const { meshes, stats } = await loadSkinFile(wasm, pkg, ski.archivePath, ski.data, useSkinning ? skelData!.skeleton : undefined, useSkinning ? skelData!.boneNames : undefined);
+    const { meshes, stats, missingReflectMap } = await loadSkinFile(wasm, pkg, ski.archivePath, ski.data, useSkinning ? skelData!.skeleton : undefined, useSkinning ? skelData!.boneNames : undefined);
     for (const m of meshes) group.add(m);
+    if (missingReflectMap && !warnings.includes(MISSING_REFLECT_MAP_WARNING)) {
+      warnings.push(MISSING_REFLECT_MAP_WARNING);
+    }
     totalStats.verts += stats.verts;
     totalStats.tris += stats.tris;
     totalStats.meshes += stats.meshes;
@@ -689,7 +693,7 @@ export async function renderFromSmd(
           void restartCoGfx();
         },
       } : undefined,
-      warning: skinFallbackWarning,
+      warnings,
       // Engine-prefix routing stays here, not in the tooltip: GFX events live
       // under `gfx\`, sound events under `sound\`. Adding event types later
       // (e.g. camera shakes) means extending this switch, not scene.ts.
