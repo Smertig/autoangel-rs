@@ -19,6 +19,11 @@
   transition: border-color 120ms, border-style 0ms;
 }
 
+.chip[data-highlighted] {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--surface));
+}
+
 /* Loading state: dashed border while parsing. No left color bar (the
  * color identity is conveyed by the growing bottom bar instead). */
 .chip[data-state='loading'] {
