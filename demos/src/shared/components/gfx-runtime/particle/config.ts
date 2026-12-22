@@ -1,6 +1,7 @@
 import type { ElementBody } from '../../gfx/types';
 import type { KpController } from '../../gfx/util/gfxTypes';
 import { hasMotionAffector, resolvePoolSize, type ShapeCfg, type SimConfig } from './simulation';
+import { buildCurvePath } from './spawn/curve';
 
 type ParticleBody = Extract<ElementBody, { kind: 'particle' }>;
 
@@ -27,6 +28,20 @@ function buildShapeCfg(emitter: ParticleBody['emitter']): ShapeCfg {
         alphaSeg: Math.max(1, s.alpha_seg ?? 10),
         betaSeg: Math.max(1, s.beta_seg ?? 10),
       };
+    case 'curve': {
+      const curve = s.key_point.controllers
+        .map((c) => c.body)
+        .find((b) => b.kind === 'curve_move');
+      return {
+        kind: 'curve',
+        path: buildCurvePath(curve?.vertices ?? []),
+        radius: s.radius,
+        isSurface: emitter.is_surface,
+        isAvgGen: s.is_avg_gen ?? false,
+        avgGenSeg: Math.max(1, s.avg_gen_seg ?? 0),
+        isAvgGenSeq: s.is_avg_gen_seq ?? true,
+      };
+    }
     default:
       // Caller gates on shape; fallback to point keeps runtime safe.
       return { kind: 'point' };

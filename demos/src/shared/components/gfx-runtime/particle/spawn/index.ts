@@ -1,10 +1,12 @@
 import { argbChannels } from '../../../gfx/util/argb';
 import { lerp, type ParticleInstance, type SimConfig, type SimState } from '../simulation';
+import { spawnCurve } from './curve';
 import { spawnCylinder } from './cylinder';
 import { spawnEllipsoid } from './ellipsoid';
 import { spawnPoint } from './point';
 
 export { sampleConeDirection } from './cone';
+export { spawnCurve } from './curve';
 export { spawnCylinder } from './cylinder';
 export { spawnEllipsoid } from './ellipsoid';
 export { spawnPoint } from './point';
@@ -63,6 +65,8 @@ export function spawnParticle(
       return spawnEllipsoid(cfg, state, rng);
     case 'cylinder':
       return spawnCylinder(cfg, state, rng);
+    case 'curve':
+      return spawnCurve(cfg, state, rng);
     default: {
       const _exhaustive: never = cfg.shape;
       throw new Error(
