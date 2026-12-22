@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-share-references',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'References panel for share guests',
+    body: "Guests browse the host's reference index while the host has indexing on.",
+  },
+  {
     id: '2026-12-22-pck-v3-short-entries',
     date: '2026-12-22',
     scope: 'pck',
