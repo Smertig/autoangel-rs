@@ -186,9 +186,10 @@ describe('GridDecalMesh.writeFrame — KP color compose + alpha', () => {
     const tex = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
     m.setTexture(tex);
     m.writeFrame(sample({ color: 0xffffffff }), 0);
-    const off0: [number, number] = [tex.offset.x, tex.offset.y];
+    const map = (m.object3D.material as THREE.MeshBasicMaterial).map!;
+    const off0 = map.offset.toArray();
     m.writeFrame(sample({ color: 0xffffffff }), 150);
-    expect([tex.offset.x, tex.offset.y]).not.toEqual(off0);
+    expect(map.offset.toArray()).not.toEqual(off0);
     m.dispose();
   });
 });

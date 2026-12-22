@@ -1,7 +1,7 @@
 import type { Object3D, Texture } from 'three';
 import type { Sample } from '../../gfx/util/keypointTrack';
 import { decalBlendingProps } from './blend';
-import { sampleAtlasFrame } from '../../gfx/util/atlas';
+import { createElementTexture, type ElementTexture } from '../element-texture';
 import type { ElementBody, GfxElement } from '../../gfx/types';
 
 type DecalBody = Extract<ElementBody, { kind: 'decal' }>;
@@ -69,7 +69,7 @@ export function createDecalMesh(
     object3D = new THREE.Mesh(buildQuad(), material);
   }
 
-  let texture: Texture | null = null;
+  let texture: ElementTexture | null = null;
 
   // Scratch for rot_from_view; allocating per frame would churn at 60Hz.
   const sView = new THREE.Vector3();
@@ -110,9 +110,10 @@ export function createDecalMesh(
   return {
     object3D,
     setTexture(tex) {
-      material.map = tex ?? null;
+      texture?.dispose();
+      texture = tex ? createElementTexture(tex, element, three) : null;
+      material.map = texture?.map ?? null;
       material.needsUpdate = true;
-      texture = tex ?? null;
     },
     orient(rad2d) {
       // rad_2d is a 2D roll; engine applies it via kp matrix for type 100.
@@ -136,18 +137,10 @@ export function createDecalMesh(
       // Engine Update_Billboard / Update_3D bail when alpha < 5 (out of 255).
       material.visible = a * 255 >= 5;
 
-      if (texture && (element.tex_row > 1 || element.tex_col > 1)) {
-        const atlas = sampleAtlasFrame(
-          Math.max(1, element.tex_row),
-          Math.max(1, element.tex_col),
-          element.tex_interval,
-          localMs,
-        );
-        texture.offset.fromArray(atlas.offset);
-        texture.repeat.fromArray(atlas.repeat);
-      }
+      texture?.update(localMs);
     },
     dispose() {
+      texture?.dispose();
       material.dispose();
       for (const g of geometries) g.dispose();
       // Texture is owned by the caller (preload cache or standalone preview).
