@@ -7,7 +7,7 @@ import type { ElementBody, GfxElement } from '../../gfx/types';
 type DecalBody = Extract<ElementBody, { kind: 'decal' }>;
 
 export interface DecalMesh {
-  /** Mesh for type 100; Group of two meshes for type 102. */
+  /** Mesh for type 100; Sprite for 101; Group of two meshes for 102. */
   readonly object3D: Object3D;
   /** Replace the texture uniform. Caller owns the texture lifecycle —
    *  `dispose()` does not touch it. */
@@ -17,10 +17,31 @@ export interface DecalMesh {
    *  Position/scale/direction belong to the parent group the keypoint
    *  animator drives, not to this mesh. */
   writeFrame(sample: Sample, localMs: number, alpha?: number): void;
-  /** Set the mesh rotation: rot_from_view billboard (type 100) plus the
+  /** Set the rotation: rot_from_view billboard (type 100) plus the
    *  rad_2d roll. Call every tick — the camera moves without keypoints. */
   orient(rad2d: number): void;
   dispose(): void;
+}
+
+/**
+ * Engine `m_fZOffset`: depth-test the sprite as if it were this much closer to
+ * the camera, without moving or resizing it on screen.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function offsetSpriteDepth(material: any, uZOffset: { value: number }): void {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  material.onBeforeCompile = (shader: any) => {
+    shader.uniforms.uZOffset = uZOffset;
+    shader.vertexShader = `uniform float uZOffset;\n${shader.vertexShader}`.replace(
+      '#include <logdepthbuf_vertex>',
+      /* glsl */ `
+      // Past the near plane the engine clamps the depth, so stay in front.
+      float shiftedZ = min(mvPosition.z + uZOffset * length(modelMatrix[2].xyz), -1e-4);
+      vec4 shifted = projectionMatrix * vec4(0.0, 0.0, shiftedZ, 1.0);
+      gl_Position.z = clamp(shifted.z / shifted.w, -1.0, 1.0) * gl_Position.w;
+      #include <logdepthbuf_vertex>`,
+    );
+  };
 }
 
 export function createDecalMesh(
@@ -38,9 +59,15 @@ export function createDecalMesh(
   const quadW = Math.max(0.01, 2 * body.width);
   const quadH = Math.max(0.01, 2 * body.height);
   // The billboard basis below runs the quad's +X along the engine's -vUp.
-  const xSign = body.rot_from_view && element.type_id !== 102 ? -1 : 1;
+  const xSign = body.rot_from_view && element.type_id === 100 ? -1 : 1;
+  // Type 101 applies its Y offset in screen space, where Y points down.
+  const ySign = element.type_id === 101 ? -1 : 1;
+  const [noScaleX, noScaleY] = body.no_scale ?? [false, false];
+  const zOffset = body.z_offset ?? 0;
+  const uZOffset = { value: zOffset };
 
-  const material = new THREE.MeshBasicMaterial({
+  const Material = element.type_id === 101 ? THREE.SpriteMaterial : THREE.MeshBasicMaterial;
+  const material = new Material({
     map: null,
     transparent: true,
     side: THREE.DoubleSide,
@@ -52,7 +79,7 @@ export function createDecalMesh(
   const geometries: any[] = [];
   const buildQuad = () => {
     const g = new THREE.PlaneGeometry(quadW, quadH);
-    g.translate(xSign * (0.5 - orgPtX) * quadW, (0.5 - orgPtY) * quadH, 0);
+    g.translate(xSign * (0.5 - orgPtX) * quadW, ySign * (0.5 - orgPtY) * quadH, 0);
     // Engine quads show the texture's first row (V = 0) at the top edge.
     const uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
@@ -71,6 +98,13 @@ export function createDecalMesh(
     group.add(m1);
     group.add(m2);
     object3D = group;
+  } else if (element.type_id === 101) {
+    // Engine Fill_Verts_2D: a quad parallel to the screen at the keypoint
+    // position, which is what a sprite is.
+    const sprite = new THREE.Sprite(material);
+    sprite.geometry = buildQuad(); // the default one is shared by all sprites
+    object3D = sprite;
+    if (zOffset) offsetSpriteDepth(material, uZOffset);
   } else {
     // Engine Fill_Verts_3D default → flat XY quad with org_pt offset.
     object3D = new THREE.Mesh(buildQuad(), material);
@@ -125,6 +159,10 @@ export function createDecalMesh(
       // rad_2d is a 2D roll; engine applies it via kp matrix for type 100.
       // Type 102 cross is axis-aligned in local space, no rad_2d.
       if (element.type_id === 102) return;
+      if (element.type_id === 101) {
+        material.rotation = rad2d;
+        return;
+      }
       if (body.rot_from_view) {
         updateBillboard();
         object3D.quaternion.copy(billboard);
@@ -142,6 +180,14 @@ export function createDecalMesh(
       material.opacity = a;
       // Engine Update_Billboard / Update_3D bail when alpha < 5 (out of 255).
       material.visible = a * 255 >= 5;
+
+      // The parent group carries the keypoint scale; undo it where the engine
+      // doesn't apply it.
+      const undoScale = 1 / (sample.scale || 1);
+      if (element.type_id !== 102) {
+        object3D.scale.set(noScaleX ? undoScale : 1, noScaleY ? undoScale : 1, 1);
+      }
+      uZOffset.value = zOffset * undoScale;
 
       texture?.update(localMs);
     },

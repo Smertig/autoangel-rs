@@ -12,7 +12,7 @@ function decalBody(overrides: Partial<Record<string, unknown>> = {}) {
   } as any;
 }
 
-function decalElement(typeId: 100 | 102, overrides: Partial<Record<string, unknown>> = {}) {
+function decalElement(typeId: 100 | 101 | 102, overrides: Partial<Record<string, unknown>> = {}) {
   return {
     type_id: typeId,
     name: 'D',
@@ -64,6 +64,13 @@ describe('createDecalMesh — texture orientation', () => {
   it('shows the first texel at the top left of a flat decal', () => {
     const m = createDecalMesh(decalBody({ org_pt: [0.25, 0.25] }), decalElement(100), THREE);
     expect(cornerAt(m, 0, 0).toArray()).toEqual([-0.5, 2.25, 0]);
+    m.dispose();
+  });
+
+  // Engine Fill_Verts_2D: height1 = orgPt * height goes up from the center.
+  it('hangs a type 101 decal below its origin point', () => {
+    const m = createDecalMesh(decalBody({ org_pt: [0.25, 0.25] }), decalElement(101), THREE);
+    expect(cornerAt(m, 0, 0).toArray()).toEqual([-0.5, 0.75, 0]);
     m.dispose();
   });
 
@@ -184,5 +191,25 @@ describe('DecalMesh.setTexture + dispose', () => {
     expect(matSpy).toHaveBeenCalled();
     geomSpies.forEach((s: any) => expect(s).toHaveBeenCalled());
     expect(texSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('createDecalMesh — keypoint scale', () => {
+  const sample = { position: [0, 0, 0], scale: 4, direction: [0, 0, 0, 1], color: 0xffffffff, rad2d: 0 } as any;
+
+  it.each([100, 101] as const)('leaves NoScale axes of type %i unscaled', (type) => {
+    const m = createDecalMesh(decalBody({ no_scale: [true, false] }), decalElement(type), THREE);
+    m.writeFrame(sample, 0);
+    expect(m.object3D.scale.toArray()).toEqual([0.25, 1, 1]);
+    m.dispose();
+  });
+});
+
+describe('createDecalMesh — type 101', () => {
+  it('rolls in the screen plane by rad_2d', () => {
+    const m = createDecalMesh(decalBody(), decalElement(101), THREE);
+    m.orient(0.5);
+    expect((m.object3D as THREE.Sprite).material.rotation).toBe(0.5);
+    m.dispose();
   });
 });

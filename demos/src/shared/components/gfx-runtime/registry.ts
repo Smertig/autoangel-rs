@@ -109,12 +109,9 @@ export function elementSkipReason(element: GfxElement): string | null {
   switch (body.kind) {
     case 'particle':
     case 'container':
+    case 'decal':
     case 'grid_decal_3d':
       return null;
-    case 'decal':
-      // Type 101 (screen-space) parses but has no runtime — needs an
-      // orthographic/HUD pass not in MVP.
-      return element.type_id === 101 ? 'decal (screen-space)' : null;
     default:
       return body.kind;
   }

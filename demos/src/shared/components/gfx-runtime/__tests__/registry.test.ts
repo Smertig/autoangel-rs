@@ -61,12 +61,9 @@ describe('elementSkipReason', () => {
     expect(elementSkipReason(el('container'))).toBeNull();
   });
 
-  it('returns "decal (screen-space)" for decal type 101', () => {
-    expect(elementSkipReason(el('decal', 101))).toBe('decal (screen-space)');
-  });
-
-  it('returns null for decal type 100 and 102', () => {
+  it('returns null for every decal type', () => {
     expect(elementSkipReason(el('decal', 100))).toBeNull();
+    expect(elementSkipReason(el('decal', 101))).toBeNull();
     expect(elementSkipReason(el('decal', 102))).toBeNull();
   });
 
