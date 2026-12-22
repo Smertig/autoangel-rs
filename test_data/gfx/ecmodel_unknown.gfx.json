@@ -17,20 +17,6 @@
       "body": {
         "kind": "unknown",
         "lines": [
-          "PSFileVersion: 1",
-          "ShaderFile:",
-          "ShaderTex:",
-          "PSConstCount: 2",
-          "PSConstIndex: 0",
-          "PSConstValue: 1.000000, 1.000000, 1.000000, 0.000000",
-          "PSLoopCount: -1",
-          "PSTargetCount: 1",
-          "PSInterval: 4000",
-          "PSConstValue: 0.000000, 0.000000, 0.000000, 0.000000",
-          "PSConstIndex: 1",
-          "PSConstValue: 1.000000, 0.000000, 0.000000, 0.000000",
-          "PSLoopCount: -1",
-          "PSTargetCount: 0",
           "CanDoFadeOut: 1",
           "ECMPath: grasses\\flyers\\翅膀\\汐族光翼\\汐族光翼8.ecm",
           "ECMActName: 飞行悬停",
@@ -53,6 +39,44 @@
       "is_dummy": 0,
       "key_point_set": null,
       "name": "Unnamed28",
+      "pixel_shader": {
+        "consts": [
+          {
+            "index": 0,
+            "init_value": [
+              1.0,
+              1.0,
+              1.0,
+              0.0
+            ],
+            "loop_count": -1,
+            "targets": [
+              {
+                "interval": 4000,
+                "value": [
+                  0.0,
+                  0.0,
+                  0.0,
+                  0.0
+                ]
+              }
+            ]
+          },
+          {
+            "index": 1,
+            "init_value": [
+              1.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "loop_count": -1,
+            "targets": []
+          }
+        ],
+        "path": "",
+        "texture": ""
+      },
       "priority": 0,
       "repeat_count": -1,
       "repeat_delay": 0,

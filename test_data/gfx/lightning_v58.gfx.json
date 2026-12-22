@@ -115,6 +115,7 @@
         "start_time": 0
       },
       "name": "Unnamed7",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -238,6 +239,7 @@
         "start_time": 275
       },
       "name": "Unnamed1",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -361,6 +363,7 @@
         "start_time": 75
       },
       "name": "Unnamed5",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -484,6 +487,7 @@
         "start_time": 200
       },
       "name": "Unnamed3",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -607,6 +611,7 @@
         "start_time": 350
       },
       "name": "Unnamed4",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -721,6 +726,7 @@
         "start_time": 0
       },
       "name": "Unnamed8",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -835,6 +841,7 @@
         "start_time": 0
       },
       "name": "Unnamed17",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -949,6 +956,7 @@
         "start_time": 0
       },
       "name": "Unnamed18",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -1063,6 +1071,7 @@
         "start_time": 0
       },
       "name": "Unnamed20",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,

@@ -1380,6 +1380,38 @@ class KeyPointSet:
 
 
 @final
+class GfxShaderConstTarget:
+    """One step of a ``GfxShaderConst`` animation.
+
+    A positive ``interval`` is the time in ms to reach ``value`` linearly, a negative one
+    holds the previous value for that long. Zero never ends: the constant is the previous value
+    plus ``value`` for every second since the whole animation began, not just this step.
+    """
+    interval: int
+    value: Tuple[float, float, float, float]
+
+
+@final
+class GfxShaderConst:
+    """A shader constant register animated over the element's lifetime."""
+    index: int
+    init_value: Tuple[float, float, float, float]
+    loop_count: int
+    targets: List[GfxShaderConstTarget]
+
+
+@final
+class GfxPixelShader:
+    """Custom pixel shader of a GFX element.
+
+    ``path`` may be empty: some files set constants without a shader.
+    """
+    path: str
+    texture: str
+    consts: List[GfxShaderConst]
+
+
+@final
 class GfxElement:
     """A single visual effect element within a GFX file."""
     type_id: int
@@ -1402,6 +1434,7 @@ class GfxElement:
     dummy_ele: str
     warp: int
     priority: int
+    pixel_shader: Optional[GfxPixelShader]
     body: ElementBody
     affectors: List[KpController]
     key_point_set: Optional[KeyPointSet]

@@ -1010,6 +1010,9 @@
                                 <a class="variable" href="#GfxElement.name">name</a>
                         </li>
                         <li>
+                                <a class="variable" href="#GfxElement.pixel_shader">pixel_shader</a>
+                        </li>
+                        <li>
                                 <a class="variable" href="#GfxElement.priority">priority</a>
                         </li>
                         <li>
@@ -1056,6 +1059,51 @@
                         </li>
                         <li>
                                 <a class="variable" href="#GfxElement.z_enable">z_enable</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#GfxPixelShader">GfxPixelShader</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#GfxPixelShader.consts">consts</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxPixelShader.path">path</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxPixelShader.texture">texture</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#GfxShaderConst">GfxShaderConst</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#GfxShaderConst.index">index</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxShaderConst.init_value">init_value</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxShaderConst.loop_count">loop_count</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxShaderConst.targets">targets</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#GfxShaderConstTarget">GfxShaderConstTarget</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#GfxShaderConstTarget.interval">interval</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxShaderConstTarget.value">value</a>
                         </li>
                 </ul>
 
@@ -5982,6 +6030,19 @@ this field is <code>None</code>.</p>
     
 
                             </div>
+                            <div id="GfxElement.pixel_shader" class="classattr">
+                                <div class="attr variable">
+            <span class="name">pixel_shader</span><span class="annotation">: <a href="#GfxPixelShader">GfxPixelShader</a> | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxElement.pixel_shader"></a>
+    
+            <div class="docstring"><p>Custom pixel shader and its constants, if the file sets any.</p>
+</div>
+
+
+                            </div>
                             <div id="GfxElement.priority" class="classattr">
                                 <div class="attr variable">
             <span class="name">priority</span><span class="annotation">: int</span>
@@ -6169,6 +6230,171 @@ the SpaceWarp graphics option is on.</p>
         
     </div>
     <a class="headerlink" href="#GfxElement.z_enable"></a>
+    
+    
+
+                            </div>
+                </section>
+                <section id="GfxPixelShader">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">GfxPixelShader</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#GfxPixelShader"></a>
+    
+            <div class="docstring"><p>Custom pixel shader of a GFX element.</p>
+
+<p><code><a href="#GfxPixelShader.path">path</a></code> may be empty: some files set constants without a shader.</p>
+</div>
+
+
+                            <div id="GfxPixelShader.consts" class="classattr">
+                                <div class="attr variable">
+            <span class="name">consts</span><span class="annotation">: List[<a href="#GfxShaderConst">GfxShaderConst</a>]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxPixelShader.consts"></a>
+    
+    
+
+                            </div>
+                            <div id="GfxPixelShader.path" class="classattr">
+                                <div class="attr variable">
+            <span class="name">path</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxPixelShader.path"></a>
+    
+            <div class="docstring"><p>Shader file name, e.g. <code>溶解.sdr</code>. Some files leave it empty and
+still set constants.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxPixelShader.texture" class="classattr">
+                                <div class="attr variable">
+            <span class="name">texture</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxPixelShader.texture"></a>
+    
+            <div class="docstring"><p>Extra texture, relative to <code>gfx\textures</code>; may be empty.</p>
+</div>
+
+
+                            </div>
+                </section>
+                <section id="GfxShaderConst">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">GfxShaderConst</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#GfxShaderConst"></a>
+    
+            <div class="docstring"><p>A shader constant register animated over the element's lifetime.</p>
+</div>
+
+
+                            <div id="GfxShaderConst.index" class="classattr">
+                                <div class="attr variable">
+            <span class="name">index</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxShaderConst.index"></a>
+    
+            <div class="docstring"><p>Register number.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxShaderConst.init_value" class="classattr">
+                                <div class="attr variable">
+            <span class="name">init_value</span><span class="annotation">: Tuple[float, float, float, float]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxShaderConst.init_value"></a>
+    
+    
+
+                            </div>
+                            <div id="GfxShaderConst.loop_count" class="classattr">
+                                <div class="attr variable">
+            <span class="name">loop_count</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxShaderConst.loop_count"></a>
+    
+            <div class="docstring"><p>Number of passes over <code><a href="#GfxShaderConst.targets">targets</a></code>, negative for endless. After the last
+one the constant keeps the value of the last target.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxShaderConst.targets" class="classattr">
+                                <div class="attr variable">
+            <span class="name">targets</span><span class="annotation">: List[<a href="#GfxShaderConstTarget">GfxShaderConstTarget</a>]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxShaderConst.targets"></a>
+    
+    
+
+                            </div>
+                </section>
+                <section id="GfxShaderConstTarget">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">GfxShaderConstTarget</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#GfxShaderConstTarget"></a>
+    
+            <div class="docstring"><p>One step of a <code><a href="#GfxShaderConst">GfxShaderConst</a></code> animation.</p>
+
+<p>A positive <code><a href="#GfxShaderConstTarget.interval">interval</a></code> is the time in ms to reach <code><a href="#GfxShaderConstTarget.value">value</a></code> linearly, a negative one
+holds the previous value for that long. Zero never ends: the constant is the previous value
+plus <code><a href="#GfxShaderConstTarget.value">value</a></code> for every second since the whole animation began, not just this step.</p>
+</div>
+
+
+                            <div id="GfxShaderConstTarget.interval" class="classattr">
+                                <div class="attr variable">
+            <span class="name">interval</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxShaderConstTarget.interval"></a>
+    
+            <div class="docstring"><p>Positive: ms to reach <code><a href="#GfxShaderConstTarget.value">value</a></code> linearly. Negative: hold the previous
+value for that many ms, then jump to <code><a href="#GfxShaderConstTarget.value">value</a></code>. Zero: never ends;
+the constant is the previous value plus <code><a href="#GfxShaderConstTarget.value">value</a></code> for every second since
+the whole animation began, not just this step.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxShaderConstTarget.value" class="classattr">
+                                <div class="attr variable">
+            <span class="name">value</span><span class="annotation">: Tuple[float, float, float, float]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxShaderConstTarget.value"></a>
     
     
 
