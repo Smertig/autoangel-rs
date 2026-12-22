@@ -1,5 +1,7 @@
+import type { NoiseCtrl } from '../../../../types/autoangel';
 import { argbLerp } from './argb';
 import { clamp, clamp8, lerp } from './math';
+import { createNoise, type Noise } from './noise';
 import type { HandledCtrlKind, KpController, KpCtrlBody } from './gfxTypes';
 
 // Re-export for convenience — historical API surface.
@@ -10,11 +12,14 @@ export const HANDLED_CTRL_KINDS: ReadonlySet<HandledCtrlKind> = new Set<HandledC
   'color', 'scale', 'cl_trans', 'scale_trans',
   'move', 'rot', 'centri_move',
   'rot_axis', 'revol',
+  'cl_noise', 'sca_noise',
 ]);
 
 export interface CtrlState {
   color: number;        // ARGB packed 0xAARRGGBB
   scale: number;
+  /** Set by `sca_noise`. Drawn on top of `scale`, never accumulated in it. */
+  scaleNoise: number;
   position: [number, number, number];
   rad2d: number;
   /**
@@ -40,6 +45,9 @@ export interface ApplyContext {
    * controllers contribute nothing at a single sample.
    */
   dtMs: number;
+  /** Random curves of the noise controllers, created on first use. The owner
+   *  starts with an empty map and replaces it on every repeat. */
+  noises: Map<KpController, Noise>;
 }
 
 /**
@@ -59,7 +67,7 @@ export function applyController(
   if (!HANDLED_CTRL_KINDS.has(body.kind as HandledCtrlKind)) return false;
   if (frame.localMs < startMs) return true;
   // What a controller did to color and scale outlives its time window.
-  const ctx = frame.localMs > endMs ? { localMs: endMs, dtMs: 0 } : frame;
+  const ctx = frame.localMs > endMs ? { ...frame, localMs: endMs, dtMs: 0 } : frame;
   switch (body.kind) {
     case 'color':       applyColor(body, state, ctx.localMs - startMs); return true;
     case 'scale':       applyScale(body, state, ctx.localMs - startMs); return true;
@@ -71,9 +79,10 @@ export function applyController(
     case 'rot_axis':    return applyRotAxis(body, state, ctx);
     case 'revol':       return applyAxisRotation(body, state, ctx);
 
+    case 'cl_noise':    applyClNoise(body, state, noiseAt(ctrl, body.noise, ctx)); return true;
+    case 'sca_noise':   state.scaleNoise = noiseAt(ctrl, body.noise, ctx); return true;
+
     // Deferred — explicit no-op so the dispatcher is exhaustive.
-    case 'cl_noise':    return false;  // TODO(ctrl-cl-noise): perlin alpha jitter on keypoint color
-    case 'sca_noise':   return false;  // TODO(ctrl-sca-noise): perlin scale jitter
     case 'curve_move':  return false;  // TODO(ctrl-curve-move): position along cubic bezier
     case 'noise_base':  return false;  // TODO(ctrl-noise-base): shared perlin source
     case 'unknown':     return false;  // forward-compat fallback (CtrlType 113 etc)
@@ -84,6 +93,25 @@ export function applyController(
 }
 
 // --- per-controller implementations ---
+
+function noiseAt(ctrl: KpController, params: NoiseCtrl, ctx: ApplyContext): number {
+  let noise = ctx.noises.get(ctrl);
+  if (!noise) {
+    noise = createNoise(params, Math.random);
+    ctx.noises.set(ctrl, noise);
+  }
+  return noise(ctx.localMs)[0];
+}
+
+/** Replaces the color with `base_color`, its alpha raised by the noise. */
+function applyClNoise(
+  body: Extract<KpCtrlBody, { kind: 'cl_noise' }>,
+  s: CtrlState,
+  noise: number,
+): void {
+  const a = Math.min(255, (body.base_color >>> 24) + Math.trunc(noise));
+  s.color = ((a << 24) | (body.base_color & 0x00ffffff)) >>> 0;
+}
 
 function applyColor(
   body: Extract<KpCtrlBody, { kind: 'color' }>,

@@ -3,7 +3,7 @@
 
 import { spawnParticle } from './spawn';
 import type { CurvePath } from './spawn/curve';
-import { applyController, type CtrlState } from '../../gfx/util/controllers';
+import { applyController, type ApplyContext, type CtrlState } from '../../gfx/util/controllers';
 import type { KpController } from '../../gfx/util/gfxTypes';
 import { argbChannels } from '../../gfx/util/argb';
 
@@ -116,6 +116,8 @@ export interface SimState {
    * Shape spawners own its concrete type; the sim core treats it as unknown.
    */
   shapeState: unknown;
+  /** Noise curves of the affectors, shared by all particles. */
+  noises: ApplyContext['noises'];
 }
 
 export function createSimState(puffCount = 30): SimState {
@@ -125,6 +127,7 @@ export function createSimState(puffCount = 30): SimState {
     time: 0,
     dirtyIndices: [],
     shapeState: null,
+    noises: new Map(),
   };
 }
 
@@ -216,13 +219,14 @@ export function tickSim(
 const scratchCtrl: CtrlState = {
   color: 0,
   scale: 1,
+  scaleNoise: 0,
   position: [0, 0, 0],
   rad2d: 0,
   axisOff: [0, 0, 0],
 };
 // Reused across every (particle, affector) pair — avoids per-call object
 // literal allocation in the `applyController` hot path.
-const scratchCtx: { localMs: number; dtMs: number } = { localMs: 0, dtMs: 0 };
+const scratchCtx: ApplyContext = { localMs: 0, dtMs: 0, noises: new Map() };
 
 function applyAffectors(state: SimState, cfg: SimConfig, dtSec: number): void {
   const affectors = cfg.affectors;
@@ -235,6 +239,7 @@ function applyAffectors(state: SimState, cfg: SimConfig, dtSec: number): void {
 
   const dtMs = dtSec * 1000;
   const motion = cfg.hasMotionAffector;
+  scratchCtx.noises = state.noises;
 
   for (let i = 0; i < state.alive.length; i++) {
     const p = state.alive[i];
@@ -243,6 +248,7 @@ function applyAffectors(state: SimState, cfg: SimConfig, dtSec: number): void {
     // Color/scale reset to spawn baseline so affectors re-integrate from age=0.
     scratchCtrl.color = p.baseColor;
     scratchCtrl.scale = p.baseScale;
+    scratchCtrl.scaleNoise = 0;
     if (motion) {
       // Seed position/rad2d from current — motion affectors ADD to sim-
       // integrated trajectory each frame. axisOff is a per-particle scratch
@@ -264,7 +270,7 @@ function applyAffectors(state: SimState, cfg: SimConfig, dtSec: number): void {
 
     const [r, g, b, a] = argbChannels(scratchCtrl.color);
     p.r = r; p.g = g; p.b = b; p.a = a;
-    p.scale = scratchCtrl.scale;
+    p.scale = scratchCtrl.scale + scratchCtrl.scaleNoise;
     if (motion) {
       p.px = scratchCtrl.position[0];
       p.py = scratchCtrl.position[1];

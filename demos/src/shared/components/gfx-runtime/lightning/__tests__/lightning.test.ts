@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createGrowth } from '../growth';
-import { createNoise } from '../noise';
+import { createNoise } from '../../../gfx/util/noise';
 import { buildLightningPath, buildOffsets, sampleAmplitude } from '../path';
 import { spawnLightningRuntime } from '../runtime';
 import { minimalParticleElement, minimalSpawnOpts } from '../../__tests__/_fixtures';

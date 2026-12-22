@@ -4,7 +4,7 @@ import { createRibbonMesh, type Vec3 } from '../ribbon';
 import { resolvePreloadedTexture } from '../texture';
 import { type DurationContext, type DurationElement, keyPointsDurationSec } from '../duration';
 import { createGrowth } from './growth';
-import { createNoise } from './noise';
+import { createNoise } from '../../gfx/util/noise';
 import {
   buildLightningPath, buildOffsets, profile, sampleAmplitude, type LightningBody,
 } from './path';
