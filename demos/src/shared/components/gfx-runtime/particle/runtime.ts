@@ -1,5 +1,5 @@
 import { argbChannels } from '../../gfx/util/argb';
-import { d3dBlendToThreeFactor } from '../../gfx/util/blendModes';
+import { decalBlendingProps } from '../decal/blend';
 import { buildSimConfig } from './config';
 import { createParticleMesh, type ParticleMesh } from './mesh';
 import { createParticleDummies, findDummyElement, type ParticleDummies } from './dummies';
@@ -70,8 +70,7 @@ export function spawnParticleRuntime(
     if (!preTex) return createNoopRuntime(THREE);
     mesh = createParticleMesh(cfg, element, {
       texture: preTex,
-      srcBlend: d3dBlendToThreeFactor(element.src_blend, THREE),
-      dstBlend: d3dBlendToThreeFactor(element.dest_blend, THREE),
+      blending: decalBlendingProps(element.src_blend, element.dest_blend, THREE),
     } as any, THREE);
     animated.add(mesh.object3D);
   }
