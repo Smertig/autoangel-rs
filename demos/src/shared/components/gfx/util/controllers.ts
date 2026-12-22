@@ -25,8 +25,9 @@ export interface CtrlState {
    * follows the Move-translated frame rather than the world-static pivot.
    */
   axisOff: [number, number, number];
-  // direction quaternion intentionally untouched — our particles render
-  // with a single Z-axis angle (`rad2d`), not a full orientation frame.
+  /** Orientation (x, y, z, w), turned by `rot_axis`. Absent for particles:
+   *  they render with a single Z-axis angle (`rad2d`), not a full frame. */
+  direction?: [number, number, number, number];
 }
 
 export interface ApplyContext {
@@ -41,22 +42,33 @@ export interface ApplyContext {
   dtMs: number;
 }
 
-/** Returns true if handled, false for deferred/unknown variants. */
+/**
+ * Apply one controller to `state`, whose color and scale hold their values at
+ * the keypoint's start and whose other channels hold those of the previous
+ * frame. Returns true if handled, false for deferred/unknown variants.
+ */
 export function applyController(
   ctrl: KpController,
   state: CtrlState,
-  ctx: ApplyContext,
+  frame: ApplyContext,
 ): boolean {
   const body = ctrl.body;
+  const startMs = (ctrl.start_time ?? 0) * 1000;
+  const endMs = ctrl.end_time !== undefined && ctrl.end_time >= 0
+    ? ctrl.end_time * 1000 : Infinity;
+  if (!HANDLED_CTRL_KINDS.has(body.kind as HandledCtrlKind)) return false;
+  if (frame.localMs < startMs) return true;
+  // What a controller did to color and scale outlives its time window.
+  const ctx = frame.localMs > endMs ? { localMs: endMs, dtMs: 0 } : frame;
   switch (body.kind) {
-    case 'color':       applyColor(body, state, ctx); return true;
-    case 'scale':       applyScale(body, state, ctx); return true;
+    case 'color':       applyColor(body, state, ctx.localMs - startMs); return true;
+    case 'scale':       applyScale(body, state, ctx.localMs - startMs); return true;
     case 'cl_trans':    applyClTrans(body, state, ctx); return true;
     case 'scale_trans': applyScaleTrans(body, state, ctx); return true;
     case 'move':        return applyMove(body, state, ctx);
     case 'rot':         return applyRot(body, state, ctx);
     case 'centri_move': return applyCentriMove(body, state, ctx);
-    case 'rot_axis':    return applyAxisRotation(body, state, ctx);
+    case 'rot_axis':    return applyRotAxis(body, state, ctx);
     case 'revol':       return applyAxisRotation(body, state, ctx);
 
     // Deferred — explicit no-op so the dispatcher is exhaustive.
@@ -76,9 +88,9 @@ export function applyController(
 function applyColor(
   body: Extract<KpCtrlBody, { kind: 'color' }>,
   s: CtrlState,
-  ctx: ApplyContext,
+  activeMs: number,
 ): void {
-  const dt = ctx.localMs / 1000;
+  const dt = activeMs / 1000;
   const r = clamp8(((s.color >>> 16) & 0xff) + body.color_delta[0] * dt);
   const g = clamp8(((s.color >>> 8) & 0xff) + body.color_delta[1] * dt);
   const b = clamp8((s.color & 0xff) + body.color_delta[2] * dt);
@@ -89,9 +101,9 @@ function applyColor(
 function applyScale(
   body: Extract<KpCtrlBody, { kind: 'scale' }>,
   s: CtrlState,
-  ctx: ApplyContext,
+  activeMs: number,
 ): void {
-  const dt = ctx.localMs / 1000;
+  const dt = activeMs / 1000;
   s.scale = clamp(s.scale + body.scale_delta * dt, body.min_scale, body.max_scale);
 }
 
@@ -230,13 +242,38 @@ function rotatePositionAroundLine(
   s.position[2] = pz + vz * c + cz * sN + az * dot * oneMinusC;
 }
 
+/** `rot_axis` (102): orbits like `revol` and turns the orientation as well. */
+function applyRotAxis(
+  body: Extract<KpCtrlBody, { kind: 'rot_axis' }>,
+  s: CtrlState,
+  ctx: ApplyContext,
+): boolean {
+  if (s.direction) {
+    const half = calcDist(body.vel, body.acc, ctx.localMs / 1000, ctx.dtMs / 1000) / 2;
+    const k = Math.sin(half);
+    rotateQuat(s.direction, body.axis[0] * k, body.axis[1] * k, body.axis[2] * k, Math.cos(half));
+  }
+  return applyAxisRotation(body, s, ctx);
+}
+
+/** `q = r * q`, normalised. */
+function rotateQuat(
+  q: [number, number, number, number],
+  rx: number, ry: number, rz: number, rw: number,
+): void {
+  const [x, y, z, w] = q;
+  const nx = rw * x + rx * w + ry * z - rz * y;
+  const ny = rw * y - rx * z + ry * w + rz * x;
+  const nz = rw * z + rx * y - ry * x + rz * w;
+  const nw = rw * w - rx * x - ry * y - rz * z;
+  const inv = 1 / (Math.hypot(nx, ny, nz, nw) || 1);
+  q[0] = nx * inv; q[1] = ny * inv; q[2] = nz * inv; q[3] = nw * inv;
+}
+
 /**
  * Shared impl for `rot_axis` (102) and `revol` (103) — both orbit the
- * particle position around an axis-aligned line. `rot_axis` additionally
- * rotates the engine's `m_vDir` orientation quaternion, but we render
- * particles with a single Z-axis angle (`rad2d`), so that update is a
- * visual no-op and skipped. Pivot follows the Move-accumulated `axisOff`
- * so chained `move → rotate` pivots around the translated frame.
+ * position around an axis-aligned line. Pivot follows the Move-accumulated
+ * `axisOff` so chained `move → rotate` pivots around the translated frame.
  */
 function applyAxisRotation(
   body: { pos: readonly [number, number, number]; axis: readonly [number, number, number]; vel: number; acc: number },

@@ -238,8 +238,7 @@ function applyAffectors(state: SimState, cfg: SimConfig, dtSec: number): void {
 
   for (let i = 0; i < state.alive.length; i++) {
     const p = state.alive[i];
-    const ageSec = p.age;
-    const ageMs = ageSec * 1000;
+    const ageMs = p.age * 1000;
 
     // Color/scale reset to spawn baseline so affectors re-integrate from age=0.
     scratchCtrl.color = p.baseColor;
@@ -260,10 +259,7 @@ function applyAffectors(state: SimState, cfg: SimConfig, dtSec: number): void {
     scratchCtx.localMs = ageMs;
     scratchCtx.dtMs = dtMs;
     for (let k = 0; k < affectors.length; k++) {
-      const a = affectors[k];
-      if (a.start_time !== undefined && ageSec < a.start_time) continue;
-      if (a.end_time !== undefined && a.end_time >= 0 && ageSec > a.end_time) continue;
-      applyController(a, scratchCtrl, scratchCtx);
+      applyController(affectors[k], scratchCtrl, scratchCtx);
     }
 
     const [r, g, b, a] = argbChannels(scratchCtrl.color);
