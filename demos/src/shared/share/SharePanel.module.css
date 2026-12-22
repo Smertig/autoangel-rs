@@ -43,6 +43,14 @@
   background: #2f9e44;
 }
 
+.toggle.reconnecting {
+  border-color: #f08c00;
+}
+
+.toggle.reconnecting::before {
+  background: #f08c00;
+}
+
 .badge {
   font-size: 11px;
   font-weight: 600;
@@ -92,6 +100,17 @@
 
 .error {
   color: #e03131;
+}
+
+.warning {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--warning-text);
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius);
+  padding: 6px 8px;
 }
 
 .statusRow {
