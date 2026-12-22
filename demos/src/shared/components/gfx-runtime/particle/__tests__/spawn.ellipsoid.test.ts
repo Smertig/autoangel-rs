@@ -24,8 +24,6 @@ function makeCfg(overrides: Partial<Extract<SimConfig['shape'], { kind: 'ellipso
     atlasCols: 1,
     atlasFrames: 1,
     initRandomTexture: false,
-    particleWidth: 1,
-    particleHeight: 1,
     shape: {
       kind: 'ellipsoid',
       areaSize: [1, 2, 0.5],

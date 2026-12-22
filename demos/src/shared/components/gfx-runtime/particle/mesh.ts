@@ -4,7 +4,10 @@
 // binding can back both the ParticlePreview canvas and the upcoming ECM-side
 // GFX runtime.
 
+import type { ElementBody } from '../../gfx/types';
 import type { SimConfig, SimState } from './simulation';
+
+type ParticleBody = Extract<ElementBody, { kind: 'particle' }>;
 
 /**
  * Optional binding-time inputs the consumer supplies. The preview resolves a
@@ -29,8 +32,41 @@ export interface ParticleMesh {
   dispose(): void;
 }
 
+/**
+ * How the engine turns particle quads (`A3DParticleSystemEx`): `billboard`
+ * faces the screen (Fill_Vert_2D), `facing` stretches along the movement and
+ * turns around it towards the camera, `flat` lies in the emitter's XY plane
+ * (both Fill_Vert_3D).
+ */
+type QuadMode = 'billboard' | 'facing' | 'flat';
+
+function quadMode(body: ParticleBody): QuadMode {
+  if (!body.three_d_particle) return 'billboard';
+  return body.facing ? 'facing' : 'flat';
+}
+
+/** Quad of a unit particle: corners at ±1, because the engine's particle width
+ *  and height are half sides, shifted by the origin point. */
+function createQuadGeometry(body: ParticleBody, mode: QuadMode, THREE: any): any {
+  const geom = new THREE.PlaneGeometry(2, 2);
+  const { position, uv } = geom.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    const x = position.getX(i), y = position.getY(i);
+    // V = 0 is the texture's first row. The 3D modes show the texture a
+    // quarter turn around: its top edge points along +X.
+    if (mode === 'billboard') uv.setXY(i, (1 + x) / 2, (1 - y) / 2);
+    else uv.setXY(i, (1 - y) / 2, (1 - x) / 2);
+  }
+  const [orgX, orgY] = body.org_pt ?? [0.5, 0.5];
+  // The billboard offset is applied in screen space, where Y points down.
+  const ySign = mode === 'billboard' ? -1 : 1;
+  geom.translate(1 - 2 * orgX, ySign * (1 - 2 * orgY), 0);
+  return geom;
+}
+
 export function createParticleMesh(
   cfg: SimConfig,
+  body: ParticleBody,
   inputs: ParticleMeshInputs | null,
   three: any,
 ): ParticleMesh {
@@ -40,7 +76,9 @@ export function createParticleMesh(
   const srcFactor = inputs?.srcBlend ?? null;
   const dstFactor = inputs?.dstBlend ?? null;
 
-  const geom = new THREE.PlaneGeometry(1, 1);
+  const mode = quadMode(body);
+  const [noScaleX, noScaleY] = body.no_scale ?? [false, false];
+  const geom = createQuadGeometry(body, mode, THREE);
   // Per-instance attributes: alpha + atlasFrame.
   const instAlpha = new Float32Array(quota);
   const instAtlas = new Float32Array(quota);
@@ -48,7 +86,9 @@ export function createParticleMesh(
   geom.setAttribute('instanceAtlas', new THREE.InstancedBufferAttribute(instAtlas, 1));
 
   const material = new THREE.ShaderMaterial({
+    defines: { [`QUAD_${mode.toUpperCase()}`]: '' },
     uniforms: {
+      uNoScale: { value: new THREE.Vector2(Number(noScaleX), Number(noScaleY)) },
       uTex: { value: texture },
       uHasTex: { value: texture ? 1 : 0 },
       uAlpha: { value: 1 },
@@ -58,6 +98,7 @@ export function createParticleMesh(
     vertexShader: PARTICLE_VERT,
     fragmentShader: PARTICLE_FRAG,
     transparent: true,
+    side: THREE.DoubleSide,
     depthWrite: false,
     depthTest: true,
     blending: srcFactor !== null && dstFactor !== null
@@ -85,10 +126,9 @@ export function createParticleMesh(
   const tmpPos = new THREE.Vector3();
   const tmpScale = new THREE.Vector3();
   const tmpColor = new THREE.Color();
+  const tmpDir = new THREE.Vector3();
+  const xAxis = new THREE.Vector3(1, 0, 0);
   const zAxis = new THREE.Vector3(0, 0, 1);
-
-  const baseScaleX = cfg.particleWidth;
-  const baseScaleY = cfg.particleHeight;
 
   function writeState(state: SimState, alpha = 1): void {
     material.uniforms.uAlpha.value = alpha;
@@ -99,8 +139,20 @@ export function createParticleMesh(
     for (let i = 0; i < count; i++) {
       const p = alive[i];
       tmpPos.set(p.px, p.py, p.pz);
-      tmpQuat.setFromAxisAngle(zAxis, p.rot);
-      tmpScale.set(p.scale * baseScaleX, p.scale * baseScaleY, 1);
+      if (mode === 'facing') {
+        // Engine quirk: +X points back along the path, but along the emission
+        // direction while the particle stands still.
+        tmpDir.set(p.oldX - p.px, p.oldY - p.py, p.oldZ - p.pz);
+        if (tmpDir.lengthSq() < 1e-12) tmpDir.set(p.dx, p.dy, p.dz);
+        tmpQuat.setFromUnitVectors(xAxis, tmpDir.normalize());
+      } else {
+        tmpQuat.setFromAxisAngle(zAxis, p.rot);
+      }
+      tmpScale.set(
+        body.particle_width * (noScaleX ? 1 : p.scale),
+        body.particle_height * (noScaleY ? 1 : p.scale),
+        1,
+      );
       tmpMat.compose(tmpPos, tmpQuat, tmpScale);
       mesh.setMatrixAt(i, tmpMat);
     }
@@ -144,7 +196,7 @@ export function createParticleMesh(
 
 // --- Shaders --------------------------------------------------------------
 
-// Vertex: billboard each instance's quad to the camera. ShaderMaterial
+// Vertex: place each instance's quad according to its QuadMode. ShaderMaterial
 // auto-injects `position`, `uv`, `instanceMatrix`, `instanceColor`,
 // `modelViewMatrix`, `projectionMatrix` — we only declare our custom
 // per-instance attributes and uniforms.
@@ -154,30 +206,41 @@ attribute float instanceAtlas;
 
 uniform float uAtlasCols;
 uniform float uAtlasRows;
+uniform vec2 uNoScale;
 
 varying vec2 vUv;
 varying vec3 vColor;
 varying float vAlpha;
 
 void main() {
-  // Extract translation + scale + rotation from the instance matrix.
+#ifdef QUAD_FLAT
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+#else
   vec3 instTranslate = instanceMatrix[3].xyz;
   vec2 instScale = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
-
-  // Per-quad rotation around the view-z axis, recovered from the
-  // instance-matrix's scaled local-x (which is (scale*cos, scale*sin, 0)).
   vec3 localX = instanceMatrix[0].xyz / max(instScale.x, 1e-6);
-  float cosR = localX.x;
-  float sinR = localX.y;
-  float rx = cosR * position.x - sinR * position.y;
-  float ry = sinR * position.x + cosR * position.y;
+  // Scale of the GFX and its keypoints.
+  float parentScale = length(modelMatrix[0].xyz);
 
-  // Billboard: push the world translation into view space, offset along
-  // view-space right/up, then project. Keeps the quad facing the camera
-  // regardless of particle rotation or world orientation.
+#ifdef QUAD_FACING
+  vec3 center = (modelMatrix * vec4(instTranslate, 1.0)).xyz;
+  vec3 axis = mat3(modelMatrix) * localX / max(parentScale, 1e-6);
+  // Zero when the path points at the camera: the quad collapses, never NaN.
+  vec3 up = cross(center - cameraPosition, axis);
+  up /= max(length(up), 1e-6);
+  vec2 corner = position.xy * instScale * parentScale;
+  gl_Position = projectionMatrix * viewMatrix
+    * vec4(center + axis * corner.x + up * corner.y, 1.0);
+#else
+  // Billboard: push the center into view space and offset along view-space
+  // right/up. The instance rotation is around the view axis, so its local X
+  // is (cos, sin, 0). NoScale also switches the parent scale off here.
+  vec2 corner = position.xy * instScale * mix(vec2(parentScale), vec2(1.0), uNoScale);
   vec4 mvPos = modelViewMatrix * vec4(instTranslate, 1.0);
-  mvPos.xy += vec2(rx * instScale.x, ry * instScale.y);
+  mvPos.xy += mat2(localX.x, localX.y, -localX.y, localX.x) * corner;
   gl_Position = projectionMatrix * mvPos;
+#endif
+#endif
 
   // Atlas UV: shift quad-local [0,1] into the tile for this instance.
   float col = mod(instanceAtlas, uAtlasCols);

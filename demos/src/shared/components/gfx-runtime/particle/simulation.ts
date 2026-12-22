@@ -55,8 +55,6 @@ export interface SimConfig {
   atlasCols: number;
   atlasFrames: number;
   initRandomTexture: boolean;
-  particleWidth: number;
-  particleHeight: number;
   shape: ShapeCfg;
   /**
    * Particle-element affectors (`GfxElement.affectors`). Evaluated per frame
@@ -83,6 +81,7 @@ export function hasMotionAffector(affectors: readonly KpController[]): boolean {
 
 export interface ParticleInstance {
   px: number; py: number; pz: number;
+  oldX: number; oldY: number; oldZ: number;  // position before the last tick
   dx: number; dy: number; dz: number;  // moveDir (unit)
   selfVel: number;
   velAlongAcc: number;
@@ -177,6 +176,7 @@ export function tickSim(
   // Update + expire.
   for (let i = state.alive.length - 1; i >= 0; i--) {
     const p = state.alive[i];
+    p.oldX = p.px; p.oldY = p.py; p.oldZ = p.pz;
     p.age += dt;
     if (p.age >= p.ttl) {
       // Swap-remove — the particle that moves into slot `i` is a different

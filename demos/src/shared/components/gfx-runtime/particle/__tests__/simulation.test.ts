@@ -29,8 +29,6 @@ function makeCfg(overrides: Partial<SimConfig> = {}): SimConfig {
     atlasCols: 1,
     atlasFrames: 1,
     initRandomTexture: false,
-    particleWidth: 1,
-    particleHeight: 1,
     shape: { kind: 'point' },
     ...overrides,
     affectors,

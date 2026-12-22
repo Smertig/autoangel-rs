@@ -75,8 +75,6 @@ export function buildSimConfig(
     atlasCols,
     atlasFrames: atlasRows * atlasCols,
     initRandomTexture: !!body.init_random_texture,
-    particleWidth: body.particle_width,
-    particleHeight: body.particle_height,
     shape: buildShapeCfg(e),
     affectors,
     hasMotionAffector: hasMotionAffector(affectors),

@@ -30,7 +30,6 @@ interface Clone {
   runtime: GfxElementRuntime;
   mount: Object3D;
   alpha: { value: number };
-  lastPos: [number, number, number];
 }
 
 /** Draws a clone of `dummy` in place of each particle, as the engine does in
@@ -64,7 +63,7 @@ export function createParticleDummies(
     const mount = new THREE.Group();
     mount.add(runtime.root);
     object3D.add(mount);
-    return { runtime, mount, alpha, lastPos: [p.px, p.py, p.pz] };
+    return { runtime, mount, alpha };
   };
 
   const remove = (clone: Clone) => {
@@ -73,8 +72,8 @@ export function createParticleDummies(
   };
 
   // Engine `_build_matrix`: local +Z along the movement.
-  const faceMovement = (p: ParticleInstance, { mount, lastPos }: Clone) => {
-    dir.set(p.px - lastPos[0], p.py - lastPos[1], p.pz - lastPos[2]);
+  const faceMovement = (p: ParticleInstance, mount: Object3D) => {
+    dir.set(p.px - p.oldX, p.py - p.oldY, p.pz - p.oldZ);
     if (dir.lengthSq() < 1e-12) dir.set(p.dx, p.dy, p.dz);
     dir.normalize();
     if (Math.abs(dir.y) > 0.999) {
@@ -85,7 +84,6 @@ export function createParticleDummies(
       sideY.crossVectors(dir, sideX);
     }
     mount.quaternion.setFromRotationMatrix(basis.makeBasis(sideX, sideY, dir));
-    lastPos[0] = p.px; lastPos[1] = p.py; lastPos[2] = p.pz;
   };
 
   return {
@@ -106,7 +104,7 @@ export function createParticleDummies(
         if (!clone) clones.set(p, clone = spawn(p));
         clone.mount.position.set(p.px, p.py, p.pz);
         clone.mount.scale.setScalar(p.scale / (parentScale || 1));
-        if (body.facing) faceMovement(p, clone);
+        if (body.facing) faceMovement(p, clone.mount);
         else clone.mount.quaternion.setFromAxisAngle(zAxis, p.rot);
         clone.alpha.value = p.a * alpha;
         clone.runtime.tick(dt);
