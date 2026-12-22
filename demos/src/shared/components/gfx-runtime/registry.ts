@@ -22,6 +22,10 @@ export function spawnElementRuntime(
   body: ElementBody,
   opts: SpawnOpts,
 ): GfxElementRuntime {
+  // Engine `A3DGFXEx` skips dummy elements: they are templates a particle
+  // system clones onto each particle (`DummyEle`), never drawn on their own.
+  // TODO: spawn them per particle once the parser exposes DummyEle.
+  if (opts.element.is_dummy) return createNoopRuntime(opts.three);
   if (opts.kindFilter && !opts.kindFilter(body.kind)) {
     return createNoopRuntime(opts.three);
   }
@@ -50,7 +54,7 @@ export function computeElementDurationSec(
   ctx: DurationContext,
 ): number {
   const kind = el.body.kind;
-  if (!ctx.isRenderable(kind) || el.warp) return 0;
+  if (!ctx.isRenderable(kind) || el.warp || el.is_dummy) return 0;
   switch (kind) {
     case 'particle': return computeParticleDurationSec(el, ctx);
     case 'container': return computeContainerDurationSec(el, ctx);
@@ -101,6 +105,7 @@ export function elementSkipReason(element: GfxElement): string | null {
   const body = element.body;
   if (!body) return 'unknown';
   if (element.warp) return 'space warp';
+  if (element.is_dummy) return 'particle template';
   switch (body.kind) {
     case 'particle':
     case 'container':

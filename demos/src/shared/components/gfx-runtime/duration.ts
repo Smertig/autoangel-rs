@@ -1,7 +1,8 @@
 import type { GfxElement, KeyPointSet } from '../../../types/autoangel';
 import type { ElementBodyKind } from '../gfx/types';
 
-export type DurationElement = Pick<GfxElement, 'body' | 'key_point_set' | 'warp'>;
+export type DurationElement = Pick<GfxElement, 'body' | 'key_point_set' | 'warp'>
+  & Partial<Pick<GfxElement, 'is_dummy'>>;
 export type GfxLike = { elements: ReadonlyArray<GfxElement> };
 export type ResolveGfx = (gfxPath: string) => GfxLike | null;
 export type IsRenderable = (kind: ElementBodyKind) => boolean;
