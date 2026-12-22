@@ -14,13 +14,13 @@ import {
   readEcmBoneScales,
 } from './skeleton';
 import { buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
-import { buildAnimEventMap, EVENT_GFX, type AnimEvent } from './event-map';
+import { buildAnimEventMap, readCoGfxEvents, EVENT_GFX, type AnimEvent } from './event-map';
 import { setupHoverScene } from './hover-scene';
 import { disposePreloadedTextures, preloadGfxGraph } from '../../gfx-runtime/preload';
 import { createGfxEventScheduler } from '../../gfx-runtime/scheduler';
 import { isRenderableKind } from '../../gfx-runtime/registry';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
-import { createSpawnFromPreloaded } from './gfx-spawn';
+import { createSpawnFromPreloaded, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
 import {
   type AnimatedClipsSource,
   loadBonSkeleton,
@@ -53,12 +53,14 @@ export async function renderEcmHoverPreview(
   let additionalSkinPaths: string[];
   let boneScaleInfo: { entries: BoneScaleData[]; isNew: boolean; baseBone: string | undefined } | undefined;
   let allEvents: Map<string, AnimEvent[]>;
+  let coGfxEvents: AnimEvent[];
   {
     using ecm = wasm.EcmModel.parse(data);
     smdRelPath = ecm.skinModelPath;
     additionalSkinPaths = [...(ecm.additionalSkins || [])];
     if (ecm.boneScaleCount > 0) boneScaleInfo = readEcmBoneScales(ecm);
     allEvents = buildAnimEventMap(ecm);
+    coGfxEvents = readCoGfxEvents(ecm);
   }
 
   const smdPath = resolvePath(smdRelPath, path);
@@ -173,10 +175,14 @@ export async function renderEcmHoverPreview(
   let mixer: ThreeModule.AnimationMixer | null = null;
   let scheduler: ReturnType<typeof createGfxEventScheduler> | null = null;
   let rafId: number | null = null;
+  let coGfx: PersistentGfx | null = null;
+  let disposed = false;
 
   const disposeAll = () => {
+    disposed = true;
     if (rafId !== null) cancelAnimationFrame(rafId);
     scheduler?.disposeAll();
+    coGfx?.dispose();
     mixer?.stopAllAction();
     renderer?.dispose();
     for (const ms of perSkin) disposeSkinMeshes(ms);
@@ -189,7 +195,9 @@ export async function renderEcmHoverPreview(
 
     const group = new THREE.Group();
     if (skel?.footOffset) group.position.y -= skel.footOffset;
-    if (useSkinning && skel) {
+    // CoGfx attach to hooks under the bones; a static model needs the bone
+    // tree in the scene too.
+    if (skel && (useSkinning || coGfxEvents.length > 0)) {
       const rootBones = skel.bones.filter(
         (b: any) => !b.parent || b.parent.type !== 'Bone',
       );
@@ -200,17 +208,15 @@ export async function renderEcmHoverPreview(
     const { scene, camera, renderer: r } = setupHoverScene(THREE, canvas, group);
     renderer = r;
 
-    if (!clip) {
-      renderer.render(scene, camera);
-      return disposeAll;
+    let action: ThreeModule.AnimationAction | null = null;
+    if (clip) {
+      mixer = new THREE.AnimationMixer(group);
+      action = mixer.clipAction(clip);
+      action.loop = THREE.LoopRepeat;
+      action.play();
     }
 
-    mixer = new THREE.AnimationMixer(group);
-    const action = mixer.clipAction(clip);
-    action.loop = THREE.LoopRepeat;
-    action.play();
-
-    if (animEvents.length > 0) {
+    if (action && animEvents.length > 0) {
       const resolveGfxPath = (p: string) =>
         pkg.resolveEngine(p, ENGINE_PATH_PREFIXES.gfx);
       const localScheduler = createGfxEventScheduler({
@@ -242,14 +248,14 @@ export async function renderEcmHoverPreview(
       (b: any) => b.userData.wholeScale || b.userData.lenScale,
     ) ?? false;
 
-    let lastT = performance.now();
+    let lastT = 0;
     let lastClipTime = 0;
     const tick = (now: number) => {
       const dt = (now - lastT) / 1000;
       lastT = now;
-      mixer!.update(dt);
+      mixer?.update(dt);
       if (needsBoneScale) applyBoneScalesToHierarchy(skel!.bones);
-      if (scheduler) {
+      if (scheduler && action) {
         const t = action.time;
         // LoopRepeat resets `time` to 0 on wrap; detect that and notify the
         // scheduler so non-once events become eligible again.
@@ -258,10 +264,33 @@ export async function renderEcmHoverPreview(
         scheduler.tickRuntimes(dt);
         lastClipTime = t;
       }
+      coGfx?.tick(dt);
       renderer!.render(scene, camera);
+      // A static model only needs frames while CoGfx runtimes are alive.
+      const animating = mixer != null || (coGfx?.activeCount() ?? 0) > 0;
+      rafId = animating ? requestAnimationFrame(tick) : null;
+    };
+    const startLoop = () => {
+      if (rafId !== null || disposed) return;
+      lastT = performance.now();
       rafId = requestAnimationFrame(tick);
     };
-    rafId = requestAnimationFrame(tick);
+
+    renderer.render(scene, camera);
+    if (mixer) startLoop();
+
+    if (coGfxEvents.length > 0) {
+      // Effects appear once their GFX graph is preloaded; the model is
+      // already on screen by then.
+      startPersistentGfx({
+        three: THREE, wasm, pkg, skel, sceneRoot: group, camera,
+        events: coGfxEvents, kindFilter: () => true,
+      }).then((started) => {
+        if (disposed || cancelled()) { started.dispose(); return; }
+        coGfx = started;
+        startLoop();
+      }).catch((e) => console.warn('[ecm-hover] Failed to start CoGfx:', e));
+    }
 
     return disposeAll;
   } catch (e) {
