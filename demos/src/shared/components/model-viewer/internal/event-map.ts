@@ -17,6 +17,31 @@ export interface AnimEvent {
   gfxSpeed: number; // 1.0 default when EcmEvent.gfx_speed is null
 }
 
+/** Convert a wasm `EcmEvent` to an `AnimEvent`; `null` for missing events
+ *  and types other than GFX/Sound. */
+function toAnimEvent(ev: any): AnimEvent | null {
+  if (!ev) return null;
+  if (ev.event_type !== EVENT_GFX && ev.event_type !== EVENT_SOUND) return null;
+  // Keep the full engine path (e.g. "人物\技能\刺客\foo.gfx") — basename
+  // alone breaks resolveEnginePath's lookup for assets in nested dirs of
+  // gfx.pck. Tooltip wraps long paths visually; resolution needs them.
+  return {
+    type: ev.event_type as typeof EVENT_GFX | typeof EVENT_SOUND,
+    filePath: ev.fx_file_path,
+    startTime: ev.start_time,
+    timeSpan: ev.time_span,
+    once: ev.once,
+    hookName: ev.hook_name,
+    hookOffset: ev.hook_offset,
+    hookYaw: ev.hook_yaw,
+    hookPitch: ev.hook_pitch,
+    hookRot: ev.hook_rot,
+    bindParent: ev.bind_parent,
+    gfxScale: ev.gfx_scale ?? 1,
+    gfxSpeed: ev.gfx_speed ?? 1,
+  };
+}
+
 /** Build a map from STCK animation name stem → events from ECM combined actions.
  *  When `animNames` is omitted, every base action name in the ECM is included —
  *  callers can extract from a wasm-owned ECM before STCK discovery and filter
@@ -36,27 +61,8 @@ export function buildAnimEventMap(ecm: any, animNames?: readonly string[]): Map<
       // Collect events for this combined action
       const events: AnimEvent[] = [];
       for (let e = 0; e < eventCount; e++) {
-        const ev = ecm.getEvent(i, e);
-        if (!ev) continue;
-        if (ev.event_type !== EVENT_GFX && ev.event_type !== EVENT_SOUND) continue;
-        // Keep the full engine path (e.g. "人物\技能\刺客\foo.gfx") — basename
-        // alone breaks resolveEnginePath's lookup for assets in nested dirs of
-        // gfx.pck. Tooltip wraps long paths visually; resolution needs them.
-        events.push({
-          type: ev.event_type as typeof EVENT_GFX | typeof EVENT_SOUND,
-          filePath: ev.fx_file_path,
-          startTime: ev.start_time,
-          timeSpan: ev.time_span,
-          once: ev.once,
-          hookName: ev.hook_name,
-          hookOffset: ev.hook_offset,
-          hookYaw: ev.hook_yaw,
-          hookPitch: ev.hook_pitch,
-          hookRot: ev.hook_rot,
-          bindParent: ev.bind_parent,
-          gfxScale: ev.gfx_scale ?? 1,
-          gfxSpeed: ev.gfx_speed ?? 1,
-        });
+        const ev = toAnimEvent(ecm.getEvent(i, e));
+        if (ev) events.push(ev);
       }
       if (events.length === 0) continue;
       const existing = result.get(baseName);
