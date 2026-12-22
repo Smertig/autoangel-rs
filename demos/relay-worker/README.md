@@ -9,7 +9,8 @@ writes**, and **no custom chunking or binary protocol**.
   `GET /room/:code/events` (SSE for manifest updates).
 - **Host:** `GET /room/:code/host` (WebSocket control channel) and
   `POST /room/:code/reply/:id` (streamed response body, authenticated by the
-  per-connection `X-Host-Token` issued in `ready`).
+  per-connection `X-Host-Token` issued in `ready`). The reply's `Content-Length`
+  is passed to the guest as `X-Share-Size`, since the streamed response loses it.
 - **Free tier limits (Workers Free account):** 100,000 requests/day (resets at
   00:00 UTC). Each file read uses 2 HTTP requests (guest `GET` + host `POST`).
   Incoming `POST` bodies are limited to 100 MB on Cloudflare Free.

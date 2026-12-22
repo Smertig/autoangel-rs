@@ -7,7 +7,8 @@
  *            GET  /room/:code/events          -> SSE stream ("manifest", "host_offline")
  *   - Host:  GET  /room/:code/host (WS)       -> receives {"t":"req","id","op","query"}
  *                                                and {"t":"cancel","id"}; sends {"t":"manifest_changed"}
- *            POST /room/:code/reply/:id       -> streams response body (Header: X-Host-Token)
+ *            POST /room/:code/reply/:id       -> streams response body (Header: X-Host-Token);
+ *                                                its Content-Length reaches the guest as X-Share-Size
  *
  * Note: Origin checks only deter cross-origin browser hotlinking, not auth.
  */
@@ -42,7 +43,7 @@ function corsHeaders(request, env) {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Host-Token, X-Share-Status, X-Share-Error',
-    'Access-Control-Expose-Headers': 'X-Share-Error',
+    'Access-Control-Expose-Headers': 'X-Share-Error, X-Share-Size',
     Vary: 'Origin',
   };
 }
@@ -396,6 +397,9 @@ export class ShareRoom extends DurableObject {
     if (contentType) headers.set('Content-Type', sanitizeHeaderValue(contentType));
     const shareError = request.headers.get('X-Share-Error');
     if (shareError) headers.set('X-Share-Error', sanitizeHeaderValue(shareError));
+    // The streamed guest response loses the length; pass it on so guests can show progress.
+    const contentLength = request.headers.get('Content-Length');
+    if (contentLength && /^\d{1,15}$/.test(contentLength)) headers.set('X-Share-Size', contentLength);
 
     if (!request.body || status === 204 || status === 205 || status === 304) {
       this.finishInflight(reqId);
