@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-scroll-and-dummies',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Flowing GFX textures and effects on particles',
+    body: 'Tiled decal textures scroll as in the game, decals are no longer upside down, and particles can carry nested effects such as halos.',
+  },
+  {
     id: '2026-12-22-pck-gfx-hooks-and-tint',
     date: '2026-12-22',
     scope: 'pck',
