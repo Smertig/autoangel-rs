@@ -216,6 +216,57 @@
   letter-spacing: 0.03em;
 }
 
+.stats {
+  display: flex;
+  gap: 6px;
+}
+
+.stats[data-dim] {
+  opacity: 0.45;
+}
+
+.stat {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 7px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.stat b {
+  display: block;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stat span {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.itemList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.item {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
 .guestList {
   display: flex;
   flex-direction: column;
@@ -299,6 +350,7 @@
 .logGuest {
   color: var(--accent);
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .logMsg {

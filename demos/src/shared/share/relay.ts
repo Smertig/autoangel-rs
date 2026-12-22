@@ -76,8 +76,14 @@ export class RelayOfflineError extends RelayError {
 export interface ShareActivityEntry {
   id: number;
   at: number;
-  action: 'request' | 'request_error' | 'cancelled' | 'manifest_changed';
-  /** Guest tab id that made the request, when the guest sent one. */
+  action:
+    | 'request'
+    | 'request_error'
+    | 'cancelled'
+    | 'manifest_changed'
+    | 'guest_joined'
+    | 'guest_left';
+  /** Guest tab id that made the request or joined/left, when known. */
   guest?: string;
   target?: string;
   op?: string;

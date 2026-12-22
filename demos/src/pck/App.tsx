@@ -319,6 +319,7 @@ function LocalPckApp() {
     [getFile],
   );
 
+  const sharedPackageNames = useMemo(() => slots.map((s) => s.pckName), [slots]);
   const share = useShareHost({
     relayUrl: RELAY_BASE_URL,
     handler: shareHandler,
@@ -613,6 +614,8 @@ function LocalPckApp() {
               ? 'Open a package first to share.'
               : 'Relay server URL is not configured (VITE_RELAY_URL).'
           }
+          sharedItems={sharedPackageNames}
+          sharedItemsTitle="Shared packages"
         />
 
         <SourceLink

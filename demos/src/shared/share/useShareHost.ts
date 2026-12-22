@@ -25,6 +25,25 @@ export interface ShareReconnectState {
   nextAt: number | null;
 }
 
+export interface ShareSessionStats {
+  /** When sharing started (epoch ms); kept across reconnects. */
+  startedAt: number;
+  /** Guest requests answered, including failed ones. */
+  requests: number;
+  bytesSent: number;
+}
+
+/** `Guest A`, …, `Guest Z`, `Guest AA`, … in order of first appearance. */
+export function guestLabel(index: number): string {
+  let n = index;
+  let letters = '';
+  do {
+    letters = String.fromCharCode(65 + (n % 26)) + letters;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return `Guest ${letters}`;
+}
+
 export interface ShareHostState {
   status: ShareHostStatus;
   roomCode: string | null;
@@ -33,6 +52,12 @@ export interface ShareHostState {
   error: string | null;
   /** Set while `status === 'reconnecting'`. */
   reconnect: ShareReconnectState | null;
+  /** Set from the first successful start until stop. */
+  stats: ShareSessionStats | null;
+  /** Ids of connected guests, or `null` if the relay does not report presence. */
+  guests: string[] | null;
+  /** Display labels of every guest id seen since the page loaded. */
+  guestLabels: Readonly<Record<string, string>>;
   start: () => Promise<void>;
   stop: () => void;
   clearActivity: () => void;
@@ -53,6 +78,9 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
   const [activity, setActivity] = useState<ShareActivityEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [reconnect, setReconnect] = useState<ShareReconnectState | null>(null);
+  const [stats, setStats] = useState<ShareSessionStats | null>(null);
+  const [guests, setGuests] = useState<string[] | null>(null);
+  const [guestLabels, setGuestLabels] = useState<Readonly<Record<string, string>>>({});
 
   const optsRef = useRef(opts);
   optsRef.current = opts;
@@ -65,6 +93,19 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
     // Room code of the current session; kept while reconnecting so the invite link survives.
     let sessionRoom: string | null = null;
     let failedAttempts = 0;
+    // Guests reported by the relay; kept across a reconnect so only real changes get logged.
+    let guestIds = new Set<string>();
+    // The first presence update after a reconnect replaces the set without logging: guests'
+    // event streams were closed during the outage and their rejoin is logged as it happens.
+    let silentPresence = false;
+    // Like the activity log, labels outlive a session so old log rows keep theirs.
+    const labels = new Map<string, string>();
+
+    const labelGuest = (id: string) => {
+      if (labels.has(id)) return;
+      labels.set(id, guestLabel(labels.size));
+      setGuestLabels(Object.fromEntries(labels));
+    };
 
     const clearRetryTimer = () => {
       if (retryTimer !== null) clearTimeout(retryTimer);
@@ -80,17 +121,45 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
       h?.stop();
       sessionRoom = null;
       failedAttempts = 0;
+      guestIds = new Set();
+      silentPresence = false;
     };
 
     // Each relay connection numbers its entries from 1, so re-key them for the whole hook lifetime.
     let nextActivityId = 1;
     const pushActivity = (raw: ShareActivityEntry) => {
       const entry = { ...raw, id: nextActivityId++ };
+      if (entry.guest) labelGuest(entry.guest);
+      if (entry.action === 'request' || entry.action === 'request_error') {
+        setStats((prev) =>
+          prev && {
+            ...prev,
+            requests: prev.requests + 1,
+            bytesSent: prev.bytesSent + (entry.bytes ?? 0),
+          },
+        );
+      }
       const max = optsRef.current.maxActivityEntries ?? MAX_ACTIVITY_ENTRIES;
       setActivity((prev) => {
         const next = [entry, ...prev];
         return next.length > max ? next.slice(0, max) : next;
       });
+    };
+
+    const onGuests = (ids: string[]) => {
+      const next = new Set(ids);
+      for (const id of next) labelGuest(id);
+      if (!silentPresence) {
+        for (const id of next) {
+          if (!guestIds.has(id)) pushActivity({ id: 0, at: Date.now(), action: 'guest_joined', guest: id });
+        }
+        for (const id of guestIds) {
+          if (!next.has(id)) pushActivity({ id: 0, at: Date.now(), action: 'guest_left', guest: id });
+        }
+      }
+      silentPresence = false;
+      guestIds = next;
+      setGuests([...next]);
     };
 
     /** Resolves `true` on success, `false` on failure, `null` if superseded by stop/start. */
@@ -104,10 +173,12 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
           signal: ctrl.signal,
           handler: (op, query, signal) => optsRef.current.handler(op, query, signal),
           onActivity: pushActivity,
+          onGuests,
           onError: (err) => setError(err.message),
           onClose: () => {
             if (host !== h) return;
             host = null;
+            silentPresence = true;
             scheduleReconnect(relayUrl);
           },
         });
@@ -161,13 +232,18 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
         }
         setStatus('starting');
         setError(null);
+        setGuests(null);
         // A failed initial start does not retry: there is no link anyone could be waiting on yet.
-        if ((await connect(relayUrl, undefined)) === false) setStatus('error');
+        const ok = await connect(relayUrl, undefined);
+        if (ok === false) setStatus('error');
+        if (ok) setStats({ startedAt: Date.now(), requests: 0, bytesSent: 0 });
       },
       stop() {
         teardown();
         setRoomCode(null);
         setReconnect(null);
+        setStats(null);
+        setGuests(null);
         setStatus('idle');
         setError(null);
       },
@@ -201,6 +277,9 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
     activity,
     error,
     reconnect,
+    stats,
+    guests,
+    guestLabels,
     start: ctl.start,
     stop: ctl.stop,
     clearActivity: ctl.clearActivity,

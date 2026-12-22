@@ -12,6 +12,9 @@ function makeShare(overrides: Partial<ShareHostState> = {}): ShareHostState {
     activity: [],
     error: null,
     reconnect: null,
+    stats: null,
+    guests: null,
+    guestLabels: {},
     start: vi.fn(async () => {}),
     stop: vi.fn(),
     clearActivity: vi.fn(),
@@ -95,5 +98,47 @@ describe('SharePanel', () => {
     expect(screen.getByDisplayValue(/#share=ABCDEFGHJKLMNPQR/)).toBeTruthy();
     expect(screen.getByText(/link stays the same/i)).toBeTruthy();
     expect(screen.getByText('Stop')).toBeTruthy();
+  });
+
+  it('shows guests, session stats, shared items and labelled log entries', () => {
+    const share = makeShare({
+      status: 'active',
+      roomCode: 'ABCDEFGHJKLMNPQR',
+      shareUrl: 'https://example.com/pck/#share=ABCDEFGHJKLMNPQR',
+      stats: { startedAt: Date.now() - 754_000, requests: 148, bytesSent: 3 * 1024 * 1024 },
+      guests: ['g1', 'g2'],
+      guestLabels: { g1: 'Guest A', g2: 'Guest B' },
+      activity: [
+        { id: 2, at: Date.now(), action: 'request', guest: 'g1', target: 'models.pck:a.ecm' },
+        { id: 1, at: Date.now(), action: 'guest_joined', guest: 'g2' },
+      ],
+    });
+    render(
+      <SharePanel share={share} sharedItems={['models.pck', 'gfx.pck']} sharedItemsTitle="Shared packages" />,
+    );
+
+    expect(screen.getByTestId('share-guest-count').textContent).toBe('2');
+    fireEvent.click(screen.getByTestId('share-toggle'));
+    expect(screen.getByTestId('share-status').textContent).toBe('Live · 2 guests connected');
+    const stats = screen.getByTestId('share-stats').textContent;
+    expect(stats).toMatch(/12:34/);
+    expect(stats).toMatch(/148/);
+    expect(stats).toMatch(/3(\.0)? MB/);
+    expect(screen.getByTestId('share-items').textContent).toMatch(/Shared packages \(2\).*models\.pck.*gfx\.pck/);
+
+    fireEvent.click(screen.getByText(/Activity log \(2\)/));
+    const rows = screen.getByTestId('share-activity-log').textContent;
+    expect(rows).toMatch(/Guest Amodels\.pck:a\.ecm/);
+    expect(rows).toMatch(/Guest Bconnected/);
+    expect(screen.getAllByTestId('toast').map((t) => t.textContent)).toEqual([
+      expect.stringContaining('Guest B connected'),
+    ]);
+  });
+
+  it('keeps the plain live status when the relay does not report guests', () => {
+    render(<SharePanel share={makeShare({ status: 'active', shareUrl: 'https://x/#share=A' })} />);
+    expect(screen.queryByTestId('share-guest-count')).toBeNull();
+    fireEvent.click(screen.getByTestId('share-toggle'));
+    expect(screen.getByTestId('share-status').textContent).toBe('Live · sharing read-only');
   });
 });
