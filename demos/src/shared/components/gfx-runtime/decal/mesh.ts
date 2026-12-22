@@ -1,6 +1,5 @@
 import type { Object3D, Texture } from 'three';
 import type { Sample } from '../../gfx/util/keypointTrack';
-import { applyKeypointTransform } from '../../gfx/util/keypointApply';
 import { decalBlendingProps } from './blend';
 import { sampleAtlasFrame } from '../../gfx/util/atlas';
 import type { ElementBody, GfxElement } from '../../gfx/types';
@@ -13,7 +12,9 @@ export interface DecalMesh {
   /** Replace the texture uniform. Caller owns the texture lifecycle —
    *  `dispose()` does not touch it. */
   setTexture(tex: Texture | null): void;
-  /** Apply KPS sample + atlas frame. `localMs` feeds atlas advance. */
+  /** Apply KPS color, rad_2d + atlas frame. `localMs` feeds atlas advance.
+   *  Position/scale/direction belong to the parent group the keypoint
+   *  animator drives, not to this mesh. */
   writeFrame(sample: Sample, localMs: number): void;
   dispose(): void;
 }
@@ -73,10 +74,9 @@ export function createDecalMesh(
       texture = tex ?? null;
     },
     writeFrame(sample, localMs) {
-      applyKeypointTransform(sample, object3D);
       // rad_2d is a 2D roll; engine applies it via kp matrix for type 100.
       // Type 102 cross is axis-aligned in local space, no rad_2d.
-      if (element.type_id !== 102) object3D.rotateZ(sample.rad2d);
+      if (element.type_id !== 102) object3D.rotation.set(0, 0, sample.rad2d);
 
       const a = ((sample.color >>> 24) & 0xff) / 255;
       const r = ((sample.color >>> 16) & 0xff) / 255;

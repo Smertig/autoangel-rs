@@ -130,4 +130,60 @@ describe('spawnDecalRuntime', () => {
     expect(rt.root.children[0].position.x).toBeCloseTo(5, 1);
     rt.dispose();
   });
+
+  const staticKps = (position: number[], direction: number[]) => ({
+    start_time: 0,
+    keypoints: [{
+      time_span: -1, interpolate_mode: 0, color: 0xffffffff,
+      position, scale: 1, direction, rad_2d: 0, controllers: [],
+    }],
+  });
+  // 90° about X: the element's +Z becomes -Y.
+  const QX90 = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+
+  it('keeps keypoint scale and direction on the group, not doubled on the mesh', () => {
+    for (const typeId of [100, 102] as const) {
+      const kps = staticKps([0, 0, 0], QX90);
+      kps.keypoints[0].scale = 2;
+      const rt = spawnDecalRuntime(decalBody(), {
+        ...minimalSpawnOpts(THREE),
+        element: decalElement(typeId, { key_point_set: kps }),
+      });
+      rt.tick(0.016);
+      rt.root.updateMatrixWorld(true);
+      const mesh = rt.root.children[0].children[0];
+      const q = mesh.getWorldQuaternion(new THREE.Quaternion());
+      const s = mesh.getWorldScale(new THREE.Vector3());
+      const z = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+      expect(s.x).toBeCloseTo(2);
+      expect(z.y).toBeCloseTo(-1); // one 90° turn about X, not two
+      rt.dispose();
+    }
+  });
+
+  it('sets rad_2d as an absolute roll every tick instead of accumulating it', () => {
+    const kps = staticKps([0, 0, 0], [0, 0, 0, 1]);
+    kps.keypoints[0].rad_2d = Math.PI / 4;
+    const rt = spawnDecalRuntime(decalBody(), {
+      ...minimalSpawnOpts(THREE),
+      element: decalElement(100, { key_point_set: kps }),
+    });
+    for (let i = 0; i < 3; i++) rt.tick(0.016);
+    const mesh = rt.root.children[0].children[0];
+    expect(new THREE.Euler().setFromQuaternion(mesh.quaternion).z).toBeCloseTo(Math.PI / 4);
+    rt.dispose();
+  });
+
+  it('applies the keypoint transform once (group only, not the mesh again)', () => {
+    const rt = spawnDecalRuntime(decalBody(), {
+      ...minimalSpawnOpts(THREE),
+      element: decalElement(100, { key_point_set: staticKps([0, -1, 0], QX90) }),
+    });
+    rt.tick(0.016);
+    const mesh = rt.root.children[0].children[0];
+    rt.root.updateMatrixWorld(true);
+    const p = mesh.getWorldPosition(new THREE.Vector3());
+    expect(p.toArray().map((v: number) => +v.toFixed(5) + 0)).toEqual([0, -1, 0]);
+    rt.dispose();
+  });
 });
