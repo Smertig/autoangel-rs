@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797953522554,
+  "lastUpdate": 1797960827314,
   "repoUrl": "https://github.com/Smertig/autoangel-rs",
   "entries": {
     "Rust Benchmark (Time)": [
@@ -5567,6 +5567,102 @@ window.BENCHMARK_DATA = {
             "name": "PackageInfo::save_to",
             "value": 391588,
             "range": "± 4455",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "noreply@anthropic.com",
+            "name": "Claude",
+            "username": "claude"
+          },
+          "committer": {
+            "email": "Smertig@users.noreply.github.com",
+            "name": "Alexander Karaev",
+            "username": "Smertig"
+          },
+          "distinct": true,
+          "id": "57d701da3be0ca144da05c88271a7820c800521f",
+          "message": "chore [demos]: add changelog entry for glow and particle colors\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-22T19:30:29+02:00",
+          "tree_id": "17cb5a1b8626b2bdd869d9334e9bc170754d9cad",
+          "url": "https://github.com/Smertig/autoangel-rs/commit/57d701da3be0ca144da05c88271a7820c800521f"
+        },
+        "date": 1797960826170,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "DataView::parse",
+            "value": 23877,
+            "range": "± 173",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::find_entry",
+            "value": 118,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::access_fields",
+            "value": 88,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::deep_clone",
+            "value": 175,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::write",
+            "value": 14724,
+            "range": "± 43",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::iterate_lists",
+            "value": 23697,
+            "range": "± 20",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::modify_field",
+            "value": 55,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::parse",
+            "value": 236739,
+            "range": "± 546",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::find_prefix",
+            "value": 5684,
+            "range": "± 3",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::get_file",
+            "value": 2798,
+            "range": "± 9",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::get_all_files",
+            "value": 8855556,
+            "range": "± 10198",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::save_to",
+            "value": 760236,
+            "range": "± 690",
             "unit": "ns/iter"
           }
         ]
