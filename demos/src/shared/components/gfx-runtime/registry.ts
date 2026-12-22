@@ -25,6 +25,10 @@ export function spawnElementRuntime(
   if (opts.kindFilter && !opts.kindFilter(body.kind)) {
     return createNoopRuntime(opts.three);
   }
+  // Space-warp elements are never drawn as color: the engine uses their
+  // texture to distort the frame behind them, and only with the SpaceWarp
+  // option on. Skip them like the game does with the option off.
+  if (opts.element.warp) return createNoopRuntime(opts.three);
   switch (body.kind) {
     case 'particle':
       return spawnParticleRuntime(body, opts);
@@ -46,7 +50,7 @@ export function computeElementDurationSec(
   ctx: DurationContext,
 ): number {
   const kind = el.body.kind;
-  if (!ctx.isRenderable(kind)) return 0;
+  if (!ctx.isRenderable(kind) || el.warp) return 0;
   switch (kind) {
     case 'particle': return computeParticleDurationSec(el, ctx);
     case 'container': return computeContainerDurationSec(el, ctx);
@@ -96,6 +100,7 @@ export function allActiveFinished(runtimes: Iterable<GfxElementRuntime>): boolea
 export function elementSkipReason(element: GfxElement): string | null {
   const body = element.body;
   if (!body) return 'unknown';
+  if (element.warp) return 'space warp';
   switch (body.kind) {
     case 'particle':
     case 'container':

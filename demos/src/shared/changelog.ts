@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-space-warp-hidden',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Space-warp GFX elements hidden',
+    body: 'Elements the game uses to distort the picture behind them no longer show up as glowing normal maps or smoke.',
+  },
+  {
     id: '2026-12-22-pck-curve-particle-emitter',
     date: '2026-12-22',
     scope: 'pck',
