@@ -1,5 +1,6 @@
 import { spawnElementRuntime, computeGfxDurationSec } from './registry';
 import { createAnimatedGroupPair } from './animated-group';
+import { argbChannels } from '../gfx/util/argb';
 import { ENGINE_PATH_PREFIXES } from '../gfx/util/resolveEnginePath';
 import { atSpeed, type DurationContext, type DurationElement, keyPointsDurationSec, repeatPasses } from './duration';
 import type { ElementBody } from '../gfx/types';
@@ -40,6 +41,9 @@ export function spawnContainerRuntime(
     opts.three, opts.element, opts.gfxScale,
   );
   let children: GfxElementRuntime[] = [];
+  /** Opacity of the nested GFX: its own times the container's. */
+  const alpha = { value: 1 };
+  let childAlpha = 1;
   let pass = 0;
   let elapsedMs = 0;
   let elapsedSec = 0;
@@ -56,6 +60,7 @@ export function spawnContainerRuntime(
   } else if (preloaded && resolved) {
     const visiting = new Set(opts.visiting ?? []);
     visiting.add(resolved);
+    childAlpha = (preloaded as any).default_alpha ?? 1;
     spawnChildren = () => {
       for (const el of (preloaded as any).elements ?? []) {
         const rt = spawnElementRuntime(el.body, {
@@ -65,6 +70,7 @@ export function spawnContainerRuntime(
           // `outer` already carries the scale of the enclosing GFX.
           gfxScale: (preloaded as any).default_scale ?? 1,
           gfxSpeed: opts.gfxSpeed * (body.play_speed ?? 1) * ((preloaded as any).play_speed ?? 1),
+          alpha,
           visiting,
         });
         animated.add(rt.root);
@@ -79,7 +85,7 @@ export function spawnContainerRuntime(
     tick(dt) {
       elapsedMs += dt * 1000 * opts.gfxSpeed;
       elapsedSec += dt;
-      animator?.tickTo(elapsedMs, animated);
+      const sample = animator?.tickTo(elapsedMs, animated);
       if (!animated.visible) return;
       if (animator && animator.pass() !== pass) {
         pass = animator.pass();
@@ -89,6 +95,8 @@ export function spawnContainerRuntime(
           spawnChildren();
         }
       }
+      const ownAlpha = sample ? argbChannels(sample.color)[3] : 1;
+      alpha.value = ownAlpha * (opts.alpha?.value ?? 1) * childAlpha;
       for (const c of children) c.tick(dt);
     },
     dispose() {

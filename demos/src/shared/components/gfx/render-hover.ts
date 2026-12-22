@@ -95,6 +95,7 @@ export async function renderGfxHoverPreview(args: HoverCanvasRenderArgs): Promis
         three: THREE,
         gfxScale: parsed.default_scale ?? 1,
         gfxSpeed: parsed.play_speed ?? 1,
+        alpha: { value: parsed.default_alpha ?? 1 },
         timeSpanSec: undefined,
         pkg: localView,
         element: el,

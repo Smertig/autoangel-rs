@@ -8,7 +8,7 @@ import type { PackageView } from '@shared/package';
 import styles from './GfxScene.module.css';
 
 export interface GfxSceneProps {
-  parsed: { elements: GfxElement[]; default_scale: number; play_speed: number };
+  parsed: { elements: GfxElement[]; default_scale: number; default_alpha: number; play_speed: number };
   /** Bumped by parent on restart → triggers full dispose + respawn. */
   runtimeKey: number;
   playing: boolean;
@@ -75,6 +75,7 @@ export function GfxScene(props: GfxSceneProps) {
           three: THREE,
           gfxScale: live.parsed.default_scale ?? 1,
           gfxSpeed: live.parsed.play_speed ?? 1,
+          alpha: { value: live.parsed.default_alpha ?? 1 },
           timeSpanSec: undefined,
           pkg: live.pkg,
           element: el,

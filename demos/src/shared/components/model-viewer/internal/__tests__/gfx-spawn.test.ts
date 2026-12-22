@@ -32,6 +32,14 @@ describe('createSpawnFromPreloaded', () => {
     expect(runtimes[0].root.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(0.15);
   });
 
+  it("draws an effect with the GFX file's own default_alpha", () => {
+    const [rt] = spawnEffect({ default_alpha: 0.6, elements: [minimalParticleElement()] }, {});
+    rt.tick(0.1);
+    let opacity: number | undefined;
+    rt.root.traverse((o: any) => { opacity ??= o.material?.uniforms?.uAlpha?.value; });
+    expect(opacity).toBeCloseTo(0.6);
+  });
+
   it("plays an effect at the event's speed times the GFX file's own play_speed", () => {
     const element = {
       ...minimalParticleElement(),

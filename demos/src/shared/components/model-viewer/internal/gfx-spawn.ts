@@ -65,6 +65,7 @@ export function createSpawnFromPreloaded(
         // Engine CalcActualScale: the file's own scale times the event's.
         gfxScale: ev.gfxScale * (fx.default_scale ?? 1),
         gfxSpeed,
+        alpha: { value: fx.default_alpha ?? 1 },
         timeSpanSec: ev.timeSpan > 0 ? ev.timeSpan / 1000
           : atSpeed(computeElementDurationSec(el, durCtx), gfxSpeed),
         pkg,
