@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-true-size',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'True size of GFX particles and decals',
+    body: 'Particles and decals are twice as large, as in the game, sparks stretch along their path, and glows that always face the screen are drawn.',
+  },
+  {
     id: '2026-12-22-pck-gfx-scroll-and-dummies',
     date: '2026-12-22',
     scope: 'pck',
