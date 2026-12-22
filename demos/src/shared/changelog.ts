@@ -26,8 +26,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     id: '2026-12-22-pck-reflect-textures-opaque',
     date: '2026-12-22',
     scope: 'pck',
-    title: 'Opaque models with r_ reflection textures',
-    body: 'Weapons and other skins whose r_ texture alpha is a shine mask no longer render see-through.',
+    title: 'Reflections on r_ textures',
+    body: 'Weapons and other skins with r_ textures render opaque and shine with the game\'s reflection map when textures.pck is open.',
   },
   {
     id: '2026-12-22-pck-share-join-progress',
