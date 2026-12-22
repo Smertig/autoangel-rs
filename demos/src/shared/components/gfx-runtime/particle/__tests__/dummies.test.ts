@@ -117,6 +117,27 @@ describe('particles with a dummy element', () => {
     rt.dispose();
   });
 
+  it('draws a trail behind each moving particle in its color and scale', () => {
+    const trail = {
+      ...minimalParticleElement(), type_id: 110, name: 'halo', is_dummy: 1,
+      body: {
+        kind: 'trail', org_pos1: [1, 0, 0], org_pos2: [-1, 0, 0], seg_life: 1000,
+        enable_mat: false, enable_org_pos1: false, enable_org_pos2: false,
+      },
+    };
+    const element = emitter({ speed: 2, color_min: 0xffff0000, color_max: 0xffff0000 });
+    const rt = spawn(element, { siblings: [element, trail] });
+    rt.tick(1);
+    rt.tick(0.5);
+    const { geometry } = halos(rt)[0];
+    expect(geometry.drawRange.count).toBe(6); // two positions
+    expect(Array.from(geometry.attributes.color.array.slice(8, 12))).toEqual([1, 0, 0, 1]);
+    const at = (v: number) => new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, v);
+    expect(at(2).distanceTo(at(3))).toBeCloseTo(2);
+    expect(at(0).distanceTo(at(2))).toBeCloseTo(1);
+    rt.dispose();
+  });
+
   it('stays empty when the named element is missing or not a template', () => {
     const element = emitter();
     for (const siblings of [undefined, [element], [{ ...template, is_dummy: 0 }]]) {

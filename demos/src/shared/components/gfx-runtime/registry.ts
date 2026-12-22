@@ -3,6 +3,7 @@ import { spawnContainerRuntime, computeContainerDurationSec } from './container'
 import { spawnDecalRuntime, computeDecalDurationSec } from './decal/runtime';
 import { spawnGridDecalRuntime, computeGridDecalDurationSec } from './grid-decal/runtime';
 import { spawnLightningRuntime, computeLightningDurationSec } from './lightning/runtime';
+import { spawnTrailRuntime, computeTrailDurationSec, isTrailFedByGame } from './trail/runtime';
 import { createNoopRuntime } from './noop';
 import { spawnWithStartDelay } from './start-delay';
 import type { DurationContext, DurationElement, GfxLike } from './duration';
@@ -13,7 +14,7 @@ import type { GfxElementRuntime, SpawnOpts } from './types';
 /** Kinds that produce a real (non-noop) runtime. Keep in sync with the switch
  *  in `spawnBody`. */
 export const RENDERABLE_KINDS: ReadonlySet<ElementBodyKind> = new Set([
-  'particle', 'container', 'decal', 'grid_decal_3d', 'lightning', 'lightning_ex',
+  'particle', 'container', 'decal', 'grid_decal_3d', 'lightning', 'lightning_ex', 'trail',
 ]);
 
 export function isRenderableKind(kind: ElementBodyKind): boolean {
@@ -51,6 +52,8 @@ function spawnBody(body: ElementBody, opts: SpawnOpts): GfxElementRuntime {
     case 'lightning':
     case 'lightning_ex':
       return spawnLightningRuntime(body, opts);
+    case 'trail':
+      return spawnTrailRuntime(body, opts);
     default:
       return createNoopRuntime(opts.three);
   }
@@ -71,6 +74,7 @@ export function computeElementDurationSec(
     case 'grid_decal_3d': return computeGridDecalDurationSec(el, ctx);
     case 'lightning':
     case 'lightning_ex': return computeLightningDurationSec(el, ctx);
+    case 'trail': return computeTrailDurationSec(el, ctx);
     default: return 0;
   }
 }
@@ -125,6 +129,8 @@ export function elementSkipReason(element: GfxElement): string | null {
     case 'lightning':
     case 'lightning_ex':
       return null;
+    case 'trail':
+      return isTrailFedByGame(body) ? 'trail (drawn by weapon swings)' : null;
     default:
       return body.kind;
   }

@@ -30,6 +30,9 @@ export interface SpawnOpts {
   /** Opacity of the enclosing GFX, updated by its owner every tick and shared
    *  with nested spawns. Undefined = opaque. */
   alpha?: { readonly value: number };
+  /** The particle a trail cloned from a `dummy_ele` follows, updated like
+   *  `alpha`. It replaces the trail's own keypoint color and scale. */
+  particle?: { readonly rgb: readonly [number, number, number]; readonly scale: number };
   /** Cycle guard — set of already-visited resolved paths; threaded through
    *  recursive container spawns. Undefined at top-level (fresh recursion). */
   visiting?: Set<string>;
