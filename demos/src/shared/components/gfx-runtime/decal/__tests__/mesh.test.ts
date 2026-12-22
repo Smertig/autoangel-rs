@@ -102,13 +102,13 @@ describe('DecalMesh.writeFrame', () => {
 
   it('applies rad_2d Z roll for type 100 but not for type 102', () => {
     const m100 = createDecalMesh(decalBody(), decalElement(100), THREE);
-    m100.writeFrame(sample({ rad2d: Math.PI / 4 }), 0);
+    m100.orient(Math.PI / 4);
     const euler100 = new THREE.Euler().setFromQuaternion(m100.object3D.quaternion);
     expect(Math.abs(euler100.z)).toBeGreaterThan(0.1);
     m100.dispose();
 
     const m102 = createDecalMesh(decalBody(), decalElement(102), THREE);
-    m102.writeFrame(sample({ rad2d: Math.PI / 4 }), 0);
+    m102.orient(Math.PI / 4);
     const euler102 = new THREE.Euler().setFromQuaternion(m102.object3D.quaternion);
     expect(Math.abs(euler102.z)).toBeLessThan(0.0001);
     m102.dispose();
