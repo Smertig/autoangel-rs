@@ -75,12 +75,12 @@ describe('spawnDecalRuntime', () => {
     rt.dispose();
   });
 
-  it('returns a noop runtime for type 101 (screen-space)', () => {
+  it('draws type 101 as a sprite', () => {
     const rt = spawnDecalRuntime(decalBody(), {
       ...minimalSpawnOpts(THREE),
       element: decalElement(101),
     });
-    expect(rt.root.children.length).toBe(0);
+    expect(rt.root.children[0].children[0]).toBeInstanceOf(THREE.Sprite);
     rt.dispose();
   });
 

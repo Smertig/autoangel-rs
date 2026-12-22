@@ -16,11 +16,9 @@ export function computeDecalDurationSec(
 }
 
 /**
- * Runtime for decal elements (types 100 + 102). Type 101 (screen-space)
- * routes to noop — requires orthographic/HUD pass not in MVP.
- *
- * Mirrors A3DDecalEx::Fill_Verts_3D default (type 100) and Update_Billboard
- * (type 102) engine paths via the shared createDecalMesh factory.
+ * Runtime for decal elements. Mirrors the A3DDecalEx paths Fill_Verts_3D
+ * (type 100), Fill_Verts_2D (type 101) and Update_Billboard (type 102) via the
+ * shared createDecalMesh factory.
  */
 export function spawnDecalRuntime(
   body: DecalBody,
@@ -28,8 +26,6 @@ export function spawnDecalRuntime(
 ): GfxElementRuntime {
   // Engine: no tex_file → no render slot, element is a no-op.
   if (!opts.element.tex_file) return createNoopRuntime(opts.three);
-  // Type 101 has no runtime — surfaced by elementSkipReason with a label.
-  if (opts.element.type_id === 101) return createNoopRuntime(opts.three);
 
   const preTex = resolvePreloadedTexture(opts.element.tex_file, opts.pkg, opts.preloadedTextures, 'decal');
   if (!preTex) return createNoopRuntime(opts.three);
