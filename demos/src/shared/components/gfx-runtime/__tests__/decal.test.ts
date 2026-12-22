@@ -21,7 +21,8 @@ function decalElement(typeId: 100 | 101 | 102, overrides: Partial<Record<string,
     src_blend: 5, dest_blend: 6,
     repeat_count: 0, repeat_delay: 0,
     tex_file: 'd.dds', tex_row: 1, tex_col: 1, tex_interval: 0,
-    tile_mode: 0, z_enable: 0, is_dummy: 0, warp: 0, priority: 0,
+    tile_mode: 0, tex_speed: [0, 0], u_reverse: 0, v_reverse: 0, uv_exchg: 0,
+    z_enable: 0, is_dummy: 0, dummy_ele: '', warp: 0, priority: 0,
     body: decalBody(),
     affectors: [],
     key_point_set: undefined,
@@ -201,8 +202,8 @@ describe('spawnDecalRuntime', () => {
     const q = mesh.getWorldQuaternion(new THREE.Quaternion());
     const height = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
     const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-    // Engine newPos = -y*vDir: local +Y runs along -vDir = -(element +Z) = +Y.
-    expect(height.y).toBeCloseTo(1);
+    // The top edge points along the element's +Z, which QX90 turns to -Y.
+    expect(height.y).toBeCloseTo(-1);
     // Normal points away from the camera (vView = element − camera).
     expect(normal.x).toBeCloseTo(-1);
     rt.dispose();

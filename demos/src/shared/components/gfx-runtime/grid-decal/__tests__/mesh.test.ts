@@ -29,7 +29,8 @@ function gridDecalElement(overrides: Partial<Record<string, unknown>> = {}) {
     src_blend: 5, dest_blend: 6,
     repeat_count: 0, repeat_delay: 0,
     tex_file: 'grid.dds', tex_row: 1, tex_col: 1, tex_interval: 0,
-    tile_mode: 0, z_enable: 0, is_dummy: 0, warp: 0, priority: 0,
+    tile_mode: 0, tex_speed: [0, 0], u_reverse: 0, v_reverse: 0, uv_exchg: 0,
+    z_enable: 0, is_dummy: 0, dummy_ele: '', warp: 0, priority: 0,
     body: gridDecalBody(),
     affectors: [],
     key_point_set: undefined,
@@ -180,16 +181,16 @@ describe('GridDecalMesh.writeFrame — KP color compose + alpha', () => {
     m.dispose();
   });
 
-  it('advances atlas frame via texture.offset/repeat when tex_row*tex_col > 1', () => {
+  it('advances atlas frame when tex_row*tex_col > 1', () => {
     const el = gridDecalElement({ tex_row: 2, tex_col: 2, tex_interval: 100 });
     const m = createGridDecalMesh(gridDecalBody(), el, THREE, null);
     const tex = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
     m.setTexture(tex);
     m.writeFrame(sample({ color: 0xffffffff }), 0);
     const map = (m.object3D.material as THREE.MeshBasicMaterial).map!;
-    const off0 = map.offset.toArray();
+    const off0 = map.matrix.toArray();
     m.writeFrame(sample({ color: 0xffffffff }), 150);
-    expect(map.offset.toArray()).not.toEqual(off0);
+    expect(map.matrix.toArray()).not.toEqual(off0);
     m.dispose();
   });
 });

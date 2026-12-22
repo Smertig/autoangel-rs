@@ -35,6 +35,8 @@ export function createDecalMesh(
   const orgPtY = body.org_pt ? body.org_pt[1] : 0.5;
   const quadW = Math.max(0.01, body.width);
   const quadH = Math.max(0.01, body.height);
+  // The billboard basis below runs the quad's +X along the engine's -vUp.
+  const xSign = body.rot_from_view && element.type_id !== 102 ? -1 : 1;
 
   const material = new THREE.MeshBasicMaterial({
     map: null,
@@ -48,7 +50,10 @@ export function createDecalMesh(
   const geometries: any[] = [];
   const buildQuad = () => {
     const g = new THREE.PlaneGeometry(quadW, quadH);
-    g.translate((0.5 - orgPtX) * quadW, (0.5 - orgPtY) * quadH, 0);
+    g.translate(xSign * (0.5 - orgPtX) * quadW, (0.5 - orgPtY) * quadH, 0);
+    // Engine quads show the texture's first row (V = 0) at the top edge.
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
     geometries.push(g);
     return g;
   };
@@ -74,7 +79,6 @@ export function createDecalMesh(
   // Scratch for rot_from_view; allocating per frame would churn at 60Hz.
   const sView = new THREE.Vector3();
   const sDir = new THREE.Vector3(0, 0, 1);
-  const sNegDir = new THREE.Vector3(0, 0, -1);
   const sUp = new THREE.Vector3();
   const sBasis = new THREE.Matrix4();
   // Last valid billboard rotation. Starts from the basis for a camera on the
@@ -82,13 +86,13 @@ export function createDecalMesh(
   // gets the billboard plane, not the flat default.
   const billboard = new THREE.Quaternion().setFromRotationMatrix(
     new THREE.Matrix4().makeBasis(
-      new THREE.Vector3(0, -1, 0), sNegDir, new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 1, 0), sDir, new THREE.Vector3(1, 0, 0),
     ),
   );
 
-  // Engine rot_from_view (same basis as grid-decal): the quad's height runs
-  // along the element's +Z (vDir) and the quad turns around that axis to face
-  // the camera: newPos = -y*vDir + x*vUp + z*vView. Built in the parent
+  // Engine rot_from_view: the quad's height runs along the element's +Z (vDir)
+  // and the quad turns around that axis to face the camera:
+  // newPos = y*vDir - x*vUp + z*vView. Built in the parent
   // (keypoint) frame so the element direction and hook rotation carry over.
   // When the camera looks straight along vDir the turn is undefined; keep the
   // previous one instead of snapping.
@@ -103,7 +107,7 @@ export function createDecalMesh(
     sView.crossVectors(sDir, sUp);
     sUp.normalize();
     sView.normalize();
-    sBasis.makeBasis(sUp, sNegDir, sView);
+    sBasis.makeBasis(sUp.negate(), sDir, sView);
     billboard.setFromRotationMatrix(sBasis);
   };
 
