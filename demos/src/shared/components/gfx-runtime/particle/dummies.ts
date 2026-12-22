@@ -16,20 +16,22 @@ export interface ParticleDummies {
 
 /**
  * The template the emitter clones onto its particles (`DummyEle`), or null.
- * Only containers qualify: the other kinds we render ignore the particle in
+ * Only containers and trails qualify: the other kinds we render ignore the particle in
  * the engine too (`A3DGFXElement::DummyTick` is empty).
  */
 export function findDummyElement(opts: SpawnOpts): GfxElement | null {
   const name = opts.element.dummy_ele;
   if (!name) return null;
   const dummy = opts.siblings?.find((el) => el.name === name && el.is_dummy);
-  return dummy?.body.kind === 'container' ? dummy : null;
+  return dummy?.body.kind === 'container' || dummy?.body.kind === 'trail' ? dummy : null;
 }
 
 interface Clone {
   runtime: GfxElementRuntime;
   mount: Object3D;
   alpha: { value: number };
+  /** Color and scale for a trail clone; containers take neither. */
+  particle: { rgb: [number, number, number]; scale: number };
 }
 
 /** Draws a clone of `dummy` in place of each particle, as the engine does in
@@ -43,7 +45,8 @@ export function createParticleDummies(
   const object3D = new THREE.Group();
   const clones = new Map<ParticleInstance, Clone>();
   const useGfxScale = dummy.body.kind === 'container' && dummy.body.dummy_use_g_scale;
-  // A cloned container follows the particle instead of its own keypoints.
+  const isTrail = dummy.body.kind === 'trail';
+  // A clone follows the particle instead of its own keypoints.
   const element: GfxElement = { ...dummy, is_dummy: 0, key_point_set: undefined };
 
   const zAxis = new THREE.Vector3(0, 0, 1);
@@ -54,8 +57,10 @@ export function createParticleDummies(
 
   const spawn = (p: ParticleInstance): Clone => {
     const alpha = { value: 1 };
+    const particle: Clone['particle'] = { rgb: [p.r, p.g, p.b], scale: p.scale };
     const runtime = spawnElementRuntime(element.body, {
       ...opts, element, alpha, siblings: undefined,
+      particle: isTrail ? particle : undefined,
       // The emitter's group already carries the GFX scale.
       gfxScale: 1,
       timeSpanSec: undefined,
@@ -63,7 +68,7 @@ export function createParticleDummies(
     const mount = new THREE.Group();
     mount.add(runtime.root);
     object3D.add(mount);
-    return { runtime, mount, alpha };
+    return { runtime, mount, alpha, particle };
   };
 
   const remove = (clone: Clone) => {
@@ -95,9 +100,10 @@ export function createParticleDummies(
         remove(clone);
         clones.delete(p);
       }
-      // Clones ignore the emitter's keypoint scale, and the GFX scale too
-      // unless the container asks for it; the parent group applies both.
-      const parentScale =
+      // The parent group applies the emitter's keypoint scale and the GFX
+      // scale. Trails take both; containers ignore the first, and the second
+      // too unless they ask for it.
+      const parentScale = isTrail ? 1 :
         (object3D.parent?.scale.x ?? 1) * (useGfxScale ? 1 : opts.gfxScale);
       for (const p of state.alive) {
         let clone = clones.get(p);
@@ -107,6 +113,8 @@ export function createParticleDummies(
         if (body.facing) faceMovement(p, clone.mount);
         else clone.mount.quaternion.setFromAxisAngle(zAxis, p.rot);
         clone.alpha.value = p.a * alpha;
+        clone.particle.rgb = [p.r, p.g, p.b];
+        clone.particle.scale = p.scale;
         clone.runtime.tick(dt);
       }
     },

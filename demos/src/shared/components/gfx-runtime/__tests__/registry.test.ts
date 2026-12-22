@@ -76,12 +76,17 @@ describe('elementSkipReason', () => {
     expect(elementSkipReason(el('ring'))).toBe('ring');
   });
 
-  it.each(['lightning', 'lightning_ex'] as const)('%s is renderable', (kind) => {
+  it.each(['lightning', 'lightning_ex', 'trail'] as const)('%s is renderable', (kind) => {
     expect(RENDERABLE_KINDS.has(kind)).toBe(true);
     expect(elementSkipReason(el(kind, 150))).toBeNull();
     const ctx = { resolve: () => null, visiting: new Set<string>(), isRenderable: isRenderableKind };
     const kps = { start_time: 450, keypoints: [{ time_span: 975 }] };
     expect(computeElementDurationSec({ ...el(kind), key_point_set: kps }, ctx)).toBeCloseTo(1.425);
+  });
+
+  it('names trails that only the game can draw', () => {
+    const fed = { ...el('trail', 110), body: { kind: 'trail', enable_mat: true } } as any;
+    expect(elementSkipReason(fed)).toBe('trail (drawn by weapon swings)');
   });
 
   it('grid_decal_3d is renderable; spawn dispatches; skipReason is null', () => {

@@ -107,7 +107,7 @@ export function spawnLightningRuntime(
       const t = path.curved ? u : point.along;
       side.multiplyScalar(profile(fields.width_start, widthMid, fields.width_end, t) * scale);
       const alpha = profile(alphaStart, alphaMid, alphaEnd, t) * (growth?.fade(i, localMs) ?? 1);
-      ribbon.setRow(row, edge(edgeA), edge(edgeB), [u, 1], [u, 0], alpha);
+      ribbon.setRow(row, edge(edgeA), edge(edgeB), [u, 1], [u, 0], [1, 1, 1, alpha]);
     }
     return rows;
   };
