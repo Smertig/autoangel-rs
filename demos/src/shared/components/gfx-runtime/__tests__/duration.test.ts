@@ -85,6 +85,13 @@ describe('computeGfxDurationSec', () => {
     expect(computeGfxDurationSec(outerGfx, ctx({ resolve }))).toBeCloseTo(0.8);
   });
 
+  it('adds the container start time to its children', () => {
+    const inner = withKps(noKps('decal', {}), 100, [800]);
+    const container = withKps(noKps('container', { gfx_path: 'gfx/foo.gfx' }), 500, [200]);
+    const resolve = () => ({ elements: [inner] });
+    expect(computeGfxDurationSec({ elements: [container] }, ctx({ resolve }))).toBeCloseTo(1.4);
+  });
+
   it('handles container self-cycle without infinite recursion', () => {
     const container = noKps('container', { gfx_path: 'gfx/self.gfx' });
     const selfGfx = { elements: [container] };

@@ -20,9 +20,11 @@ export function computeContainerDurationSec(
   if (!child) return ownDur;
   const next = new Set(ctx.visiting); next.add(path);
   const childCtx: DurationContext = { ...ctx, visiting: next };
+  // The nested GFX waits for the container's own start.
+  const startSec = (el.key_point_set?.start_time ?? 0) / 1000;
   let max = ownDur;
   for (const childEl of child.elements) {
-    const d = computeElementDurationSec(childEl, childCtx);
+    const d = startSec + computeElementDurationSec(childEl, childCtx);
     if (d > max) max = d;
   }
   return max;
