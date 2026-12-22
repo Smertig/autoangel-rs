@@ -184,7 +184,8 @@ export function useRemotePackageSlots(
       }
     };
 
-    // Subscribe before the initial manifest fetch so changes in the gap are not missed.
+    // The manifest is fetched once the stream is open, so changes in between are not missed.
+    // If the stream cannot open, `onError` fetches it to find out why.
     const unsubscribe = subscribeRelayEvents(relayUrl, roomCode, {
       onOpen: () => {
         if (!cancelled && !hostOffline) void loadManifest();
@@ -206,8 +207,6 @@ export function useRemotePackageSlots(
       },
     }, { guestId });
     unsubscribeRef.current = unsubscribe;
-
-    void loadManifest();
 
     return () => {
       cancelled = true;

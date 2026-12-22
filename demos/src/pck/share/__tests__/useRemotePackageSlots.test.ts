@@ -54,11 +54,35 @@ afterEach(() => {
 
 const render = () => renderHook(() => useRemotePackageSlots('ROOM', 'https://relay.example.com'));
 
+/** Open the latest event stream, which makes the hook fetch the manifest. */
+const openStream = () =>
+  act(async () => {
+    subscriptions.at(-1)!.onOpen?.();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+/** Fail the latest event stream, which makes the hook probe the manifest for the reason. */
+const failStream = () =>
+  act(async () => {
+    subscriptions.at(-1)!.onError?.();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
 describe('useRemotePackageSlots reconnect', () => {
-  it('keeps slots and retries with backoff after the host goes offline', async () => {
+  it('requests the manifest once, after the event stream opens', async () => {
     manifestOk();
     const { result } = render();
     await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(fetchRelay).not.toHaveBeenCalled();
+    await openStream();
+    expect(fetchRelay).toHaveBeenCalledTimes(1);
+    expect(result.current.connectionState).toBe('connected');
+  });
+
+  it('keeps slots and retries with backoff after the host goes offline', async () => {
+    manifestOk();
+    const { result } = render();
+    await openStream();
     expect(result.current.connectionState).toBe('connected');
 
     offline();
@@ -71,12 +95,14 @@ describe('useRemotePackageSlots reconnect', () => {
     await act(() => vi.advanceTimersByTimeAsync(999));
     expect(fetchRelay).toHaveBeenCalledTimes(1);
     await act(() => vi.advanceTimersByTimeAsync(1));
-    expect(fetchRelay).toHaveBeenCalledTimes(2);
     expect(subscriptions).toHaveLength(2);
+    await failStream();
+    expect(fetchRelay).toHaveBeenCalledTimes(2);
     expect(result.current.retry).toMatchObject({ attempt: 2 });
     expect(result.current.slots).toHaveLength(1);
 
     await act(() => vi.advanceTimersByTimeAsync(2_000));
+    await openStream();
     expect(fetchRelay).toHaveBeenCalledTimes(3);
     expect(result.current.connectionState).toBe('connected');
     expect(result.current.retry).toBeNull();
@@ -87,31 +113,33 @@ describe('useRemotePackageSlots reconnect', () => {
     fetchRelay.mockRejectedValueOnce(new Error('HTTP 502'));
     manifestOk();
     const { result } = render();
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await openStream();
     expect(result.current.connectionState).toBe('reconnecting');
     await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await openStream();
     expect(result.current.connectionState).toBe('connected');
   });
 
   it('reconnect() skips the pending delay', async () => {
     manifestOk();
     const { result } = render();
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await openStream();
     offline();
     act(() => subscriptions[0].onHostOffline?.());
     manifestOk();
     // Fail a few times so the next delay is long.
     await act(() => vi.advanceTimersByTimeAsync(1_000));
+    await failStream();
     expect(result.current.retry?.nextAt).not.toBeNull();
     act(() => result.current.reconnect());
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await openStream();
     expect(result.current.connectionState).toBe('connected');
   });
 
   it('does not retry an invalid manifest', async () => {
     fetchRelay.mockResolvedValueOnce(new Response(JSON.stringify({ slots: 'nope' })));
     const { result } = render();
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await openStream();
     expect(result.current.connectionState).toBe('error');
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(fetchRelay).toHaveBeenCalledTimes(1);
@@ -121,7 +149,7 @@ describe('useRemotePackageSlots reconnect', () => {
   it('does not retry malformed manifest JSON', async () => {
     fetchRelay.mockResolvedValueOnce(new Response('{"slots": ['));
     const { result } = render();
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await openStream();
     expect(result.current.connectionState).toBe('error');
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(fetchRelay).toHaveBeenCalledTimes(1);
@@ -130,7 +158,7 @@ describe('useRemotePackageSlots reconnect', () => {
   it('disconnect() cancels a pending retry', async () => {
     manifestOk();
     const { result } = render();
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await openStream();
     act(() => subscriptions[0].onHostOffline?.());
     act(() => result.current.disconnect());
     expect(result.current.connectionState).toBe('disconnected');
@@ -145,7 +173,7 @@ describe('useRemotePackageSlots index', () => {
   it('follows the host indexing flag, treating its absence as off', async () => {
     manifestOk();
     const { result } = render();
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await openStream();
     expect(result.current.indexingEnabled).toBe(false);
 
     fetchRelay.mockResolvedValueOnce(
@@ -159,7 +187,7 @@ describe('useRemotePackageSlots index', () => {
   it('getRefs() asks the host for one path and rejects malformed replies', async () => {
     manifestOk();
     const { result } = render();
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await openStream();
 
     const refs = { outgoing: [], incoming: [] };
     fetchRelay.mockResolvedValueOnce(new Response(JSON.stringify(refs)));
