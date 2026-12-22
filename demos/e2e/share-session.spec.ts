@@ -133,3 +133,52 @@ test('host and guest share a session through the relay', async ({ context }) => 
   await expect(host.getByTestId('share-guest-count')).toHaveCount(0);
   await expect(host.getByTestId('toast').last()).toHaveText(/Guest A disconnected/);
 });
+
+test('guest sees host index references only while the host indexes', async ({ context }) => {
+  const MODELS_PCK = path.resolve(__dirname, '../../test_data/packages/models_carnivore_plant.pck');
+  const ECM = '利齿绿萼.ecm';
+  const SMD = '花苞食人花.smd';
+  relay = await MockRelay.install(context);
+  const host = await context.newPage();
+  const guest = await context.newPage();
+
+  await host.goto(gotoPath('/pck/'));
+  await expect(host.getByTestId('empty-drop-panel')).toBeVisible({ timeout: 15000 });
+  await openPackage(host, MODELS_PCK);
+  await expect(host.locator('[class*="treeItem"]').first()).toBeVisible({ timeout: 15000 });
+  const shareHash = await startSharing(host);
+  await host.keyboard.press('Escape');
+
+  // Indexing off on the host: like the host, the guest has no panel and says so in the footer.
+  await guest.goto(gotoPath('/pck/') + shareHash);
+  const guestEcm = guest.locator('[class*="treeItem"]', { hasText: ECM });
+  await expect(guestEcm).toBeVisible({ timeout: 15000 });
+  await guestEcm.click();
+  await expect(guest.getByText('indexing off')).toBeVisible();
+  await expect(guest.getByRole('button', { name: 'enable' })).toHaveCount(0);
+  await expect(guest.getByRole('heading', { name: 'References' })).toHaveCount(0);
+
+  // The host turns indexing on and finishes the sweep: the guest gets the panel.
+  // `handleEnableIndexing` no-ops until the session upsert settles, so retry the click.
+  const enable = host.getByRole('button', { name: 'enable' });
+  await expect(async () => {
+    await enable.click({ timeout: 1000 });
+    await expect(enable).toBeHidden({ timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+  await expect(host.getByText(/\d+ references?/)).toBeVisible({ timeout: 60000 });
+  await expect(guest.getByText('indexing off')).toHaveCount(0);
+  await expect(guest.getByRole('heading', { name: 'References' })).toBeVisible();
+
+  // References of the selected file come from the host's index and navigate on click.
+  await guestEcm.click();
+  const smdRef = guest.getByRole('button', { name: SMD, exact: false });
+  await expect(smdRef).toBeVisible({ timeout: 15000 });
+  await smdRef.click();
+  await expect(guest.locator('[class*="breadcrumb"]')).toContainText(SMD);
+  await expect(guest.getByRole('button', { name: ECM, exact: false })).toBeVisible();
+
+  // Turning indexing off on the host takes the panel away again.
+  await host.getByRole('button', { name: 'disable' }).click();
+  await expect(guest.getByRole('heading', { name: 'References' })).toHaveCount(0);
+  await expect(guest.getByText('indexing off')).toBeVisible();
+});
