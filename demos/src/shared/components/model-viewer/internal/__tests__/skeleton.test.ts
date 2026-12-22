@@ -30,6 +30,18 @@ describe('buildSkeleton hooks', () => {
     expect(skel.hooksByName.get('CC_weapon').parent).toBe(skel.bones[0]);
   });
 
+  it('keeps the skew of a hook transform', () => {
+    const skewed = [1, 0, 0, 0, 0.04, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const wasm = {
+      parseSkeleton: () => ({
+        bones: [{ name: 'root', parent: -1, mat_bone_init: IDENTITY, mat_relative: IDENTITY }],
+        hooks: [{ name: 'CC_weapon', bone_index: 0, transform: skewed }],
+      }),
+    } as any;
+    const skel = buildSkeleton(wasm, new Uint8Array());
+    expect(worldOf(skel).toArray()).toEqual(skewed);
+  });
+
   it('keeps a hook without a bone in place relative to the shown bone', () => {
     // Quarter turn plus a shift, mirrored like flipped weapon bones are.
     const rel = new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 5, 0)

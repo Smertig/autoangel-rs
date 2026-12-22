@@ -220,8 +220,10 @@ export function buildSkeleton(wasm: AutoangelModule, bonData: Uint8Array): {
     hookObj.name = h.name;
     // Hook transform is 16 floats, column-major local-to-bone — matches
     // three.js Matrix4.fromArray convention used for boneInitTransform.
-    const mat = new THREE.Matrix4().fromArray(h.transform);
-    mat.decompose(hookObj.position, hookObj.quaternion, hookObj.scale);
+    // Set as is: some hooks are slightly skewed, and position/rotation/scale
+    // can't hold that, which shifts an effect mounted far from its hook.
+    hookObj.matrixAutoUpdate = false;
+    hookObj.matrix.fromArray(h.transform);
     parent.add(hookObj);
     hooksByName.set(h.name, hookObj);
   }
