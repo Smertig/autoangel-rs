@@ -27,7 +27,7 @@ import {
 } from '../../gfx-runtime/registry';
 import { createGfxLoader } from '../../gfx-runtime/loader';
 import { disposePreloadedTextures, preloadGfxGraph } from '../../gfx-runtime/preload';
-import type { DurationContext, GfxLike, IsRenderable } from '../../gfx-runtime/duration';
+import { atSpeed, type DurationContext, type GfxLike, type IsRenderable } from '../../gfx-runtime/duration';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
 import { createSpawnFromPreloaded, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
 import { ALL_ELEMENT_BODY_KINDS } from '../../gfx/util/kindLabel';
@@ -363,7 +363,7 @@ export async function renderFromSmd(
           visiting: new Set([resolved]),
           isRenderable,
         };
-        durationSec = computeGfxDurationSec(gfx, ctx);
+        durationSec = atSpeed(computeGfxDurationSec(gfx, ctx), ev.gfxSpeed);
       } else {
         durationSec = 0;
       }

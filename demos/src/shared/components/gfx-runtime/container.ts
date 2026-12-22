@@ -1,7 +1,7 @@
-import { spawnElementRuntime, computeElementDurationSec } from './registry';
+import { spawnElementRuntime, computeGfxDurationSec } from './registry';
 import { createAnimatedGroupPair } from './animated-group';
 import { ENGINE_PATH_PREFIXES } from '../gfx/util/resolveEnginePath';
-import { type DurationContext, type DurationElement, keyPointsDurationSec, repeatPasses } from './duration';
+import { atSpeed, type DurationContext, type DurationElement, keyPointsDurationSec, repeatPasses } from './duration';
 import type { ElementBody } from '../gfx/types';
 import type { GfxElementRuntime, SpawnOpts } from './types';
 
@@ -22,12 +22,8 @@ export function computeContainerDurationSec(
   const childCtx: DurationContext = { ...ctx, visiting: next };
   // The nested GFX waits for the container's own start.
   const startSec = (el.key_point_set?.start_time ?? 0) / 1000;
-  let max = ownDur;
-  for (const childEl of child.elements) {
-    const d = startSec + computeElementDurationSec(childEl, childCtx);
-    if (d > max) max = d;
-  }
-  return max;
+  const childSec = atSpeed(computeGfxDurationSec(child, childCtx), el.body.play_speed ?? 1);
+  return Math.max(ownDur, startSec + childSec);
 }
 
 /**
@@ -68,7 +64,7 @@ export function spawnContainerRuntime(
           siblings: (preloaded as any).elements,
           // `outer` already carries the scale of the enclosing GFX.
           gfxScale: (preloaded as any).default_scale ?? 1,
-          gfxSpeed: opts.gfxSpeed * (body.play_speed ?? 1),
+          gfxSpeed: opts.gfxSpeed * (body.play_speed ?? 1) * ((preloaded as any).play_speed ?? 1),
           visiting,
         });
         animated.add(rt.root);

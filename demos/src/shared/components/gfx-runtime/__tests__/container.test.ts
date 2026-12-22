@@ -88,10 +88,10 @@ describe('spawnContainerRuntime', () => {
     warnSpy.mockRestore();
   });
 
-  it('multiplies play_speed into child gfxSpeed', () => {
+  it("multiplies the container's and the file's play_speed into child gfxSpeed", () => {
     const childEl = { type_id: 120, body: { kind: 'particle' } };
     const preloadedGfx = new Map<string, unknown>([
-      ['gfx/effects/nested.gfx', { elements: [childEl] }],
+      ['gfx/effects/nested.gfx', { play_speed: 0.5, elements: [childEl] }],
     ]);
     const rt = spawnContainerRuntime(
       containerBody({ play_speed: 2.0 }),
@@ -100,8 +100,7 @@ describe('spawnContainerRuntime', () => {
 
     expect(spawnChildMock).toHaveBeenCalledTimes(1);
     const childOpts = spawnChildMock.mock.calls[0]![1];
-    // opts.gfxSpeed * (body.play_speed ?? 1) = 3.0 * 2.0
-    expect(childOpts.gfxSpeed).toBeCloseTo(6.0);
+    expect(childOpts.gfxSpeed).toBeCloseTo(3.0 * 2.0 * 0.5);
     // visiting set passed down to child must contain the resolved path
     expect(childOpts.visiting instanceof Set).toBe(true);
     expect((childOpts.visiting as Set<string>).has('gfx/effects/nested.gfx')).toBe(true);

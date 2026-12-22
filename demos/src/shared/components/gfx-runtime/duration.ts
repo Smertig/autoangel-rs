@@ -3,7 +3,7 @@ import type { ElementBodyKind } from '../gfx/types';
 
 export type DurationElement = Pick<GfxElement, 'body' | 'key_point_set' | 'warp'>
   & Partial<Pick<GfxElement, 'is_dummy' | 'repeat_count' | 'repeat_delay'>>;
-export type GfxLike = { elements: ReadonlyArray<GfxElement>; default_scale?: number };
+export type GfxLike = { elements: ReadonlyArray<GfxElement>; default_scale?: number; play_speed?: number };
 export type ResolveGfx = (gfxPath: string) => GfxLike | null;
 export type IsRenderable = (kind: ElementBodyKind) => boolean;
 
@@ -11,6 +11,11 @@ export interface DurationContext {
   resolve: ResolveGfx;
   visiting: Set<string>;
   isRenderable: IsRenderable;
+}
+
+/** Real time that `gfxSec` of effect time take at `speed`. */
+export function atSpeed(gfxSec: number, speed: number): number {
+  return gfxSec > 0 ? gfxSec / speed : 0;
 }
 
 /** Number of passes over the keypoints: `repeat_count`, where -1 is endless. */
