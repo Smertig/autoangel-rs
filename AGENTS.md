@@ -153,6 +153,8 @@ Demos have two E2E test modes that differ in which wasm they exercise:
 
 `:ui` variants (`test:e2e:ui`, `test:e2e:ui:local`) open Playwright UI mode.
 
+Share sessions are tested by `e2e/share-session.spec.ts` against `e2e/share-relay-mock.ts`, an in-test stand-in for `relay-worker` built on Playwright request/WebSocket routing (the Vite server gets `VITE_RELAY_URL=http://localhost:9854`, so the mock answers same-origin `/room/...` URLs). Keep the mock's protocol in step with `relay-worker/worker.js`. Its element screenshots (`toHaveScreenshot`) force a bundled font (`@fontsource/jetbrains-mono`) and a frozen clock so they render the same on every machine (✓/✕ are outside the font's subset and fall back to a system font, hence a small pixel tolerance); regenerate them with `--update-snapshots` and compare the diff before committing.
+
 Selection is explicit — no autodetection. If demos source is inconsistent with the chosen mode (e.g., source uses a newly-added API but you run in pinned mode), `tsc` surfaces it immediately as a type error — no separate assertion needed.
 
 ## Version bumps

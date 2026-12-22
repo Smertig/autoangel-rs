@@ -1,0 +1,135 @@
+import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'fs';
+import path from 'path';
+import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
+import { gotoPath } from './helpers';
+import { MockRelay } from './share-relay-mock';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+const LEFT_PCK = path.resolve(__dirname, 'fixtures/left.pck');
+const RIGHT_PCK = path.resolve(__dirname, 'fixtures/right.pck');
+
+// Screenshots use one bundled font everywhere so they match across machines.
+const FONT_CSS = [400, 700]
+  .map((weight) => {
+    const file = require.resolve(
+      `@fontsource/jetbrains-mono/files/jetbrains-mono-latin-${weight}-normal.woff2`,
+    );
+    const data = readFileSync(file).toString('base64');
+    return `@font-face { font-family: 'E2E Mono'; font-weight: ${weight};
+      src: url(data:font/woff2;base64,${data}) format('woff2'); }`;
+  })
+  .join('\n');
+const SCREENSHOT_CSS = `${FONT_CSS}
+  * { font-family: 'E2E Mono' !important; }
+  /* Keep toasts up and their countdown bar still while comparing. */
+  [data-testid="toast-countdown"] { animation: none !important; }`;
+
+// A few pixels of slack: ✓ and ✕ are not in the bundled font's latin subset and
+// fall back to a system font, whose antialiasing differs slightly between machines.
+const SHOT = { maxDiffPixels: 30 };
+
+async function preparePage(page: Page) {
+  // Frozen wall clock and a zero performance clock: log times, uptime and durations
+  // render the same on every run, while timers keep running normally.
+  await page.clock.setFixedTime(new Date('2026-12-22T10:00:00'));
+  await page.addInitScript((css) => {
+    performance.now = () => 0;
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = css;
+      document.head.appendChild(style);
+    });
+  }, SCREENSHOT_CSS);
+}
+
+async function openPackage(page: Page, file: string) {
+  await page.getByTestId('package-add').locator('input[type="file"]').setInputFiles(file);
+}
+
+/** Returns the invite link's `#share=…` fragment. */
+async function startSharing(host: Page): Promise<string> {
+  await host.getByTestId('share-toggle').click();
+  await host.getByTestId('share-start').click();
+  await host.getByTestId('share-confirm-start').click();
+  const link = host.getByLabel('Share invite link');
+  await expect(link).toHaveValue(/#share=/);
+  return new URL(await link.inputValue()).hash;
+}
+
+let relay: MockRelay;
+test.afterEach(async () => {
+  await relay?.close();
+});
+
+test('host and guest share a session through the relay', async ({ context }) => {
+  relay = await MockRelay.install(context);
+  const host = await context.newPage();
+  const guest = await context.newPage();
+  await preparePage(host);
+  await preparePage(guest);
+
+  await host.goto(gotoPath('/pck/'));
+  await expect(host.getByTestId('empty-drop-panel')).toBeVisible({ timeout: 15000 });
+  await openPackage(host, LEFT_PCK);
+  await expect(host.locator('[class*="treeItem"]').first()).toBeVisible({ timeout: 15000 });
+
+  const shareHash = await startSharing(host);
+  await host.keyboard.press('Escape');
+
+  // Guest joins: the host hears about it.
+  await guest.goto(gotoPath('/pck/') + shareHash);
+  await expect(guest.locator('[class*="treeItem"]', { hasText: 'game.ini' })).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(host.getByTestId('share-guest-count')).toHaveText('1');
+  await expect(host.getByTestId('toast')).toHaveText(/Guest A connected/);
+  await expect(host.getByTestId('toast-stack')).toHaveScreenshot('host-toast-guest-connected.png', SHOT);
+
+  // Guest downloads: one file finishes, one stops halfway, one waits for the host.
+  await guest.locator('[class*="treeItem"]', { hasText: 'game.ini' }).click();
+  await expect(guest.locator('pre code')).toContainText('fps=60');
+  relay.streamHalf(/unchanged\.txt$/);
+  relay.holdFiles(/icon\.png$/);
+  await guest.locator('[class*="treeItem"]', { hasText: 'unchanged.txt' }).click();
+  await guest.locator('[class*="treeItem"]', { hasText: 'icon.png' }).click();
+  const indicator = guest.getByTestId('transfer-indicator');
+  await expect(indicator).toContainText('loading');
+  await indicator.hover();
+  const transfers = guest.getByTestId('transfer-popover');
+  await expect(transfers).toContainText('waiting for host…');
+  await expect(transfers).toContainText(/unchanged\.txt22 B \/ 45 B · 48%/);
+  await expect(transfers).toContainText(/left\.pck:configs\/game\.ini38 B · 0ms/);
+  await expect(transfers).toHaveScreenshot('guest-transfers-loading.png', SHOT);
+  relay.releaseFiles();
+  relay.finishStreams();
+  await expect(indicator).not.toContainText('loading');
+  await expect(transfers).toContainText(/Total: \d+ files/);
+
+  // Host popover: guest, stats, shared package and labelled log.
+  await host.getByTestId('share-toggle').click();
+  const popover = host.getByTestId('share-popover');
+  await expect(host.getByTestId('share-status')).toHaveText('Live · 1 guest connected');
+  await expect(host.getByTestId('share-stats')).toContainText('requests');
+  await expect(host.getByTestId('share-items')).toContainText('left.pck');
+  await popover.getByText(/Activity log/).click();
+  await expect(host.getByTestId('share-activity-log')).toContainText(/Guest A.*configs\/icon\.png/);
+  await expect(popover).toHaveScreenshot('host-popover-live.png', {
+    ...SHOT,
+    mask: [host.getByLabel('Share invite link')],
+  });
+  await host.keyboard.press('Escape');
+
+  // Host opens another package: the guest is told and the new chip lights up.
+  await openPackage(host, RIGHT_PCK);
+  await expect(guest.getByTestId('toast')).toHaveText(/Host opened right\.pck/);
+  await expect(guest.locator('[data-testid="package-chip"][data-highlighted]')).toHaveCount(1);
+  await expect(guest.getByTestId('toast-stack')).toHaveScreenshot('guest-toast-host-opened.png', SHOT);
+
+  // Guest leaves: its event stream closes and the host is told.
+  await guest.getByRole('button', { name: 'Leave' }).click();
+  await expect(host.getByTestId('share-guest-count')).toHaveCount(0);
+  await expect(host.getByTestId('toast').last()).toHaveText(/Guest A disconnected/);
+});

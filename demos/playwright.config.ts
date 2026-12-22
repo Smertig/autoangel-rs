@@ -31,5 +31,7 @@ export default defineConfig({
     command: 'npx vite --port 9854',
     port: 9854,
     reuseExistingServer: !process.env.CI,
+    // Same-origin relay URL, served by the in-test mock relay (e2e/share-relay-mock.ts).
+    env: { VITE_RELAY_URL: 'http://localhost:9854' },
   },
 });

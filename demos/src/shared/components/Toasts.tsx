@@ -58,6 +58,7 @@ export function ToastStack({
             {/* The bar's CSS animation is the timer: hover or focus pauses both. */}
             <div
               className={styles.bar}
+              data-testid="toast-countdown"
               style={{ animationDuration: `${TOAST_DURATION_MS}ms` }}
               onAnimationEnd={() => onDismiss(t.id)}
             />
