@@ -25,7 +25,6 @@ function makeCfg(overrides: Partial<SimConfig> = {}): SimConfig {
     scaleMax: 1,
     rotMin: 0,
     rotMax: 0,
-    parIniDir: [0, 0, 1],
     atlasRows: 1,
     atlasCols: 1,
     atlasFrames: 1,
@@ -78,7 +77,6 @@ describe('tickSim', () => {
       speed: 2,
       parAcc: 0,
       ttl: 10,
-      parIniDir: [0, 0, 1],
       angle: 0,
     });
     tickSim(0.001, state, cfg, rng);

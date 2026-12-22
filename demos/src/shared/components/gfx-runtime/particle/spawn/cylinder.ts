@@ -1,4 +1,4 @@
-import { sampleConeDirection } from './cone';
+import { EMIT_AXIS, sampleConeDirection } from './cone';
 import { buildBirth } from './index';
 import {
   type ParticleInstance,
@@ -32,7 +32,7 @@ function genTotal(cfg: SimConfig, shape: CylinderShape, rng: () => number): Spaw
     if (x * x + y * y <= 1) break;
   }
   const [ax, ay, az] = shape.areaSize;
-  const moveDir = sampleConeDirection(cfg.parIniDir, cfg.angle, rng);
+  const moveDir = sampleConeDirection(EMIT_AXIS, cfg.angle, rng);
   return { pos: [x * ax, y * ay, z * az], moveDir };
 }
 
@@ -47,7 +47,7 @@ function genSurface(cfg: SimConfig, shape: CylinderShape, rng: () => number): Sp
   const vy = Math.sin(yaw);
   const z = rng() * 2 - 1;
   const [ax, ay, az] = shape.areaSize;
-  const moveDir = sampleConeDirection(cfg.parIniDir, cfg.angle, rng);
+  const moveDir = sampleConeDirection(EMIT_AXIS, cfg.angle, rng);
   return { pos: [vx * ax, vy * ay, z * az], moveDir };
 }
 
@@ -93,7 +93,7 @@ function genAverage(
     vy * ay * ratio,
     vz * az * ratio,
   ];
-  const moveDir = sampleConeDirection(cfg.parIniDir, cfg.angle, rng);
+  const moveDir = sampleConeDirection(EMIT_AXIS, cfg.angle, rng);
 
   s.angleAlpha += (Math.PI * 2) / alphaSeg;
   if (s.angleAlpha > Math.PI * 2) {

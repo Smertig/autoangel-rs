@@ -40,7 +40,6 @@ export function buildSimConfig(
   affectors: readonly KpController[] = [],
 ): SimConfig {
   const e = body.emitter;
-  const parIniDir: [number, number, number] = e.par_ini_dir ?? [0, 0, 1];
   return {
     quota: resolvePoolSize(body.quota, e.emission_rate, e.ttl),
     emissionRate: e.emission_rate,
@@ -57,7 +56,6 @@ export function buildSimConfig(
     scaleMax: e.scale_max,
     rotMin: e.rot_min ?? 0,
     rotMax: e.rot_max ?? 0,
-    parIniDir,
     atlasRows,
     atlasCols,
     atlasFrames: atlasRows * atlasCols,

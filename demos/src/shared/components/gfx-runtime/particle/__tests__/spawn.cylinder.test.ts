@@ -22,7 +22,6 @@ function makeCfg(
     scaleMax: 1,
     rotMin: 0,
     rotMax: 0,
-    parIniDir: [0, 0, 1],
     atlasRows: 1,
     atlasCols: 1,
     atlasFrames: 1,

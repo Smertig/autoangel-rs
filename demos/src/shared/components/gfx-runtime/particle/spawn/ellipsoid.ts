@@ -1,4 +1,4 @@
-import { sampleConeDirection } from './cone';
+import { EMIT_AXIS, sampleConeDirection } from './cone';
 import { buildBirth } from './index';
 import {
   type ParticleInstance,
@@ -29,7 +29,7 @@ function genTotal(cfg: SimConfig, shape: EllipsoidShape, rng: () => number): Spa
     if (x * x + y * y + z * z <= 1) break;
   }
   const [ax, ay, az] = shape.areaSize;
-  const moveDir = sampleConeDirection(cfg.parIniDir, cfg.angle, rng);
+  const moveDir = sampleConeDirection(EMIT_AXIS, cfg.angle, rng);
   return { pos: [x * ax, y * ay, z * az], moveDir };
 }
 
@@ -109,7 +109,7 @@ function genAverage(
     v[1] * ay * ratio,
     v[2] * az * ratio,
   ];
-  const moveDir = sampleConeDirection(cfg.parIniDir, cfg.angle, rng);
+  const moveDir = sampleConeDirection(EMIT_AXIS, cfg.angle, rng);
 
   // Advance cursor — matches A3DEllipsoidEmitter::GenAverage lines 158-179.
   const alphaSeg = Math.max(1, shape.alphaSeg);

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildSimConfig } from '../config';
+import { createSimState } from '../simulation';
+import { spawnParticle } from '../spawn';
 
 function pointBody() {
   return {
@@ -54,6 +56,13 @@ describe('buildSimConfig', () => {
     expect(cfg.quota).toBe(21);
     expect(cfg.emissionRate).toBe(10);
     expect(cfg.ttl).toBe(2);
+  });
+
+  it('particles fly along +Z regardless of par_ini_dir', () => {
+    const body = pointBody();
+    body.emitter.par_ini_dir = [0, 0, 0];
+    const p = spawnParticle(buildSimConfig(body as any, 1, 1), createSimState(0), () => 0.5);
+    expect([p.dx, p.dy, p.dz]).toEqual([0, 0, 1]);
   });
 
   it('maps ellipsoid emitter body → ellipsoid ShapeCfg with isSurface/isAvgGen/segs', () => {
