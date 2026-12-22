@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-v3-short-entries',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Open V3 PCK files with 280-byte entries',
+    body: 'Packages from some private-server builds failed with "Invalid decompressed entry".',
+  },
+  {
     id: '2026-12-22-pck-share-session-status',
     date: '2026-12-22',
     scope: 'pck',
