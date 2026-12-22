@@ -169,6 +169,40 @@ describe('useRemotePackageSlots reconnect', () => {
   });
 });
 
+describe('useRemotePackageSlots join', () => {
+  it('goes from the relay to the host to the package list download', async () => {
+    let respond!: (res: Response) => void;
+    fetchRelay.mockReturnValueOnce(new Promise<Response>((r) => (respond = r)));
+    const { result } = render();
+    expect(result.current.join).toEqual({ stage: 'relay' });
+    await openStream();
+    expect(result.current.join).toEqual({ stage: 'host' });
+
+    const bytes = new TextEncoder().encode(JSON.stringify(MANIFEST));
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+    respond(new Response(body, { headers: { 'X-Share-Size': String(bytes.length) } }));
+    controller.enqueue(bytes.slice(0, 40));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(result.current.join).toEqual({ stage: 'download', received: 40, size: bytes.length });
+    expect(result.current.transfers.active).toEqual([]);
+
+    controller.enqueue(bytes.slice(40));
+    controller.close();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.connectionState).toBe('connected');
+    expect(result.current.slots).toHaveLength(1);
+  });
+
+  it('stays on the relay step while probing a stream that failed to open', async () => {
+    fetchRelay.mockReturnValueOnce(new Promise(() => {}));
+    const { result } = render();
+    await failStream();
+    expect(fetchRelay).toHaveBeenCalledTimes(1);
+    expect(result.current.join).toEqual({ stage: 'relay' });
+  });
+});
+
 describe('useRemotePackageSlots index', () => {
   it('follows the host indexing flag, treating its absence as off', async () => {
     manifestOk();

@@ -19,7 +19,9 @@ export class MockRelay {
   private nextReqId = 1;
   /** Guest requests forwarded to the host, by request id. */
   private pending = new Map<string, { route: Route; path: string }>();
-  /** Guest file requests not yet forwarded (see {@link holdFiles}). */
+  /** Event stream requests kept waiting (see {@link holdEvents}); `null` while not holding. */
+  private heldEvents: Array<() => void> | null = null;
+  /** Guest requests not yet forwarded (see {@link holdFiles}). */
   private held: Array<() => void> = [];
   private holdPattern: RegExp | null = null;
   /** Open event streams with the guest each belongs to. */
@@ -39,7 +41,21 @@ export class MockRelay {
     return relay;
   }
 
-  /** Keep guest requests for matching file paths waiting until {@link releaseFiles}. */
+  /** Keep event streams from opening until {@link releaseEvents}. */
+  holdEvents(): void {
+    this.heldEvents = [];
+  }
+
+  releaseEvents(): void {
+    const held = this.heldEvents ?? [];
+    this.heldEvents = null;
+    for (const open of held) open();
+  }
+
+  /**
+   * Keep guest requests for matching file paths waiting until {@link releaseFiles}.
+   * Requests without a path match by operation, e.g. `manifest`.
+   */
   holdFiles(pattern: RegExp): void {
     this.holdPattern = pattern;
   }
@@ -51,7 +67,7 @@ export class MockRelay {
     for (const forward of held) forward();
   }
 
-  /** Send only the first half of matching file replies until {@link finishStreams}. */
+  /** Send only the first half of matching replies (as in {@link holdFiles}) until {@link finishStreams}. */
   streamHalf(pattern: RegExp): void {
     this.halfPattern = pattern;
   }
@@ -137,6 +153,7 @@ export class MockRelay {
 
     if (sub === 'events') {
       if (!this.host) return route.fulfill({ status: 410, headers: { 'X-Share-Error': 'Host is offline' } });
+      if (this.heldEvents) await new Promise<void>((open) => this.heldEvents!.push(open));
       const guest = url.searchParams.get('g') ?? 'anon';
       return route.continue({ url: `${await this.streamServerUrl()}/events/${guest}` });
     }
@@ -146,12 +163,13 @@ export class MockRelay {
       if (!host) return route.fulfill({ status: 410, headers: { 'X-Share-Error': 'Host is offline' } });
       const op = sub.slice(2);
       const query = Object.fromEntries(url.searchParams.entries());
+      const path = query.path ?? op;
       const forward = () => {
         const id = String(this.nextReqId++);
-        this.pending.set(id, { route, path: query.path ?? '' });
+        this.pending.set(id, { route, path });
         host.send(JSON.stringify({ t: 'req', id, op, query }));
       };
-      if (op === 'file' && this.holdPattern?.test(query.path ?? '')) this.held.push(forward);
+      if (this.holdPattern?.test(path)) this.held.push(forward);
       else forward();
       return;
     }
