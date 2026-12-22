@@ -31,23 +31,27 @@ function formatTime(ts: number): string {
   return `${hh}:${mm}:${ss}`;
 }
 
-function describeActivity(entry: ShareActivityEntry): string {
+/** A log row's subject and, for requests, its size/time or error shown at the end. */
+function describeActivity(entry: ShareActivityEntry): { text: string; meta?: string } {
   switch (entry.action) {
     case 'manifest_changed':
-      return 'notified guests of updated package list';
+      return { text: 'notified guests of updated package list' };
     case 'cancelled':
-      return 'cancelled request';
+      return { text: 'cancelled request' };
     case 'guest_joined':
-      return 'connected';
+      return { text: 'connected' };
     case 'guest_left':
-      return 'disconnected';
+      return { text: 'disconnected' };
     case 'request_error':
-      return `${entry.target ?? entry.op ?? 'request'} failed: ${entry.error ?? 'error'}`;
+      return {
+        text: entry.target ?? entry.op ?? 'request',
+        meta: `failed: ${entry.error ?? 'error'}`,
+      };
     case 'request': {
-      const parts = [entry.target ?? entry.op ?? 'request'];
-      if (entry.bytes !== undefined) parts.push(formatSize(entry.bytes));
-      if (entry.durationMs !== undefined) parts.push(`${entry.durationMs}ms`);
-      return parts.join(' · ');
+      const meta = [];
+      if (entry.bytes !== undefined) meta.push(formatSize(entry.bytes));
+      if (entry.durationMs !== undefined) meta.push(`${entry.durationMs}ms`);
+      return { text: entry.target ?? entry.op ?? 'request', meta: meta.join(' · ') || undefined };
     }
   }
 }
@@ -69,6 +73,22 @@ function statusText(share: ShareHostState, now: number): string {
       return `Live · ${n} ${n === 1 ? 'guest' : 'guests'} connected`;
     }
   }
+}
+
+function LogMessage({ entry }: { entry: ShareActivityEntry }) {
+  const { text, meta } = describeActivity(entry);
+  return (
+    <>
+      <span
+        className={styles.logMsg}
+        data-path={meta !== undefined || undefined}
+        title={meta ? `${text} · ${meta}` : text}
+      >
+        <bdi>{text}</bdi>
+      </span>
+      {meta && <span className={styles.logMeta}>{meta}</span>}
+    </>
+  );
 }
 
 export function SharePanel({
@@ -345,7 +365,7 @@ export function SharePanel({
                               {share.guestLabels[entry.guest]}
                             </span>
                           )}
-                          <span className={styles.logMsg}>{describeActivity(entry)}</span>
+                          <LogMessage entry={entry} />
                         </div>
                       ))
                     )}

@@ -65,7 +65,7 @@
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  width: 340px;
+  width: 420px;
   max-width: calc(100vw - 24px);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -338,7 +338,8 @@
   font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
 }
 
-.logRow[data-action='request_error'] .logMsg {
+.logRow[data-action='request_error'] .logMsg,
+.logRow[data-action='request_error'] .logMeta {
   color: #e03131;
 }
 
@@ -353,9 +354,33 @@
   white-space: nowrap;
 }
 
+/* One line per row. */
 .logMsg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--text);
-  word-break: break-all;
+}
+
+/* rtl + bdi trims the start of long paths, keeping the file name visible. */
+.logMsg[data-path] {
+  direction: rtl;
+  text-align: left;
+}
+
+.logMeta {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.logRow[data-action='request_error'] .logMeta {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .modal {
