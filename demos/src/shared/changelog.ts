@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-flicker-speed',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Flickering GFX effects at their own speed',
+    body: 'Glows and sparks flicker in size and opacity, and effects on models play at the speed set in their GFX file.',
+  },
+  {
     id: '2026-12-22-pck-share-transfers-popover',
     date: '2026-12-22',
     scope: 'pck',
