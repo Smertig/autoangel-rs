@@ -4,23 +4,15 @@
 //
 // Differences from the Worker, kept deliberately small:
 // - Routed responses cannot stream, so a guest file reply arrives in one piece,
-//   except for paths given to `streamHalf`, which are redirected to a local
-//   HTTP server that sends half the body and the rest on `finishStreams`.
-//   The SSE stream is a long poll: it is held until an event is due, then
-//   answered with that event and `retry: 100` so EventSource reconnects at once.
-// - A guest counts as connected from its first event stream until a held stream
-//   of it is aborted by the browser (the guest left or closed the tab), so
-//   long-poll reconnects do not flap presence.
-import { createServer, type Server } from 'http';
+//   except for paths given to `streamHalf`. Those and the SSE streams are
+//   redirected to a local HTTP server; it sends half the body and the rest on
+//   `finishStreams`.
+import { createServer, type Server, type ServerResponse } from 'http';
 import type { AddressInfo } from 'net';
 import type { BrowserContext, Route, WebSocketRoute } from '@playwright/test';
 
 /** Same-origin relay URL; the demo's Vite server never serves `/room/...` itself. */
 export const MOCK_RELAY_URL = 'http://localhost:9854';
-
-interface HeldEvents {
-  route: Route;
-}
 
 export class MockRelay {
   private host: WebSocketRoute | null = null;
@@ -30,11 +22,11 @@ export class MockRelay {
   /** Guest file requests not yet forwarded (see {@link holdFiles}). */
   private held: Array<() => void> = [];
   private holdPattern: RegExp | null = null;
-  private streams: HeldEvents[] = [];
-  private guests = new Set<string>();
+  /** Open event streams with the guest each belongs to. */
+  private streams = new Map<ServerResponse, string>();
   private halfPattern: RegExp | null = null;
   /** Started once on first use; concurrent replies share the same start. */
-  private halfServer: Promise<Server> | null = null;
+  private streamServer: Promise<Server> | null = null;
   private halfBodies = new Map<string, { body: Buffer; headers: Record<string, string> }>();
   private finishHalf: Array<() => void> = [];
 
@@ -44,13 +36,6 @@ export class MockRelay {
     await context.route(/\/room\/[^/]+\/(r\/[^/?]+|reply\/[^/?]+|events)(\?.*)?$/, (route) =>
       relay.onHttp(route),
     );
-    // The Worker drops a guest when its event stream aborts; mirror that.
-    context.on('requestfailed', (req) => {
-      const url = new URL(req.url());
-      if (!/^\/room\/[^/]+\/events$/.test(url.pathname)) return;
-      const guest = url.searchParams.get('g');
-      if (guest) relay.disconnectGuest(guest);
-    });
     return relay;
   }
 
@@ -80,17 +65,21 @@ export class MockRelay {
 
   async close(): Promise<void> {
     this.finishStreams();
-    const starting = this.halfServer;
-    this.halfServer = null;
+    const starting = this.streamServer;
+    this.streamServer = null;
     if (!starting) return;
     const server = await starting;
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
 
-  private async halfServerUrl(): Promise<string> {
-    this.halfServer ??= new Promise<Server>((resolve) => {
+  private async streamServerUrl(): Promise<string> {
+    this.streamServer ??= new Promise<Server>((resolve) => {
       const server = createServer((req, res) => {
+        if (req.url?.startsWith('/events/')) {
+          this.openEvents(res, req.url.slice('/events/'.length));
+          return;
+        }
         const entry = this.halfBodies.get(req.url ?? '');
         if (!entry) {
           res.writeHead(404).end();
@@ -104,12 +93,19 @@ export class MockRelay {
       });
       server.listen(0, '127.0.0.1', () => resolve(server));
     });
-    const server = await this.halfServer;
+    const server = await this.streamServer;
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
 
-  private disconnectGuest(id: string): void {
-    if (this.guests.delete(id)) this.sendGuests();
+  private openEvents(res: ServerResponse, guest: string): void {
+    this.streams.set(res, guest);
+    this.sendGuests();
+    res.on('close', () => {
+      this.streams.delete(res);
+      this.sendGuests();
+    });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+    res.write(': ok\n\n');
   }
 
   private onHost(ws: WebSocketRoute): void {
@@ -128,21 +124,11 @@ export class MockRelay {
   }
 
   private sendGuests(): void {
-    this.host?.send(JSON.stringify({ t: 'guests', ids: [...this.guests] }));
+    this.host?.send(JSON.stringify({ t: 'guests', ids: [...new Set(this.streams.values())] }));
   }
 
   private emit(event: 'manifest' | 'host_offline'): void {
-    const streams = this.streams;
-    this.streams = [];
-    for (const { route } of streams) {
-      void route
-        .fulfill({
-          status: 200,
-          headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' },
-          body: `retry: 100\n: ok\n\nevent: ${event}\ndata: {}\n\n`,
-        })
-        .catch(() => {});
-    }
+    for (const res of this.streams.keys()) res.write(`event: ${event}\ndata: {}\n\n`);
   }
 
   private async onHttp(route: Route): Promise<void> {
@@ -151,13 +137,8 @@ export class MockRelay {
 
     if (sub === 'events') {
       if (!this.host) return route.fulfill({ status: 410, headers: { 'X-Share-Error': 'Host is offline' } });
-      const guest = url.searchParams.get('g');
-      if (guest && !this.guests.has(guest)) {
-        this.guests.add(guest);
-        this.sendGuests();
-      }
-      this.streams.push({ route });
-      return;
+      const guest = url.searchParams.get('g') ?? 'anon';
+      return route.continue({ url: `${await this.streamServerUrl()}/events/${guest}` });
     }
 
     if (sub.startsWith('r/')) {
@@ -191,7 +172,7 @@ export class MockRelay {
         if (status === 200 && this.halfPattern?.test(guest.path)) {
           const key = `/half/${id}`;
           this.halfBodies.set(key, { body, headers });
-          await guest.route.continue({ url: (await this.halfServerUrl()) + key }).catch(() => {});
+          await guest.route.continue({ url: (await this.streamServerUrl()) + key }).catch(() => {});
         } else {
           await guest.route.fulfill({ status, headers, body }).catch(() => {});
         }
