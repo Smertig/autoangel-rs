@@ -98,6 +98,19 @@ export interface SkinStats {
   textures: number;
 }
 
+/** True for skin textures whose alpha channel is a reflection/specular mask
+ *  rather than transparency. The client swaps any skin texture whose file
+ *  title starts with `r_` for the `armor.sdr` shader
+ *  (`glb_ArmorReplaceShader_ReflectPrefix`, CElementClient/EC_Utility.cpp),
+ *  and its pixel shader (`armorrender.txt`) uses the texture alpha only to
+ *  scale specular and the reflection map; output alpha comes from the
+ *  material diffuse. `rw_` textures go to `rewu.sdr` instead, which keeps
+ *  texture alpha as transparency. */
+export function isReflectMaskTexture(texName: string): boolean {
+  const title = texName.split(/[\\/]/).pop()!.toLowerCase();
+  return title.startsWith('r_');
+}
+
 export async function loadSkinFile(
   wasm: AutoangelModule,
   pkg: PackageView,
@@ -133,7 +146,10 @@ export async function loadSkinFile(
       textureNames.map(async (texName: string) => {
         for (const tp of textureCandidates(skiArchivePath, texName)) {
           const texData = await pkg.read(tp);
-          if (texData) return await loadThreeTexture(wasm, texData, texName);
+          if (!texData) continue;
+          const tex = await loadThreeTexture(wasm, texData, texName);
+          if (tex && isReflectMaskTexture(texName)) tex._hasAlpha = false;
+          return tex;
         }
         console.warn('[model] Texture not found:', texName);
         return null;
