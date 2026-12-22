@@ -13,6 +13,13 @@ describe('spawnElementRuntime', () => {
     r.dispose();
   });
 
+  it('skips space-warp elements', () => {
+    const opts = minimalSpawnOpts(THREE);
+    const r = spawnElementRuntime(minimalParticleBody(), { ...opts, element: { ...opts.element, warp: 1 } });
+    expect(r.root.children.length).toBe(0);
+    r.dispose();
+  });
+
   it('routes unknown kinds to no-op', () => {
     const body = { kind: 'lightning' } as any;
     const r = spawnElementRuntime(body, minimalSpawnOpts(THREE));
@@ -42,6 +49,11 @@ describe('elementSkipReason', () => {
   it('returns null for decal type 100 and 102', () => {
     expect(elementSkipReason(el('decal', 100))).toBeNull();
     expect(elementSkipReason(el('decal', 102))).toBeNull();
+  });
+
+  it('returns "space warp" for warp elements of renderable kinds', () => {
+    expect(elementSkipReason({ ...el('particle'), warp: 1 })).toBe('space warp');
+    expect(elementSkipReason({ ...el('grid_decal_3d', 210), warp: 1 })).toBe('space warp');
   });
 
   it('returns the kind for unknown kinds', () => {

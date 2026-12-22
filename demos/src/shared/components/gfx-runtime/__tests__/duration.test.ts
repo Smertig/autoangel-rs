@@ -29,6 +29,15 @@ const ctx = (overrides: Partial<DurationContext> = {}): DurationContext => ({
 });
 
 describe('computeElementDurationSec (registry dispatch)', () => {
+  it('returns 0 for space-warp elements, which are not previewed', () => {
+    const body = { quota: 1, particle_width: 1, particle_height: 1,
+      three_d_particle: false, facing: 0, emitter: {} };
+    const warp = withKps({ ...noKps('particle', body), warp: 1 }, 0, [5000]);
+    const visible = withKps(noKps('particle', body), 0, [1000]);
+    expect(computeElementDurationSec(warp, ctx())).toBe(0);
+    expect(computeGfxDurationSec({ elements: [warp, visible] } as any, ctx())).toBe(1);
+  });
+
   it('returns 0 for a particle with no KeyPointSet', () => {
     const el = noKps('particle', { quota: 1, particle_width: 1, particle_height: 1,
       three_d_particle: false, facing: 0, emitter: {} });
