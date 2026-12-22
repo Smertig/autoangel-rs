@@ -1,6 +1,7 @@
 import type { Object3D, Texture } from 'three';
 import { decalBlendingProps } from './decal/blend';
 import { createElementTexture } from './element-texture';
+import { makeWarpSurface } from './warp';
 import type { GfxElement } from '../gfx/types';
 
 export type Vec3 = [number, number, number];
@@ -46,6 +47,9 @@ export function createRibbonMesh(
 
   const mesh = new THREE.Mesh(buffers.geometry, material);
   mesh.frustumCulled = false; // bounds change every frame
+  if (element.warp) {
+    makeWarpSurface(mesh, material, 'texture2D(map, vMapUv)', 'vec2(opacity * vColor.a)', THREE);
+  }
 
   return {
     object3D: mesh,

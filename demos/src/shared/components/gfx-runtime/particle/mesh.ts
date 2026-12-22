@@ -5,6 +5,7 @@
 // GFX runtime.
 
 import { createElementTexture } from '../element-texture';
+import { makeWarpSurface } from '../warp';
 import type { ElementBody, GfxElement } from '../../gfx/types';
 import type { BlendingProps } from '../decal/blend';
 import type { SimConfig, SimState } from './simulation';
@@ -115,6 +116,9 @@ export function createParticleMesh(
   const mesh = new THREE.InstancedMesh(geom, material, quota);
   mesh.count = 0;
   mesh.frustumCulled = false; // particles bloom beyond initial bounds
+  if (element.warp) {
+    makeWarpSurface(mesh, material, 'texture2D(uTex, vUv)', 'vWarp * vAlpha * uAlpha', THREE);
+  }
   // Ensure instanceColor is allocated so we can set per-instance RGB.
   if (!mesh.instanceColor) {
     mesh.instanceColor = new THREE.InstancedBufferAttribute(
@@ -219,8 +223,11 @@ uniform vec2 uNoScale;
 varying vec2 vUv;
 varying vec3 vColor;
 varying float vAlpha;
+// How far a space warp shifts the picture, as a share of the screen.
+varying vec2 vWarp;
 
 void main() {
+  vWarp = vec2(1.0);
 #ifdef QUAD_FLAT
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
 #else
@@ -243,10 +250,15 @@ void main() {
   // Billboard: push the center into view space and offset along view-space
   // right/up. The instance rotation is around the view axis, so its local X
   // is (cos, sin, 0). NoScale also switches the parent scale off here.
-  vec2 corner = position.xy * instScale * mix(vec2(parentScale), vec2(1.0), uNoScale);
+  vec2 halfSize = instScale * mix(vec2(parentScale), vec2(1.0), uNoScale);
+  vec2 corner = position.xy * halfSize;
   vec4 mvPos = modelViewMatrix * vec4(instTranslate, 1.0);
   mvPos.xy += mat2(localX.x, localX.y, -localX.y, localX.x) * corner;
   gl_Position = projectionMatrix * mvPos;
+  // Space warp shifts by the half side on screen, less as the quad fills it.
+  vWarp = halfSize * vec2(projectionMatrix[0][0], projectionMatrix[1][1]) / gl_Position.w / 2.0;
+  float room = 1.0 - 4.0 * max(vWarp.x * vWarp.x, vWarp.y * vWarp.y);
+  vWarp = room < 0.1 ? vec2(0.0) : min(vWarp * room, 0.5);
 #endif
 #endif
 
@@ -265,6 +277,7 @@ const PARTICLE_FRAG = /* glsl */ `
 varying vec2 vUv;
 varying vec3 vColor;
 varying float vAlpha;
+varying vec2 vWarp;
 uniform sampler2D uTex;
 uniform int uHasTex;
 uniform float uAlpha;

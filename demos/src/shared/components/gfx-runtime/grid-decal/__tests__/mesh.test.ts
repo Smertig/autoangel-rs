@@ -303,3 +303,17 @@ describe('GridDecalMesh.writeFrame — rot_from_view', () => {
     m.dispose();
   });
 });
+
+describe('createGridDecalMesh — space warp', () => {
+  it('stays visible at an alpha too faint for a colored decal', () => {
+    const visible = (warp: number) => {
+      const m = createGridDecalMesh(gridDecalBody(), gridDecalElement({ warp }), THREE, null);
+      m.writeFrame(sample({ color: 0x02ffffff }), 0);
+      const result = (m.object3D as any).material.visible;
+      m.dispose();
+      return result;
+    };
+    expect(visible(0)).toBe(false);
+    expect(visible(1)).toBe(true);
+  });
+});
