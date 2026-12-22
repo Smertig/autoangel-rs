@@ -998,6 +998,9 @@
                                 <a class="variable" href="#GfxElement.dest_blend">dest_blend</a>
                         </li>
                         <li>
+                                <a class="variable" href="#GfxElement.dummy_ele">dummy_ele</a>
+                        </li>
+                        <li>
                                 <a class="variable" href="#GfxElement.is_dummy">is_dummy</a>
                         </li>
                         <li>
@@ -1031,10 +1034,22 @@
                                 <a class="variable" href="#GfxElement.tex_row">tex_row</a>
                         </li>
                         <li>
+                                <a class="variable" href="#GfxElement.tex_speed">tex_speed</a>
+                        </li>
+                        <li>
                                 <a class="variable" href="#GfxElement.tile_mode">tile_mode</a>
                         </li>
                         <li>
                                 <a class="variable" href="#GfxElement.type_id">type_id</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxElement.u_reverse">u_reverse</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxElement.uv_exchg">uv_exchg</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxElement.v_reverse">v_reverse</a>
                         </li>
                         <li>
                                 <a class="variable" href="#GfxElement.warp">warp</a>
@@ -5913,6 +5928,20 @@ element types (the engine only emits <code>AffectorCount:</code> inside
     
 
                             </div>
+                            <div id="GfxElement.dummy_ele" class="classattr">
+                                <div class="attr variable">
+            <span class="name">dummy_ele</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxElement.dummy_ele"></a>
+    
+            <div class="docstring"><p>Name of the <code><a href="#GfxElement.is_dummy">is_dummy</a></code> element in the same file that an emitter
+clones onto each of its particles; empty when there is none.</p>
+</div>
+
+
+                            </div>
                             <div id="GfxElement.is_dummy" class="classattr">
                                 <div class="attr variable">
             <span class="name">is_dummy</span><span class="annotation">: int</span>
@@ -5921,7 +5950,10 @@ element types (the engine only emits <code>AffectorCount:</code> inside
     </div>
     <a class="headerlink" href="#GfxElement.is_dummy"></a>
     
-    
+            <div class="docstring"><p>Non-zero for template elements, which the engine never draws on their
+own: see <code><a href="#GfxElement.dummy_ele">dummy_ele</a></code>.</p>
+</div>
+
 
                             </div>
                             <div id="GfxElement.key_point_set" class="classattr">
@@ -6038,6 +6070,20 @@ this field is <code>None</code>.</p>
     
 
                             </div>
+                            <div id="GfxElement.tex_speed" class="classattr">
+                                <div class="attr variable">
+            <span class="name">tex_speed</span><span class="annotation">: Tuple[float, float]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxElement.tex_speed"></a>
+    
+            <div class="docstring"><p>Texture scroll speed along (U, V), in texture sizes per second. The
+engine only applies it with <code><a href="#GfxElement.tile_mode">tile_mode</a></code> on.</p>
+</div>
+
+
+                            </div>
                             <div id="GfxElement.tile_mode" class="classattr">
                                 <div class="attr variable">
             <span class="name">tile_mode</span><span class="annotation">: int</span>
@@ -6046,7 +6092,10 @@ this field is <code>None</code>.</p>
     </div>
     <a class="headerlink" href="#GfxElement.tile_mode"></a>
     
-    
+            <div class="docstring"><p>Non-zero when <code><a href="#GfxElement.tex_row">tex_row</a></code> / <code><a href="#GfxElement.tex_col">tex_col</a></code> are repeat counts of a tiled
+texture instead of a flipbook grid.</p>
+</div>
+
 
                             </div>
                             <div id="GfxElement.type_id" class="classattr">
@@ -6061,6 +6110,41 @@ this field is <code>None</code>.</p>
 <code>GfxElementType::from_id(type_id)</code> to recover the typed enum.</p>
 </div>
 
+
+                            </div>
+                            <div id="GfxElement.u_reverse" class="classattr">
+                                <div class="attr variable">
+            <span class="name">u_reverse</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxElement.u_reverse"></a>
+    
+    
+
+                            </div>
+                            <div id="GfxElement.uv_exchg" class="classattr">
+                                <div class="attr variable">
+            <span class="name">uv_exchg</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxElement.uv_exchg"></a>
+    
+            <div class="docstring"><p>Non-zero to swap U and V, after the reversals.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxElement.v_reverse" class="classattr">
+                                <div class="attr variable">
+            <span class="name">v_reverse</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxElement.v_reverse"></a>
+    
+    
 
                             </div>
                             <div id="GfxElement.warp" class="classattr">

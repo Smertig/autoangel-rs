@@ -147,6 +147,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "Unnamed19",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -201,8 +202,15 @@
       "tex_file": "物体\\光箭33.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -341,6 +349,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "Unnamed19",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -395,8 +404,15 @@
       "tex_file": "物体\\光箭33.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -535,6 +551,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "Unnamed19",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -589,8 +606,15 @@
       "tex_file": "物体\\光箭33.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -729,6 +753,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "Unnamed19",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -783,8 +808,15 @@
       "tex_file": "物体\\光箭33.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -893,6 +925,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "Unnamed20",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -927,8 +960,15 @@
       "tex_file": "物体\\光箭33.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -960,6 +1000,7 @@
         "theta": 0.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -994,8 +1035,15 @@
       "tex_file": "",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 130,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1084,6 +1132,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1138,8 +1187,15 @@
       "tex_file": "闪电\\条形闪电.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1228,6 +1284,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1282,8 +1339,15 @@
       "tex_file": "闪电\\条形闪电.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1372,6 +1436,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1426,8 +1491,15 @@
       "tex_file": "粒子\\guangdian.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1516,6 +1588,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1570,8 +1643,15 @@
       "tex_file": "粒子\\guangdian.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1586,6 +1666,7 @@
         "play_speed": 1.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1620,8 +1701,15 @@
       "tex_file": "",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 200,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1636,6 +1724,7 @@
         "play_speed": 1.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1740,8 +1829,15 @@
       "tex_file": "",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 200,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1756,6 +1852,7 @@
         "play_speed": 1.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1860,8 +1957,15 @@
       "tex_file": "",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 200,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1876,6 +1980,7 @@
         "play_speed": 1.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -1980,8 +2085,15 @@
       "tex_file": "",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 200,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -1996,6 +2108,7 @@
         "play_speed": 1.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -2100,8 +2213,15 @@
       "tex_file": "",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 200,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -2116,6 +2236,7 @@
         "play_speed": 1.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 1,
       "key_point_set": {
         "keypoints": [
@@ -2150,8 +2271,15 @@
       "tex_file": "",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 200,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -2166,6 +2294,7 @@
         "play_speed": 1.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 1,
       "key_point_set": {
         "keypoints": [
@@ -2200,8 +2329,15 @@
       "tex_file": "",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 200,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -2319,6 +2455,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "Unnamed19",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -2353,8 +2490,15 @@
       "tex_file": "物体\\光箭33.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -2369,6 +2513,7 @@
         "play_speed": 1.0
       },
       "dest_blend": 2,
+      "dummy_ele": "",
       "is_dummy": 1,
       "key_point_set": {
         "keypoints": [
@@ -2403,8 +2548,15 @@
       "tex_file": "",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 200,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     },
@@ -2536,6 +2688,7 @@
         "z_offset": null
       },
       "dest_blend": 2,
+      "dummy_ele": "Unnamed22",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -2570,8 +2723,15 @@
       "tex_file": "物体\\光箭33.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 123,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 1,
       "warp": 0,
       "z_enable": 1
     },
@@ -2599,6 +2759,7 @@
         "z_offset": 0.0
       },
       "dest_blend": 6,
+      "dummy_ele": "",
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -2649,8 +2810,15 @@
       "tex_file": "粒子\\26通道.dds",
       "tex_interval": 50,
       "tex_row": 1,
+      "tex_speed": [
+        0.0,
+        0.0
+      ],
       "tile_mode": 0,
       "type_id": 100,
+      "u_reverse": 0,
+      "uv_exchg": 0,
+      "v_reverse": 0,
       "warp": 0,
       "z_enable": 1
     }

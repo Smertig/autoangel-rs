@@ -121,9 +121,23 @@ pub struct GfxElement {
     pub tex_row: i32,
     pub tex_col: i32,
     pub tex_interval: i32,
+    /// Non-zero when `tex_row` / `tex_col` are repeat counts of a tiled
+    /// texture instead of a flipbook grid.
     pub tile_mode: i32,
+    /// Texture scroll speed along (U, V), in texture sizes per second. The
+    /// engine only applies it with `tile_mode` on.
+    pub tex_speed: (f32, f32),
+    pub u_reverse: i32,
+    pub v_reverse: i32,
+    /// Non-zero to swap U and V, after the reversals.
+    pub uv_exchg: i32,
     pub z_enable: i32,
+    /// Non-zero for template elements, which the engine never draws on their
+    /// own: see `dummy_ele`.
     pub is_dummy: i32,
+    /// Name of the `is_dummy` element in the same file that an emitter
+    /// clones onto each of its particles; empty when there is none.
+    pub dummy_ele: String,
     /// Non-zero for space-warp elements. The engine doesn't draw them as
     /// color: their texture distorts the frame behind them, and only when
     /// the SpaceWarp graphics option is on.
@@ -1436,9 +1450,10 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
     }
 
     let mut is_dummy = 0_i32;
+    let mut dummy_ele = String::new();
     if version >= 32 {
         is_dummy = r.read::<i32>("IsDummy")?;
-        r.read_value("DummyEle")?;
+        dummy_ele = r.read::<String>("DummyEle")?;
     }
 
     let mut warp = 0_i32;
@@ -1451,16 +1466,20 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
     }
 
     let mut tile_mode = 0_i32;
+    let mut tex_speed = (0.0_f32, 0.0_f32);
     if version >= 34 {
         tile_mode = r.read::<i32>("TileMode")?;
-        r.read::<f32>("TexSpeed")?; // U
-        r.read::<f32>("TexSpeed")?; // V
+        // Two separate `TexSpeed:` lines in the file — U, then V.
+        tex_speed = (r.read::<f32>("TexSpeed")?, r.read::<f32>("TexSpeed")?);
     }
 
+    let mut u_reverse = 0_i32;
+    let mut v_reverse = 0_i32;
+    let mut uv_exchg = 0_i32;
     if version >= 41 {
-        r.read::<i32>("UReverse")?;
-        r.read::<i32>("VReverse")?;
-        r.read::<i32>("UVExchg")?;
+        u_reverse = r.read::<i32>("UReverse")?;
+        v_reverse = r.read::<i32>("VReverse")?;
+        uv_exchg = r.read::<i32>("UVExchg")?;
     }
 
     if version >= 45 {
@@ -1520,8 +1539,13 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         tex_col,
         tex_interval,
         tile_mode,
+        tex_speed,
+        u_reverse,
+        v_reverse,
+        uv_exchg,
         z_enable,
         is_dummy,
+        dummy_ele,
         warp,
         priority,
         body,
@@ -1788,6 +1812,26 @@ mod tests {
         assert_eq!(*surface_use_parent_dir, None);
         assert_eq!(*yaw_effect, None);
         assert_eq!(*screen_space, None);
+    }
+
+    #[test]
+    fn texture_transform_and_dummy_name_are_kept() {
+        let mut input = make_gfx_v58_header(1);
+        input.push_str(
+            &make_element_v58(230, "emitter", "EmitSpeed: 3.0\r\n")
+                .replace("DummyEle: ", "DummyEle: halo 1")
+                .replace("TileMode: 0", "TileMode: 1")
+                .replacen("TexSpeed: 0.000000", "TexSpeed: 0.500000", 1)
+                .replacen("TexSpeed: 0.000000", "TexSpeed: -0.250000", 1)
+                .replace("VReverse: 0", "VReverse: 1")
+                .replace("UVExchg: 0", "UVExchg: 1"),
+        );
+
+        let effect = GfxEffect::parse(input.as_bytes()).unwrap();
+        let elem = &effect.elements[0];
+        assert_eq!(elem.dummy_ele, "halo 1");
+        assert_eq!(elem.tex_speed, (0.5, -0.25));
+        assert_eq!((elem.u_reverse, elem.v_reverse, elem.uv_exchg), (0, 1, 1));
     }
 
     #[test]

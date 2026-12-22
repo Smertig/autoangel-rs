@@ -1393,8 +1393,13 @@ class GfxElement:
     tex_col: int
     tex_interval: int
     tile_mode: int
+    tex_speed: Tuple[float, float]
+    u_reverse: int
+    v_reverse: int
+    uv_exchg: int
     z_enable: int
     is_dummy: int
+    dummy_ele: str
     warp: int
     priority: int
     body: ElementBody
