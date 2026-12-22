@@ -101,6 +101,15 @@ describe('computeGfxDurationSec', () => {
     expect(computeGfxDurationSec({ elements: [container] }, ctx({ resolve }))).toBeCloseTo(1.4);
   });
 
+  it('stretches with the play speeds of the file and of the container', () => {
+    const inner = withKps(noKps('decal', {}), 0, [800]);
+    const container = withKps(noKps('container', { gfx_path: 'gfx/foo.gfx', play_speed: 2 }), 400, [100]);
+    const resolve = () => ({ play_speed: 0.25, elements: [inner] });
+    // 0.4 + 0.8 / (0.25 * 2) = 2 s of the outer file, which runs at half speed.
+    expect(computeGfxDurationSec({ play_speed: 0.5, elements: [container] }, ctx({ resolve })))
+      .toBeCloseTo(4);
+  });
+
   it('handles container self-cycle without infinite recursion', () => {
     const container = noKps('container', { gfx_path: 'gfx/self.gfx' });
     const selfGfx = { elements: [container] };

@@ -3,7 +3,7 @@ import type { PackageView } from '@shared/package';
 import type { AutoangelModule } from '../../../../types/autoangel';
 import type { AnimEvent } from './event-map';
 import type { SkeletonBuildResult } from './animated-assets';
-import type { GfxLike, IsRenderable } from '../../gfx-runtime/duration';
+import { atSpeed, type GfxLike, type IsRenderable } from '../../gfx-runtime/duration';
 import type { GfxElementRuntime, PreloadedTexture } from '../../gfx-runtime/types';
 import type { ElementBody } from '../../gfx/types';
 import { spawnElementRuntime, computeElementDurationSec, isRenderableKind } from '../../gfx-runtime/registry';
@@ -58,13 +58,15 @@ export function createSpawnFromPreloaded(
       visiting,
       isRenderable,
     };
+    const gfxSpeed = ev.gfxSpeed * (fx.play_speed ?? 1);
     for (const el of fx.elements) {
       const rt = spawnElementRuntime(el.body, {
         three: THREE,
         // Engine CalcActualScale: the file's own scale times the event's.
         gfxScale: ev.gfxScale * (fx.default_scale ?? 1),
-        gfxSpeed: ev.gfxSpeed,
-        timeSpanSec: ev.timeSpan > 0 ? ev.timeSpan / 1000 : computeElementDurationSec(el, durCtx),
+        gfxSpeed,
+        timeSpanSec: ev.timeSpan > 0 ? ev.timeSpan / 1000
+          : atSpeed(computeElementDurationSec(el, durCtx), gfxSpeed),
         pkg,
         element: el,
         siblings: fx.elements,

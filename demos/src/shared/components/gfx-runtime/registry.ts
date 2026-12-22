@@ -6,7 +6,7 @@ import { spawnLightningRuntime, computeLightningDurationSec } from './lightning/
 import { spawnTrailRuntime, computeTrailDurationSec, isTrailFedByGame } from './trail/runtime';
 import { createNoopRuntime } from './noop';
 import { spawnWithStartDelay } from './start-delay';
-import type { DurationContext, DurationElement, GfxLike } from './duration';
+import { atSpeed, type DurationContext, type DurationElement, type GfxLike } from './duration';
 import type { ElementBody, ElementBodyKind } from '../gfx/types';
 import type { GfxElement } from '../../../types/autoangel';
 import type { GfxElementRuntime, SpawnOpts } from './types';
@@ -79,7 +79,8 @@ export function computeElementDurationSec(
   }
 }
 
-/** Predicted lifetime of a whole GFX file = max over its renderable elements. */
+/** Predicted lifetime of a whole GFX file at its own `play_speed` = max over
+ *  its renderable elements. */
 export function computeGfxDurationSec(
   gfx: GfxLike | null | undefined,
   ctx: DurationContext,
@@ -90,7 +91,7 @@ export function computeGfxDurationSec(
     const d = computeElementDurationSec(el, ctx);
     if (d > max) max = d;
   }
-  return max;
+  return atSpeed(max, gfx.play_speed ?? 1);
 }
 
 /**
