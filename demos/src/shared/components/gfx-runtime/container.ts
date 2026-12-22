@@ -60,6 +60,8 @@ export function spawnContainerRuntime(
         ...opts,
         element: el,
         siblings: (preloaded as any).elements,
+        // `outer` already carries the scale of the enclosing GFX.
+        gfxScale: (preloaded as any).default_scale ?? 1,
         gfxSpeed: opts.gfxSpeed * (body.play_speed ?? 1),
         visiting,
       });
