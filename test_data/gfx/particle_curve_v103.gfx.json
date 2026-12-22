@@ -1,0 +1,228 @@
+{
+  "aabb_max": [
+    0.31303998827934265,
+    2.7017579078674316,
+    1.1675759553909302
+  ],
+  "aabb_min": [
+    -0.335004985332489,
+    -0.5602530241012573,
+    -0.6882740259170532
+  ],
+  "default_alpha": 1.0,
+  "default_scale": 1.0,
+  "elements": [
+    {
+      "affectors": [
+        {
+          "body": {
+            "alpha_only": false,
+            "color_origin": 16619819,
+            "dest_colors": [
+              2432411187,
+              16481593
+            ],
+            "kind": "cl_trans",
+            "trans_times_ms": [
+              350.0,
+              700.0
+            ]
+          },
+          "end_time": -1.0,
+          "start_time": 0.0
+        },
+        {
+          "body": {
+            "acc": 0.0,
+            "dir": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "kind": "move",
+            "vel": 0.05000000074505806
+          },
+          "end_time": -1.0,
+          "start_time": 0.0
+        },
+        {
+          "body": {
+            "kind": "scale",
+            "max_scale": 9999.0,
+            "min_scale": 0.009999999776482582,
+            "scale_delta": 0.20000000298023224
+          },
+          "end_time": -1.0,
+          "start_time": 0.0
+        },
+        {
+          "body": {
+            "acc": 0.0,
+            "center": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "kind": "centri_move",
+            "vel": 0.30000001192092896
+          },
+          "end_time": -1.0,
+          "start_time": 0.0
+        }
+      ],
+      "body": {
+        "emitter": {
+          "acc": 0.0,
+          "acc_dir": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "angle": 0.0,
+          "color_max": 4294967295,
+          "color_min": 4294967295,
+          "drag_pow": 1.0,
+          "emission_rate": 14.0,
+          "is_bind": true,
+          "is_drag": false,
+          "is_surface": false,
+          "is_use_hsv_interp": false,
+          "par_acc": 0.0,
+          "par_ini_dir": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rot_max": 0.0,
+          "rot_min": 0.0,
+          "scale_max": 0.699999988079071,
+          "scale_min": 1.0,
+          "shape": {
+            "avg_gen_seg": 0,
+            "is_avg_gen": false,
+            "is_avg_gen_seq": true,
+            "key_point": {
+              "color": 4294967295,
+              "controllers": [
+                {
+                  "body": {
+                    "calc_dir": false,
+                    "kind": "curve_move",
+                    "vertices": [
+                      [
+                        0.0,
+                        1.809689998626709,
+                        -0.13724899291992188
+                      ],
+                      [
+                        0.0,
+                        1.8905750513076782,
+                        -0.036313001066446304
+                      ],
+                      [
+                        0.0,
+                        1.8941080570220947,
+                        0.10025999695062637
+                      ],
+                      [
+                        0.0,
+                        1.8620719909667969,
+                        0.217849001288414
+                      ]
+                    ]
+                  },
+                  "end_time": -1.0,
+                  "start_time": 0.0
+                }
+              ],
+              "direction": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "interpolate_mode": 0,
+              "position": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rad_2d": 0.0,
+              "scale": 1.0,
+              "time_span": 0
+            },
+            "radius": 0.20000000298023224,
+            "shape": "curve"
+          },
+          "speed": 0.0,
+          "ttl": 2.0
+        },
+        "facing": 0,
+        "init_random_texture": true,
+        "is_start_on_grnd": false,
+        "is_use_par_uv": false,
+        "kind": "particle",
+        "no_scale": [
+          true,
+          false
+        ],
+        "org_pt": [
+          0.5,
+          0.5
+        ],
+        "particle_height": 0.20000000298023224,
+        "particle_width": 0.20000000298023224,
+        "quota": -1,
+        "scale_no_off": false,
+        "stop_emit_when_fade": false,
+        "three_d_particle": false,
+        "z_offset": null
+      },
+      "dest_blend": 2,
+      "is_dummy": 0,
+      "key_point_set": {
+        "keypoints": [
+          {
+            "color": 4294967295,
+            "controllers": [],
+            "direction": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "interpolate_mode": 0,
+            "position": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rad_2d": 0.0,
+            "scale": 1.0,
+            "time_span": -1
+          }
+        ],
+        "start_time": 0
+      },
+      "name": "Unnamed80",
+      "priority": 2,
+      "repeat_count": 1,
+      "repeat_delay": 0,
+      "src_blend": 5,
+      "tex_col": 4,
+      "tex_file": "序列\\气序列027_4x4.dds",
+      "tex_interval": 50,
+      "tex_row": 4,
+      "tile_mode": 0,
+      "type_id": 125,
+      "z_enable": 1
+    }
+  ],
+  "face_to_viewer": 0,
+  "fade_by_dist": 0,
+  "fade_end": 0.0,
+  "fade_start": 0.0,
+  "play_speed": 1.0,
+  "use_aabb": 1,
+  "version": 103
+}

@@ -127,7 +127,7 @@ pub enum KpCtrlBody {
 /// (`A3DGFXKeyPoint.cpp:115-171`). Reads a single keyframe: interpolation
 /// mode, time span, transform (position / color / scale / direction /
 /// rad_2d), and any per-keypoint inner controllers.
-fn parse_key_point(r: &mut Lines<'_>, version: u32) -> Result<KeyPoint> {
+pub(super) fn parse_key_point(r: &mut Lines<'_>, version: u32) -> Result<KeyPoint> {
     let interpolate_mode = r.read::<i32>("InterpolateMode")?;
     let time_span = r.read::<i32>("TimeSpan")?;
     let position = r.read::<[f32; 3]>("Position")?;

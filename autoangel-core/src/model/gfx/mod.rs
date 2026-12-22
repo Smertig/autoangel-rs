@@ -6,7 +6,7 @@ use macro_rules_attribute::apply;
 
 mod keypoint;
 pub use keypoint::{KeyPoint, KeyPointSet, KpController, KpCtrlBody};
-use keypoint::{parse_affector_list, parse_key_point_set};
+use keypoint::{parse_affector_list, parse_key_point, parse_key_point_set};
 
 /// Type identifier for a GFX element.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -359,9 +359,8 @@ pub struct Emitter {
 
 /// Emitter-shape-specific fields. Point has none; Box / Ellipsoid /
 /// Cylinder carry an AreaSize vec3 plus (for Ellipsoid/Cylinder)
-/// subdivision parameters. MultiPlane and Curve are not yet
-/// structurally parsed — their shape-specific lines are held as raw
-/// text.
+/// subdivision parameters. MultiPlane is not yet structurally parsed —
+/// its shape-specific lines are held as raw text.
 #[apply(bindable)]
 #[serde(tag = "shape", rename_all = "snake_case")]
 pub enum EmitterShape {
@@ -386,8 +385,19 @@ pub enum EmitterShape {
     MultiPlane {
         raw_lines: Vec<String>,
     },
+    /// Particles are born along the curve held by the first
+    /// `KpCtrlBody::CurveMove` controller of `key_point`. Mirrors
+    /// `A3DCurveEmitter::Load`.
     Curve {
-        raw_lines: Vec<String>,
+        /// Max offset of a particle from the curve, perpendicular to it.
+        radius: f32,
+        /// v>=66: step along the curve by `1 / avg_gen_seg` instead of
+        /// picking a random point.
+        is_avg_gen: Option<bool>,
+        avg_gen_seg: Option<i32>,
+        /// v>=66: take the steps in order rather than at random.
+        is_avg_gen_seq: Option<bool>,
+        key_point: KeyPoint,
     },
 }
 
@@ -1020,7 +1030,11 @@ fn parse_emitter_shape(
             raw_lines: collect_emitter_tail(r)?,
         }),
         ParticleCurve => Ok(EmitterShape::Curve {
-            raw_lines: collect_emitter_tail(r)?,
+            radius: r.read::<f32>("Radius")?,
+            is_avg_gen: r.read_if::<bool>(version >= 66, "IsAvgGen")?,
+            avg_gen_seg: r.read_if::<i32>(version >= 66, "AvgGenSeg")?,
+            is_avg_gen_seq: r.read_if::<bool>(version >= 66, "IsAvgGenSeq")?,
+            key_point: parse_key_point(r, version)?,
         }),
         _ => Ok(EmitterShape::MultiPlane { raw_lines: vec![] }),
     }
@@ -1959,6 +1973,84 @@ mod tests {
 
     fn make_lines(body: &str) -> Lines<'_> {
         Lines::new(body)
+    }
+
+    const CURVE_KEY_POINT: &str = concat!(
+        "InterpolateMode: 0\r\n",
+        "TimeSpan: 0\r\n",
+        "Position: 0.000000, 0.000000, 0.000000\r\n",
+        "Color: -1\r\n",
+        "Scale: 1.000000\r\n",
+        "Direction: 0.000000, 0.000000, 0.000000, 1.000000\r\n",
+        "Rad_2D: 0.000000\r\n",
+        "CtrlMethodCount: 1\r\n",
+        "CtrlType: 110\r\n",
+        "StartTime: 0.000000\r\n",
+        "EndTime: -1.000000\r\n",
+        "CalcDir: 0\r\n",
+        "Count: 3\r\n",
+        "Pos: 0.000000, 1.000000, 0.000000\r\n",
+        "Pos: 0.000000, 2.000000, 0.500000\r\n",
+        "Pos: 0.000000, 3.000000, 0.000000\r\n",
+        "AffectorCount: 0\r\n",
+    );
+
+    /// Parse a curve emitter tail and check that the parser stops exactly
+    /// at the affector list.
+    fn parse_curve_shape(input: &str, version: u32) -> EmitterShape {
+        let mut r = make_lines(input);
+        let shape =
+            super::parse_emitter_shape(&mut r, version, &GfxElementType::ParticleCurve).unwrap();
+        assert_eq!(r.peek_key(), Some("AffectorCount"));
+        shape
+    }
+
+    #[test]
+    fn parse_curve_emitter_v66() {
+        let input = format!(
+            "Radius: 0.200000\r\nIsAvgGen: 1\r\nAvgGenSeg: 12\r\nIsAvgGenSeq: 0\r\n{CURVE_KEY_POINT}"
+        );
+        let EmitterShape::Curve {
+            radius,
+            is_avg_gen,
+            avg_gen_seg,
+            is_avg_gen_seq,
+            key_point,
+        } = parse_curve_shape(&input, 66)
+        else {
+            panic!("expected Curve emitter shape");
+        };
+        assert_eq!(radius, 0.2);
+        assert_eq!(is_avg_gen, Some(true));
+        assert_eq!(avg_gen_seg, Some(12));
+        assert_eq!(is_avg_gen_seq, Some(false));
+        let KpCtrlBody::CurveMove { vertices, .. } = &key_point.controllers[0].body else {
+            panic!("expected CurveMove controller");
+        };
+        assert_eq!(
+            vertices,
+            &[[0.0, 1.0, 0.0], [0.0, 2.0, 0.5], [0.0, 3.0, 0.0]]
+        );
+    }
+
+    #[test]
+    fn parse_curve_emitter_v65_has_no_avg_fields() {
+        let input = format!("Radius: 0.500000\r\n{CURVE_KEY_POINT}");
+        let EmitterShape::Curve {
+            radius,
+            is_avg_gen,
+            avg_gen_seg,
+            is_avg_gen_seq,
+            ..
+        } = parse_curve_shape(&input, 65)
+        else {
+            panic!("expected Curve emitter shape");
+        };
+        assert_eq!(radius, 0.5);
+        assert_eq!(
+            (is_avg_gen, avg_gen_seg, is_avg_gen_seq),
+            (None, None, None)
+        );
     }
 
     #[test]
