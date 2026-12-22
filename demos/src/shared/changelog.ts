@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-trails',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Trails behind moving GFX parts',
+    body: 'Trail elements (type 110) draw a fading ribbon along their path, such as firework tails and the ribbons around some weapons, and dark squares around sparks are gone.',
+  },
+  {
     id: '2026-12-22-pck-gfx-particle-textures',
     date: '2026-12-22',
     scope: 'pck',
