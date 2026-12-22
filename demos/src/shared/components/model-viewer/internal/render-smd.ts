@@ -11,6 +11,7 @@ import {
   applyBoneScales,
   computeFootOffset,
   applyBoneScalesToHierarchy,
+  resetModelRoot,
   buildSkeleton,
 } from './skeleton';
 import { ClipCache, buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
@@ -77,7 +78,7 @@ export async function renderFromSmd(
   let smdSkinPaths: string[] = [];
   let smdTcksDir: string | undefined;
   let smdActions: SmdAction[] = [];
-  let skelData: { skeleton: any; bones: any[]; boneNames: string[]; tmpRoot: any; hooksByName: Map<string, any>; bonesByName: Map<string, any>; embedded_animation: Animation | undefined; footOffset: number } | null = null;
+  let skelData: { skeleton: any; bones: any[]; boneNames: string[]; tmpRoot: any; hooksByName: Map<string, any>; bonesByName: Map<string, any>; modelRoot: any; embedded_animation: Animation | undefined; footOffset: number } | null = null;
   {
     const smd = wasm.parseSmd(smdData);
     smdSkinPaths = smd.skin_paths || [];
@@ -204,6 +205,7 @@ export async function renderFromSmd(
       (b: any) => !b.parent || b.parent.type !== 'Bone'
     );
     for (const rb of rootBones) group.add(rb);
+    group.add(skelData.modelRoot);
   }
 
   for (const skiPath of allSkinPaths) {
@@ -256,6 +258,7 @@ export async function renderFromSmd(
       try {
         const clip = await loadClip(preferredName);
         initialClip = { name: preferredName, clip };
+        if (skelData) resetModelRoot(skelData.modelRoot);
         currentAction = v.mixer.clipAction(clip);
         currentAction.loop = THREE.LoopOnce;
         currentAction.clampWhenFinished = true;
@@ -275,6 +278,7 @@ export async function renderFromSmd(
   let gfxKinds: Set<ElementBodyKind> = new Set(ALL_ELEMENT_BODY_KINDS);
   let currentClipName: string | null = initialClip?.name ?? null;
 
+  const gfxRoot = skelData?.modelRoot ?? group;
   let coGfx: PersistentGfx | null = null;
   // Bumped on every restart and on dispose, so a preload that resolves after
   // being superseded frees its runtimes instead of leaking them into the scene.
@@ -291,7 +295,7 @@ export async function renderFromSmd(
         wasm,
         pkg,
         skel: skelData,
-        sceneRoot: group,
+        sceneRoot: gfxRoot,
         camera: v.camera,
         events: coGfxEvents,
         kindFilter: (kind) => gfxKinds.has(kind),
@@ -413,12 +417,12 @@ export async function renderFromSmd(
     const localScheduler = createGfxEventScheduler({
       events: gfxEvents,
       bones: skelData?.bones ?? [],
-      sceneRoot: group,
+      sceneRoot: gfxRoot,
       spawn: createSpawnFromPreloaded({
         three: THREE,
         pkg,
         skel: skelData,
-        sceneRoot: group,
+        sceneRoot: gfxRoot,
         camera: v.camera,
         preloadedGfx,
         preloadedTextures,
@@ -666,6 +670,7 @@ export async function renderFromSmd(
     async (clipName, action) => {
       currentAction = action;
       currentClipName = clipName;
+      if (skelData) resetModelRoot(skelData.modelRoot);
       // scene.ts::stopAllAction already cleared the mixer; just drop the
       // local reference and rearm PLAY_SELECTED for the new clip.
       phase = 'PLAY_SELECTED';

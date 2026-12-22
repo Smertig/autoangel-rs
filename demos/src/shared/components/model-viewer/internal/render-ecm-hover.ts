@@ -11,6 +11,7 @@ import {
   applyBoneScales,
   applyBoneScalesToHierarchy,
   computeFootOffset,
+  resetModelRoot,
   readEcmBoneScales,
 } from './skeleton';
 import { buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
@@ -202,8 +203,12 @@ export async function renderEcmHoverPreview(
         (b: any) => !b.parent || b.parent.type !== 'Bone',
       );
       for (const rb of rootBones) group.add(rb);
+      group.add(skel.modelRoot);
+      if (clip) resetModelRoot(skel.modelRoot);
     }
     for (const m of allMeshes) group.add(m);
+
+    const gfxRoot = skel?.modelRoot ?? group;
 
     const { scene, camera, renderer: r } = setupHoverScene(THREE, canvas, group);
     renderer = r;
@@ -222,12 +227,12 @@ export async function renderEcmHoverPreview(
       const localScheduler = createGfxEventScheduler({
         events: animEvents,
         bones: skel!.bones,
-        sceneRoot: group,
+        sceneRoot: gfxRoot,
         spawn: createSpawnFromPreloaded({
           three: THREE,
           pkg,
           skel,
-          sceneRoot: group,
+          sceneRoot: gfxRoot,
           camera,
           preloadedGfx,
           preloadedTextures,
@@ -283,7 +288,7 @@ export async function renderEcmHoverPreview(
       // Effects appear once their GFX graph is preloaded; the model is
       // already on screen by then.
       startPersistentGfx({
-        three: THREE, wasm, pkg, skel, sceneRoot: group, camera,
+        three: THREE, wasm, pkg, skel, sceneRoot: gfxRoot, camera,
         events: coGfxEvents, kindFilter: () => true,
       }).then((started) => {
         if (disposed || cancelled()) { started.dispose(); return; }
