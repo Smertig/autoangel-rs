@@ -203,6 +203,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -396,6 +397,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -589,6 +591,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -782,6 +785,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -925,6 +929,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -991,6 +996,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 130,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -1134,6 +1140,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -1277,6 +1284,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -1420,6 +1428,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -1563,6 +1572,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -1612,6 +1622,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 200,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -1731,6 +1742,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 200,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -1850,6 +1862,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 200,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -1969,6 +1982,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 200,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -2088,6 +2102,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 200,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -2137,6 +2152,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 200,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -2186,6 +2202,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 200,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -2338,6 +2355,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -2387,6 +2405,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 200,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -2553,6 +2572,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 123,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -2631,6 +2651,7 @@
       "tex_row": 1,
       "tile_mode": 0,
       "type_id": 100,
+      "warp": 0,
       "z_enable": 1
     }
   ],

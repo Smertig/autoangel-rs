@@ -215,6 +215,7 @@
       "tex_row": 4,
       "tile_mode": 0,
       "type_id": 125,
+      "warp": 0,
       "z_enable": 1
     }
   ],

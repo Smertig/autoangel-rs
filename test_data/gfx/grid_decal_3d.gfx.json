@@ -353,6 +353,7 @@
       "tex_row": 1,
       "tile_mode": 1,
       "type_id": 210,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -696,6 +697,7 @@
       "tex_row": 1,
       "tile_mode": 1,
       "type_id": 210,
+      "warp": 1,
       "z_enable": 1
     },
     {
@@ -1039,6 +1041,7 @@
       "tex_row": 1,
       "tile_mode": 1,
       "type_id": 210,
+      "warp": 0,
       "z_enable": 1
     },
     {
@@ -1382,6 +1385,7 @@
       "tex_row": 1,
       "tile_mode": 1,
       "type_id": 210,
+      "warp": 0,
       "z_enable": 1
     }
   ],
