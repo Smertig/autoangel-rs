@@ -971,7 +971,13 @@ class EmitterShape:
 
     @final
     class Curve:
-        raw_lines: List[str]
+        """Particles are born along the curve held by the first
+        ``KpCtrlBody.CurveMove`` controller of ``key_point``."""
+        radius: float
+        is_avg_gen: Optional[bool]
+        avg_gen_seg: Optional[int]
+        is_avg_gen_seq: Optional[bool]
+        key_point: KeyPoint
 
 
 @final
