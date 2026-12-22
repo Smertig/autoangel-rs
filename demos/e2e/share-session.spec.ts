@@ -88,6 +88,18 @@ test('host and guest share a session through the relay', async ({ context }) => 
   await expect(host.getByTestId('toast')).toHaveText(/Guest A connected/);
   await expect(host.getByTestId('toast-stack')).toHaveScreenshot('host-toast-guest-connected.png', SHOT);
 
+  // The guest's join and its two package list requests reach the host in no fixed order,
+  // so clear them from the log to keep the popover screenshot below stable.
+  await host.getByTestId('share-toggle').click();
+  const logToggle = host.getByTestId('share-popover').getByText(/Activity log/);
+  await logToggle.click();
+  const activityLog = host.getByTestId('share-activity-log');
+  await expect(activityLog).toContainText(/connected/);
+  await expect(activityLog).toContainText(/package list[\s\S]*package list/);
+  await host.getByTestId('share-popover').getByRole('button', { name: 'Clear' }).click();
+  await logToggle.click();
+  await host.keyboard.press('Escape');
+
   // Guest downloads: one file finishes, one stops halfway, one waits for the host.
   await guest.locator('[class*="treeItem"]', { hasText: 'game.ini' }).click();
   await expect(guest.locator('pre code')).toContainText('fps=60');
