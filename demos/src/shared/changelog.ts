@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-gfx-hooks-and-tint',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Weapon glow placement and particle colors',
+    body: 'Glow wraps both sides of blades whose attachment point is slightly skewed, and fading particles keep their color instead of turning white.',
+  },
+  {
     id: '2026-12-22-pck-gfx-model-fixes',
     date: '2026-12-22',
     scope: 'pck',
