@@ -216,3 +216,55 @@ describe('startRelayHost', () => {
     host.stop();
   });
 });
+
+describe('guest identification', () => {
+  it('guests send their tab id; the host strips it from the query and reports presence', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response('ok'));
+    await fetchRelay('https://relay.example.com', 'ROOM123456789012', 'file', { path: 'a' }, {
+      fetchImpl: fetchMock,
+      guestId: 'GUEST234',
+    });
+    await fetchRelay('https://relay.example.com', 'ROOM123456789012', 'manifest', undefined, {
+      fetchImpl: fetchMock,
+      guestId: 'GUEST234',
+    });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://relay.example.com/room/ROOM123456789012/r/file?path=a&_g=GUEST234',
+      'https://relay.example.com/room/ROOM123456789012/r/manifest?_g=GUEST234',
+    ]);
+
+    let socket: FakeWebSocket | null = null;
+    const WsImpl = class extends FakeWebSocket {
+      constructor(url: string) {
+        super(url);
+        socket = this;
+        queueMicrotask(() => this.emitMessage(JSON.stringify({ t: 'ready', hostToken: 't' })));
+      }
+    } as unknown as typeof WebSocket;
+    const queries: Record<string, string>[] = [];
+    const activity: ShareActivityEntry[] = [];
+    const guests: string[][] = [];
+    await startRelayHost({
+      relayUrl: 'https://relay.example.com',
+      WebSocketImpl: WsImpl,
+      fetchImpl: vi.fn<typeof fetch>(async () => new Response('ok')),
+      onActivity: (e) => activity.push(e),
+      onGuests: (ids) => guests.push(ids),
+      handler: async (_op, query) => {
+        queries.push(query);
+        return { status: 200, body: new Uint8Array([1]) };
+      },
+    });
+
+    socket!.emitMessage(JSON.stringify({ t: 'guests', ids: ['GUEST234', 7] }));
+    socket!.emitMessage(
+      JSON.stringify({ t: 'req', id: 'r1', op: 'file', query: { path: 'a', _g: 'GUEST234' } }),
+    );
+    socket!.emitMessage(JSON.stringify({ t: 'req', id: 'r2', op: 'file', query: { path: 'b' } }));
+    await vi.waitFor(() => expect(activity).toHaveLength(2));
+
+    expect(guests).toEqual([['GUEST234']]);
+    expect(queries).toEqual([{ path: 'a' }, { path: 'b' }]);
+    expect(activity.map((e) => e.guest)).toEqual(['GUEST234', undefined]);
+  });
+});

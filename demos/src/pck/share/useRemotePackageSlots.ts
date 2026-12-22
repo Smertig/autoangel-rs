@@ -4,6 +4,7 @@ import { reconnectDelayMs } from '@shared/share/backoff';
 import {
   RelayOfflineError,
   fetchRelay,
+  generateGuestId,
   subscribeRelayEvents,
 } from '@shared/share/relay';
 import { PackageRemovedError, type PackageSlot } from '../usePackageSlots';
@@ -46,6 +47,7 @@ export function useRemotePackageSlots(
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState<RemoteRetryState | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [guestId] = useState(generateGuestId);
   // Consecutive failed connection attempts; drives the backoff and survives effect re-runs.
   const failedAttemptsRef = useRef(0);
   const loadedRoomRef = useRef<string | null>(null);
@@ -122,6 +124,7 @@ export function useRemotePackageSlots(
       try {
         const res = await fetchRelay(relayUrl, roomCode, PCK_OP_MANIFEST, undefined, {
           signal: thisCtrl.signal,
+          guestId,
         });
         let raw: unknown;
         try {
@@ -181,7 +184,7 @@ export function useRemotePackageSlots(
         lastErrorProbeAt = now;
         void loadManifest();
       },
-    });
+    }, { guestId });
     unsubscribeRef.current = unsubscribe;
 
     void loadManifest();
@@ -194,7 +197,7 @@ export function useRemotePackageSlots(
       abortRef.current = null;
       stopEvents();
     };
-  }, [roomCode, relayUrl, attempt, clearRetryTimer]);
+  }, [roomCode, relayUrl, attempt, clearRetryTimer, guestId]);
 
   const getFile = useCallback(
     async (pkgId: number, path: string): Promise<Uint8Array> => {
@@ -205,7 +208,7 @@ export function useRemotePackageSlots(
           roomCode,
           PCK_OP_FILE,
           { pkgId: String(pkgId), path },
-          { signal: abortRef.current?.signal },
+          { signal: abortRef.current?.signal, guestId },
         );
         return new Uint8Array(await res.arrayBuffer());
       } catch (err) {
@@ -215,7 +218,7 @@ export function useRemotePackageSlots(
         throw err;
       }
     },
-    [relayUrl, roomCode],
+    [relayUrl, roomCode, guestId],
   );
 
   const disconnect = useCallback(() => {
