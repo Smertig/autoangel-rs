@@ -7,6 +7,7 @@ on:
     paths:
       - docs/**
       - demos/**
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -23,6 +24,8 @@ jobs:
           fetch-depth: 0
 
       - name: Assemble site
+        env:
+          VITE_RELAY_URL: ${{ vars.RELAY_URL }}
         run: python scripts/assemble_site.py _site
 
       - name: Publish Docs to gh-pages
