@@ -1,0 +1,183 @@
+.card {
+  width: 380px;
+  max-width: 100%;
+  padding: 24px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.code {
+  margin-top: 4px;
+  font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.steps {
+  margin: 22px 0 18px;
+  list-style: none;
+}
+
+.step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 20px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.step + .step {
+  margin-top: 16px;
+}
+
+/* Line from the previous step's marker down to this one. */
+.step + .step::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  bottom: 100%;
+  width: 2px;
+  height: 16px;
+  background: var(--border);
+  transition: background 0.2s;
+}
+
+.step[data-state='active']::before,
+.step[data-state='done']::before {
+  background: var(--accent);
+}
+
+.step[data-state='active'] {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.marker {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.step[data-state='active'] .marker {
+  border-color: var(--accent);
+}
+
+.step[data-state='active'] .marker::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.step[data-state='done'] .marker {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.marker path {
+  fill: none;
+  stroke: var(--surface);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bytes,
+.percent {
+  font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.bytes {
+  margin-left: auto;
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Same height with and without the percentage. */
+  height: 16px;
+}
+
+.track {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  background: var(--border);
+  border-radius: 3px;
+}
+
+.fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width 120ms linear;
+}
+
+.fill[data-indeterminate] {
+  width: 30%;
+}
+
+/* Wide enough for "100%", so the bar keeps its length when the number appears. */
+.percent {
+  width: 4ch;
+  text-align: right;
+}
+
+@media (max-width: 420px) {
+  .card {
+    padding: 20px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The delay keeps the card from flashing when the connection is fast. */
+  .card {
+    animation: joinCardIn 200ms ease-out 150ms backwards;
+  }
+
+  .step[data-state='active'] .marker {
+    animation: joinPulse 1.6s ease-out infinite;
+  }
+
+  .fill[data-indeterminate] {
+    animation: joinSweep 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes joinCardIn {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@keyframes joinPulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); }
+  to   { box-shadow: 0 0 0 8px transparent; }
+}
+
+@keyframes joinSweep {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(333%); }
+}

@@ -146,6 +146,48 @@ test('host and guest share a session through the relay', async ({ context }) => 
   await expect(host.getByTestId('toast').last()).toHaveText(/Guest A disconnected/);
 });
 
+test('guest sees each step of joining a session', async ({ context }) => {
+  relay = await MockRelay.install(context);
+  const host = await context.newPage();
+  const guest = await context.newPage();
+  await preparePage(guest);
+  // A fixed room code instead of the random one the host would generate.
+  await host.addInitScript(() => {
+    crypto.getRandomValues = (array) => {
+      new Uint8Array(array!.buffer).fill(0).forEach((_, i, a) => (a[i] = i));
+      return array;
+    };
+  });
+
+  await host.goto(gotoPath('/pck/'));
+  await expect(host.getByTestId('empty-drop-panel')).toBeVisible({ timeout: 15000 });
+  await openPackage(host, LEFT_PCK);
+  await expect(host.locator('[class*="treeItem"]').first()).toBeVisible({ timeout: 15000 });
+  const shareHash = await startSharing(host);
+
+  relay.holdEvents();
+  relay.holdFiles(/^manifest$/);
+  relay.streamHalf(/^manifest$/);
+  await guest.goto(gotoPath('/pck/') + shareHash);
+  const card = guest.getByTestId('join-progress');
+  const step = card.locator('[aria-current="step"]');
+  await expect(step).toHaveText('Connecting to relay…');
+  await expect(card).toHaveScreenshot('guest-join-relay.png', SHOT);
+
+  relay.releaseEvents();
+  await expect(step).toHaveText('Waiting for host…');
+  await expect(card).toHaveScreenshot('guest-join-host.png', SHOT);
+
+  relay.releaseFiles();
+  await expect(step).toHaveText(/Loading package list…\d+ B \/ \d+ B/);
+  await expect(card).toContainText('49%');
+  await expect(card).toHaveScreenshot('guest-join-download.png', SHOT);
+
+  relay.finishStreams();
+  await expect(guest.locator('[class*="treeItem"]', { hasText: 'game.ini' })).toBeVisible();
+  await expect(card).toHaveCount(0);
+});
+
 test('guest sees host index references only while the host indexes', async ({ context }) => {
   const MODELS_PCK = path.resolve(__dirname, '../../test_data/packages/models_carnivore_plant.pck');
   const ECM = '利齿绿萼.ecm';

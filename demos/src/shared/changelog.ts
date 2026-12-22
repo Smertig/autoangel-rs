@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-share-join-progress',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Join progress for share guests',
+    body: 'Opening a share link shows the current step and how much of the package list has loaded.',
+  },
+  {
     id: '2026-12-22-pck-model-ground-grid',
     date: '2026-12-22',
     scope: 'pck',

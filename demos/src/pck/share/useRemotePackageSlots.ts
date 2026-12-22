@@ -32,12 +32,21 @@ export interface RemoteRetryState {
   nextAt: number | null;
 }
 
+/** How far the guest got towards receiving the host's package list. */
+export type JoinState =
+  | { stage: 'relay' }
+  | { stage: 'host' }
+  /** `size` is `null` when the relay does not report it. */
+  | { stage: 'download'; received: number; size: number | null };
+
 export interface UseRemotePackageSlotsResult {
   slots: PackageSlot[];
   manifestReceived: boolean;
   /** Whether the host has reference indexing on, so {@link UseRemotePackageSlotsResult.getRefs} works. */
   indexingEnabled: boolean;
   connectionState: RemoteConnectionState;
+  /** Meaningful until `manifestReceived`. */
+  join: JoinState;
   error: string | null;
   /** Set while `connectionState === 'reconnecting'`. */
   retry: RemoteRetryState | null;
@@ -63,7 +72,10 @@ export function useRemotePackageSlots(
   const [retry, setRetry] = useState<RemoteRetryState | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [guestId] = useState(generateGuestId);
+  const [streamOpen, setStreamOpen] = useState(false);
   const { state: transfers, track } = useTransfers();
+  // Separate from `transfers`, which lists only the files the guest asked for.
+  const { state: manifestTransfers, track: trackManifest } = useTransfers();
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
   // Consecutive failed connection attempts; drives the backoff and survives effect re-runs.
@@ -110,6 +122,8 @@ export function useRemotePackageSlots(
       setConnectionState('connecting');
     }
 
+    setStreamOpen(false);
+
     const stopEvents = () => {
       unsubscribeRef.current?.();
       unsubscribeRef.current = null;
@@ -141,13 +155,15 @@ export function useRemotePackageSlots(
       ctrl.signal.addEventListener('abort', onParentAbort, { once: true });
 
       try {
-        const res = await fetchRelay(relayUrl, roomCode, PCK_OP_MANIFEST, undefined, {
-          signal: thisCtrl.signal,
-          guestId,
-        });
+        const data = await trackManifest('package list', () =>
+          fetchRelay(relayUrl, roomCode, PCK_OP_MANIFEST, undefined, {
+            signal: thisCtrl.signal,
+            guestId,
+          }),
+        );
         let raw: unknown;
         try {
-          raw = await res.json();
+          raw = JSON.parse(new TextDecoder().decode(data));
         } catch (parseErr) {
           // Malformed JSON is an invalid manifest, not a transient failure worth retrying.
           if (!(parseErr instanceof SyntaxError)) throw parseErr;
@@ -188,7 +204,9 @@ export function useRemotePackageSlots(
     // If the stream cannot open, `onError` fetches it to find out why.
     const unsubscribe = subscribeRelayEvents(relayUrl, roomCode, {
       onOpen: () => {
-        if (!cancelled && !hostOffline) void loadManifest();
+        if (cancelled || hostOffline) return;
+        setStreamOpen(true);
+        void loadManifest();
       },
       onManifestChanged: () => {
         if (!cancelled && !hostOffline) void loadManifest();
@@ -216,7 +234,7 @@ export function useRemotePackageSlots(
       abortRef.current = null;
       stopEvents();
     };
-  }, [roomCode, relayUrl, attempt, clearRetryTimer, guestId]);
+  }, [roomCode, relayUrl, attempt, clearRetryTimer, guestId, trackManifest]);
 
   const getFile = useCallback(
     async (pkgId: number, path: string): Promise<Uint8Array> => {
@@ -266,11 +284,23 @@ export function useRemotePackageSlots(
     setAttempt((n) => n + 1);
   }, []);
 
+  // The newest request; an older one may linger until its abort settles.
+  const manifestTransfer = manifestTransfers.active.at(-1);
+  let join: JoinState = { stage: streamOpen ? 'host' : 'relay' };
+  if (manifestTransfer && (manifestTransfer.size !== null || manifestTransfer.received > 0)) {
+    join = {
+      stage: 'download',
+      received: manifestTransfer.received,
+      size: manifestTransfer.size,
+    };
+  }
+
   return {
     slots,
     manifestReceived,
     indexingEnabled,
     connectionState,
+    join,
     error,
     retry,
     transfers,
