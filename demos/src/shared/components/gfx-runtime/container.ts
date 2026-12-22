@@ -59,6 +59,7 @@ export function spawnContainerRuntime(
       const rt = spawnElementRuntime(el.body, {
         ...opts,
         element: el,
+        siblings: (preloaded as any).elements,
         gfxSpeed: opts.gfxSpeed * (body.play_speed ?? 1),
         visiting,
       });

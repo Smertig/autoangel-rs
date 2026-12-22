@@ -1,6 +1,8 @@
+import { argbChannels } from '../../gfx/util/argb';
 import { d3dBlendToThreeFactor } from '../../gfx/util/blendModes';
 import { buildSimConfig } from './config';
-import { createParticleMesh } from './mesh';
+import { createParticleMesh, type ParticleMesh } from './mesh';
+import { createParticleDummies, findDummyElement, type ParticleDummies } from './dummies';
 import { createSimState, tickSim } from './simulation';
 import { resolvePreloadedTexture } from '../texture';
 import { createAnimatedGroupPair } from '../animated-group';
@@ -38,7 +40,9 @@ export function spawnParticleRuntime(
   // elements are editor leftovers — render nothing instead of opaque
   // white quads. The standalone particle preview keeps the colored-quad
   // fallback for explicit inspection.
-  if (!opts.element.tex_file) return createNoopRuntime(opts.three);
+  // An emitter with a dummy draws clones of it and needs no texture itself.
+  const dummy = findDummyElement(opts);
+  if (!dummy && !opts.element.tex_file) return createNoopRuntime(opts.three);
 
   const THREE = opts.three;
   const { outer, animated, animator } = createAnimatedGroupPair(
@@ -56,14 +60,21 @@ export function spawnParticleRuntime(
   const rng = Math.random;
 
   const element = opts.element;
-  const preTex = resolvePreloadedTexture(element.tex_file, opts.pkg, opts.preloadedTextures, 'particle');
-  if (!preTex) return createNoopRuntime(THREE);
-  const mesh = createParticleMesh(cfg, {
-    texture: preTex,
-    srcBlend: d3dBlendToThreeFactor(element.src_blend, THREE),
-    dstBlend: d3dBlendToThreeFactor(element.dest_blend, THREE),
-  } as any, THREE);
-  animated.add(mesh.object3D);
+  let mesh: ParticleMesh | null = null;
+  let dummies: ParticleDummies | null = null;
+  if (dummy) {
+    dummies = createParticleDummies(body, dummy, opts);
+    animated.add(dummies.object3D);
+  } else {
+    const preTex = resolvePreloadedTexture(element.tex_file, opts.pkg, opts.preloadedTextures, 'particle');
+    if (!preTex) return createNoopRuntime(THREE);
+    mesh = createParticleMesh(cfg, {
+      texture: preTex,
+      srcBlend: d3dBlendToThreeFactor(element.src_blend, THREE),
+      dstBlend: d3dBlendToThreeFactor(element.dest_blend, THREE),
+    } as any, THREE);
+    animated.add(mesh.object3D);
+  }
 
   let elapsed = 0;
   let finished = false;
@@ -75,16 +86,22 @@ export function spawnParticleRuntime(
       const scaled = dt * opts.gfxSpeed;
       elapsed += dt;
       elapsedMs += scaled * 1000;
-      animator?.tickTo(elapsedMs, animated);
+      const sample = animator?.tickTo(elapsedMs, animated);
       tickSim(scaled, state, cfg, rng);
-      mesh.writeState(state);
+      const gfxAlpha = opts.alpha?.value ?? 1;
+      mesh?.writeState(state, gfxAlpha);
+      if (dummies) {
+        const ownAlpha = sample ? argbChannels(sample.color)[3] : 1;
+        dummies.update(state, dt, ownAlpha * gfxAlpha);
+      }
       if (opts.timeSpanSec !== undefined && elapsed >= opts.timeSpanSec) {
         finished = true;
       }
     },
     dispose() {
       disposed = true;
-      mesh.dispose();
+      mesh?.dispose();
+      dummies?.dispose();
       outer.removeFromParent?.();
     },
     finished: () => finished,

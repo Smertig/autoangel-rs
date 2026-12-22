@@ -21,7 +21,8 @@ export interface ParticleMeshInputs {
 
 export interface ParticleMesh {
   readonly object3D: any; // THREE.Object3D (specifically THREE.InstancedMesh)
-  writeState(state: SimState): void;
+  /** `alpha` multiplies the opacity of every particle. */
+  writeState(state: SimState, alpha?: number): void;
   /** Replace the texture uniform. Caller owns the texture lifecycle —
    *  `dispose()` does not touch it. */
   setTexture(texture: any): void;
@@ -50,6 +51,7 @@ export function createParticleMesh(
     uniforms: {
       uTex: { value: texture },
       uHasTex: { value: texture ? 1 : 0 },
+      uAlpha: { value: 1 },
       uAtlasCols: { value: cfg.atlasCols },
       uAtlasRows: { value: cfg.atlasRows },
     },
@@ -88,7 +90,8 @@ export function createParticleMesh(
   const baseScaleX = cfg.particleWidth;
   const baseScaleY = cfg.particleHeight;
 
-  function writeState(state: SimState): void {
+  function writeState(state: SimState, alpha = 1): void {
+    material.uniforms.uAlpha.value = alpha;
     const alive = state.alive;
     const count = alive.length;
 
@@ -193,12 +196,13 @@ varying vec3 vColor;
 varying float vAlpha;
 uniform sampler2D uTex;
 uniform int uHasTex;
+uniform float uAlpha;
 
 void main() {
   vec4 tex = vec4(1.0, 1.0, 1.0, 1.0);
   if (uHasTex == 1) {
     tex = texture2D(uTex, vUv);
   }
-  gl_FragColor = vec4(tex.rgb * vColor, tex.a * vAlpha);
+  gl_FragColor = vec4(tex.rgb * vColor, tex.a * vAlpha * uAlpha);
 }
 `;

@@ -24,6 +24,12 @@ export interface SpawnOpts {
   pkg: PackageView;
   /** Parent element — spawners need it for tex_file, src_blend, dest_blend. */
   element: GfxElement;
+  /** Elements of the GFX file `element` belongs to; emitters look up their
+   *  `dummy_ele` here. Undefined = particles with a dummy stay hidden. */
+  siblings?: readonly GfxElement[];
+  /** Opacity of the enclosing GFX, updated by its owner every tick and shared
+   *  with nested spawns. Undefined = opaque. */
+  alpha?: { readonly value: number };
   /** Cycle guard — set of already-visited resolved paths; threaded through
    *  recursive container spawns. Undefined at top-level (fresh recursion). */
   visiting?: Set<string>;

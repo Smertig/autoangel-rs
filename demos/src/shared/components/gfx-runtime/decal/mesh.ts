@@ -12,10 +12,11 @@ export interface DecalMesh {
   /** Replace the texture uniform. Caller owns the texture lifecycle —
    *  `dispose()` does not touch it. */
   setTexture(tex: Texture | null): void;
-  /** Apply KPS color + atlas frame. `localMs` feeds atlas advance.
+  /** Apply KPS color + atlas frame. `localMs` feeds atlas advance, `alpha`
+   *  multiplies the KPS opacity.
    *  Position/scale/direction belong to the parent group the keypoint
    *  animator drives, not to this mesh. */
-  writeFrame(sample: Sample, localMs: number): void;
+  writeFrame(sample: Sample, localMs: number, alpha?: number): void;
   /** Set the mesh rotation: rot_from_view billboard (type 100) plus the
    *  rad_2d roll. Call every tick — the camera moves without keypoints. */
   orient(rad2d: number): void;
@@ -131,8 +132,8 @@ export function createDecalMesh(
       }
       object3D.rotateZ(rad2d);
     },
-    writeFrame(sample, localMs) {
-      const a = ((sample.color >>> 24) & 0xff) / 255;
+    writeFrame(sample, localMs, alpha = 1) {
+      const a = ((sample.color >>> 24) & 0xff) / 255 * alpha;
       const r = ((sample.color >>> 16) & 0xff) / 255;
       const g = ((sample.color >>> 8) & 0xff) / 255;
       const b = (sample.color & 0xff) / 255;

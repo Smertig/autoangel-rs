@@ -68,7 +68,7 @@ export function spawnGridDecalRuntime(
         // animated. Must run *after* tickTo (which set the scale) and *before*
         // writeFrame (so this frame's mesh isn't drawn at the wrong scale).
         if (!body.aff_by_scl) animated.scale.setScalar(1);
-        mesh.writeFrame(sample, elapsedMs);
+        mesh.writeFrame(sample, elapsedMs, opts.alpha?.value);
       }
       if (opts.timeSpanSec !== undefined && elapsed >= opts.timeSpanSec) finished = true;
     },
