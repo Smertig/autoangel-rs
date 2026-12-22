@@ -6,21 +6,21 @@
 
 import { createElementTexture } from '../element-texture';
 import type { ElementBody, GfxElement } from '../../gfx/types';
+import type { BlendingProps } from '../decal/blend';
 import type { SimConfig, SimState } from './simulation';
 
 type ParticleBody = Extract<ElementBody, { kind: 'particle' }>;
 
 /**
  * Optional binding-time inputs the consumer supplies. The preview resolves a
- * texture + D3D→three blend factors ahead of calling this factory; the ECM
+ * texture + three.js blending props ahead of calling this factory; the ECM
  * runtime may lazy-load them later. `null` is fine — the shader falls back to
  * a white-on-white quad with normal blending, which is also what the ECM
  * placeholder path wants before its texture pipeline is wired.
  */
 export interface ParticleMeshInputs {
   texture?: any;
-  srcBlend?: number | null; // THREE.*Factor constant or null → use default
-  dstBlend?: number | null; // THREE.*Factor constant or null → use default
+  blending?: BlendingProps;
 }
 
 export interface ParticleMesh {
@@ -81,8 +81,6 @@ export function createParticleMesh(
   const ownFlipbook = !!body.is_use_par_uv && element.tex_interval > 0;
   const frames = Math.max(1, cfg.atlasFrames);
   const uvSize = (n: number) => (element.tile_mode ? n : 1 / n);
-  const srcFactor = inputs?.srcBlend ?? null;
-  const dstFactor = inputs?.dstBlend ?? null;
 
   const mode = quadMode(body);
   const [noScaleX, noScaleY] = body.no_scale ?? [false, false];
@@ -111,12 +109,7 @@ export function createParticleMesh(
     side: THREE.DoubleSide,
     depthWrite: false,
     depthTest: true,
-    blending: srcFactor !== null && dstFactor !== null
-      ? THREE.CustomBlending
-      : THREE.NormalBlending,
-    blendSrc: srcFactor ?? THREE.SrcAlphaFactor,
-    blendDst: dstFactor ?? THREE.OneMinusSrcAlphaFactor,
-    blendEquation: THREE.AddEquation,
+    ...(inputs?.blending ?? { blending: THREE.NormalBlending }),
   });
 
   const mesh = new THREE.InstancedMesh(geom, material, quota);
