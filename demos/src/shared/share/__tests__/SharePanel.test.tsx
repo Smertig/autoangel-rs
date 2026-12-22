@@ -11,6 +11,7 @@ function makeShare(overrides: Partial<ShareHostState> = {}): ShareHostState {
     shareUrl: null,
     activity: [],
     error: null,
+    reconnect: null,
     start: vi.fn(async () => {}),
     stop: vi.fn(),
     clearActivity: vi.fn(),
@@ -75,5 +76,24 @@ describe('SharePanel', () => {
     fireEvent.click(screen.getByText(/Activity log \(1\)/));
     const log = screen.getByTestId('share-activity-log');
     expect(log.textContent).toMatch(/models\.pck:a\.ecm/);
+  });
+
+  it('keeps the invite link and shows retry countdown while reconnecting', () => {
+    const share = makeShare({
+      status: 'reconnecting',
+      roomCode: 'ABCDEFGHJKLMNPQR',
+      shareUrl: 'https://example.com/pck/#share=ABCDEFGHJKLMNPQR',
+      error: 'Relay connection closed unexpectedly',
+      reconnect: { attempt: 3, nextAt: Date.now() + 5_000 },
+    });
+    render(<SharePanel share={share} />);
+
+    fireEvent.click(screen.getByTestId('share-toggle'));
+    expect(screen.getByTestId('share-status').textContent).toBe(
+      'Reconnecting… (attempt 3, next in 5s)',
+    );
+    expect(screen.getByDisplayValue(/#share=ABCDEFGHJKLMNPQR/)).toBeTruthy();
+    expect(screen.getByText(/link stays the same/i)).toBeTruthy();
+    expect(screen.getByText('Stop')).toBeTruthy();
   });
 });

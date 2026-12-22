@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNow } from '@shared/hooks/useNow';
 import { formatSize } from '@shared/util/files';
 import type { ShareActivityEntry } from './relay';
 import type { ShareHostState } from './useShareHost';
@@ -35,6 +36,22 @@ function describeActivity(entry: ShareActivityEntry): string {
   }
 }
 
+function statusText(share: ShareHostState, now: number): string {
+  switch (share.status) {
+    case 'starting':
+      return 'Connecting to relay…';
+    case 'reconnecting': {
+      const r = share.reconnect;
+      if (!r) return 'Reconnecting…';
+      if (r.nextAt === null) return `Reconnecting… (attempt ${r.attempt})`;
+      const secs = Math.max(0, Math.ceil((r.nextAt - now) / 1000));
+      return `Reconnecting… (attempt ${r.attempt}, next in ${secs}s)`;
+    }
+    default:
+      return 'Live · sharing read-only';
+  }
+}
+
 export function SharePanel({ share, canStart = true, disabledHint }: SharePanelProps) {
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -45,7 +62,10 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const copyTimerRef = useRef<number | null>(null);
 
-  const isActive = share.status === 'active' || share.status === 'starting';
+  const isActive =
+    share.status === 'active' || share.status === 'starting' || share.status === 'reconnecting';
+  const isReconnecting = share.status === 'reconnecting';
+  const now = useNow(open && isReconnecting);
 
   // Sync the native <dialog> top-layer modal with React state.
   useEffect(() => {
@@ -108,6 +128,7 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
     styles.toggle,
     open ? styles.open : '',
     isActive ? styles.active : '',
+    isReconnecting ? styles.reconnecting : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -166,9 +187,12 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
           {isActive && (
             <div className={styles.activeBody}>
               <div className={styles.statusRow}>
-                <span className={styles.liveDot} data-starting={share.status === 'starting' || undefined} />
-                <span className={styles.statusText}>
-                  {share.status === 'starting' ? 'Connecting to relay…' : 'Live · sharing read-only'}
+                <span
+                  className={styles.liveDot}
+                  data-starting={share.status !== 'active' || undefined}
+                />
+                <span className={styles.statusText} data-testid="share-status">
+                  {statusText(share, now)}
                 </span>
                 <button type="button" className={styles.stopBtn} onClick={share.stop}>
                   Stop
@@ -191,7 +215,14 @@ export function SharePanel({ share, canStart = true, disabledHint }: SharePanelP
                 </div>
               )}
 
-              {share.error && <p className={styles.error}>{share.error}</p>}
+              {isReconnecting ? (
+                <p className={styles.warning}>
+                  Relay connection lost. The link stays the same — guests reconnect
+                  automatically.
+                </p>
+              ) : (
+                share.error && <p className={styles.error}>{share.error}</p>
+              )}
 
               <div className={styles.section}>
                 <div className={styles.logHeader}>
