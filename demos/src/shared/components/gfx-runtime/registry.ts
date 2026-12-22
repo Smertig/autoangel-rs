@@ -3,13 +3,14 @@ import { spawnContainerRuntime, computeContainerDurationSec } from './container'
 import { spawnDecalRuntime, computeDecalDurationSec } from './decal/runtime';
 import { spawnGridDecalRuntime, computeGridDecalDurationSec } from './grid-decal/runtime';
 import { createNoopRuntime } from './noop';
+import { spawnWithStartDelay } from './start-delay';
 import type { DurationContext, DurationElement, GfxLike } from './duration';
 import type { ElementBody, ElementBodyKind } from '../gfx/types';
 import type { GfxElement } from '../../../types/autoangel';
 import type { GfxElementRuntime, SpawnOpts } from './types';
 
 /** Kinds that produce a real (non-noop) runtime. Keep in sync with the switch
- *  in `spawnElementRuntime`. */
+ *  in `spawnBody`. */
 export const RENDERABLE_KINDS: ReadonlySet<ElementBodyKind> = new Set([
   'particle', 'container', 'decal', 'grid_decal_3d',
 ]);
@@ -33,6 +34,10 @@ export function spawnElementRuntime(
   // texture to distort the frame behind them, and only with the SpaceWarp
   // option on. Skip them like the game does with the option off.
   if (opts.element.warp) return createNoopRuntime(opts.three);
+  return spawnWithStartDelay(opts, (delayed) => spawnBody(body, delayed));
+}
+
+function spawnBody(body: ElementBody, opts: SpawnOpts): GfxElementRuntime {
   switch (body.kind) {
     case 'particle':
       return spawnParticleRuntime(body, opts);
@@ -98,7 +103,7 @@ export function allActiveFinished(runtimes: Iterable<GfxElementRuntime>): boolea
 /**
  * Label describing why an element won't be visible in the model-viewer
  * preview, or `null` if it will render. Drives the GFX tooltip's
- * "not previewed" summary. Keep in sync with `spawnElementRuntime` +
+ * "not previewed" summary. Keep in sync with `spawnBody` +
  * per-spawner skip rules.
  */
 export function elementSkipReason(element: GfxElement): string | null {
