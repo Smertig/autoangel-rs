@@ -114,6 +114,34 @@ export function applyBoneScalesToHierarchy(bones: any[]): void {
   }
 }
 
+/**
+ * Without a clip the viewer shows the bind pose, while the engine rests the
+ * bones at `mat_relative` and everything attached to the model root is
+ * authored against that. Place the root so it relates to the shown root bone
+ * the way it does in the engine: bind × inverse(mat_relative).
+ */
+function poseModelRootForBind(
+  modelRoot: any,
+  bones: any[],
+  bonData: readonly { parent: number; mat_relative: ArrayLike<number> }[],
+): void {
+  const { THREE } = getThree();
+  const rootIdx = bonData.findIndex((b) => b.parent < 0);
+  if (rootIdx < 0) return;
+  const rel = new THREE.Matrix4().fromArray(bonData[rootIdx].mat_relative as number[]);
+  if (rel.determinant() === 0) return;
+  bones[rootIdx].updateMatrix();
+  bones[rootIdx].matrix.clone().multiply(rel.invert())
+    .decompose(modelRoot.position, modelRoot.quaternion, modelRoot.scale);
+}
+
+/** A clip puts the bones into engine space, where the model root is identity. */
+export function resetModelRoot(modelRoot: any): void {
+  modelRoot.position.set(0, 0, 0);
+  modelRoot.quaternion.identity();
+  modelRoot.scale.set(1, 1, 1);
+}
+
 export function buildSkeleton(wasm: AutoangelModule, bonData: Uint8Array): {
   skeleton: any;
   bones: any[];
@@ -121,6 +149,10 @@ export function buildSkeleton(wasm: AutoangelModule, bonData: Uint8Array): {
   tmpRoot: any;
   hooksByName: Map<string, any>;
   bonesByName: Map<string, any>;
+  /** The engine's model root. Parent for hooks without a bone and for effects
+   *  without a hook. Starts out matching the bind pose; call
+   *  `resetModelRoot` once a clip drives the bones. */
+  modelRoot: any;
   /** BON v<6 stashes the whole timeline in the skeleton; SMD actions slice it
    *  per-clip. Undefined for modern BONs (v>=6) that delegate to external STCKs. */
   embedded_animation: Animation | undefined;
@@ -173,12 +205,16 @@ export function buildSkeleton(wasm: AutoangelModule, bonData: Uint8Array): {
     }
   }
 
+  const modelRoot = new THREE.Group();
+  modelRoot.name = '__model_root__';
+  poseModelRootForBind(modelRoot, bones, skel.bones);
+
   // Materialize hooks (HH_*, CC_*, etc.) as Object3D children of their
-  // owning bone. ECM GFX events target these by name, so they need to
+  // owning bone, or of the model root when bone_index is negative. ECM GFX events target these by name, so they need to
   // participate in the three.js scene graph just like bones do.
   const hooksByName = new Map<string, any>();
   for (const h of skel.hooks) {
-    const parent = bones[h.bone_index];
+    const parent = h.bone_index < 0 ? modelRoot : bones[h.bone_index];
     if (!parent) continue;
     const hookObj = new THREE.Group();
     hookObj.name = h.name;
@@ -195,6 +231,7 @@ export function buildSkeleton(wasm: AutoangelModule, bonData: Uint8Array): {
   for (const b of bones) {
     if (!b.parent || b.parent.type !== 'Bone') tmpRoot.add(b);
   }
+  tmpRoot.add(modelRoot);
   tmpRoot.updateWorldMatrix(false, true);
 
   // Extra bone slot at index == boneCount
@@ -210,7 +247,7 @@ export function buildSkeleton(wasm: AutoangelModule, bonData: Uint8Array): {
   const bonesByName = new Map<string, any>();
   for (const b of bones) bonesByName.set(b.name, b);
   return {
-    skeleton, bones, boneNames, tmpRoot, hooksByName, bonesByName,
+    skeleton, bones, boneNames, tmpRoot, hooksByName, bonesByName, modelRoot,
     embedded_animation: skel.embedded_animation,
   };
 }
