@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-22-pck-curve-particle-emitter',
+    date: '2026-12-22',
+    scope: 'pck',
+    title: 'Curve particle emitters in GFX',
+    body: 'Particles are born along the curve, such as a blade edge, instead of piling up at one point.',
+  },
+  {
     id: '2026-12-22-pck-particle-direction',
     date: '2026-12-22',
     scope: 'pck',
