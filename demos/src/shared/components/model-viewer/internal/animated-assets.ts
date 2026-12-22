@@ -87,6 +87,16 @@ export interface PickClipOptions {
   pkg: PackageView;
 }
 
+/** Editor pose with hooks marked ("attach points"); a single frame, not an action. */
+const ATTACH_POINT_CLIP = '挂点';
+
+/** Index of the clip to open with: standing, else the first real action. */
+function defaultClipIndex(animNames: readonly string[]): number {
+  const standing = animNames.findIndex((n) => n.includes(PREFERRED_ANIM_HINT));
+  if (standing >= 0) return standing;
+  return Math.max(0, animNames.findIndex((n) => n !== ATTACH_POINT_CLIP));
+}
+
 export function pickDefaultClip(opts: PickClipOptions): AnimatedClipsSource {
   const useEmbedded =
     opts.embeddedAnimation != null
@@ -95,13 +105,11 @@ export function pickDefaultClip(opts: PickClipOptions): AnimatedClipsSource {
 
   if (useEmbedded) {
     const animNames = opts.smdActions.map((a) => a.name);
-    const found = opts.smdActions.find((a) => a.name.includes(PREFERRED_ANIM_HINT))
-      ?? opts.smdActions[0]
-      ?? null;
+    const found = opts.smdActions[defaultClipIndex(animNames)];
     return {
       kind: 'embedded',
       animNames,
-      defaultClipName: found?.name ?? null,
+      defaultClipName: found.name,
       defaultAction: found,
     };
   }
@@ -109,8 +117,7 @@ export function pickDefaultClip(opts: PickClipOptions): AnimatedClipsSource {
   const stckPaths = discoverStckPaths(opts.smdPath, opts.smdTcksDir, opts.pkg);
   const animNames = stckPaths.map((p) => basename(p).replace(/\.stck$/i, ''));
   if (animNames.length === 0) return { kind: 'none', animNames: [], defaultClipName: null };
-  let idx = animNames.findIndex((n) => n.includes(PREFERRED_ANIM_HINT));
-  if (idx < 0) idx = 0;
+  const idx = defaultClipIndex(animNames);
   return {
     kind: 'stck',
     animNames,
