@@ -5,8 +5,11 @@ use eyre::{Result, eyre};
 use macro_rules_attribute::apply;
 
 mod keypoint;
+mod pixel_shader;
 pub use keypoint::{KeyPoint, KeyPointSet, KpController, KpCtrlBody};
 use keypoint::{parse_affector_list, parse_key_point, parse_key_point_set};
+use pixel_shader::parse_pixel_shader;
+pub use pixel_shader::{GfxPixelShader, GfxShaderConst, GfxShaderConstTarget};
 
 /// Type identifier for a GFX element.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,6 +146,8 @@ pub struct GfxElement {
     /// the SpaceWarp graphics option is on.
     pub warp: i32,
     pub priority: i32,
+    /// Custom pixel shader and its constants, if the file sets any.
+    pub pixel_shader: Option<GfxPixelShader>,
     /// Typed element-specific body; unparsed types keep their raw lines in
     /// `ElementBody::Unknown`.
     pub body: ElementBody,
@@ -1498,6 +1503,8 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         r.read::<i32>("TexAnimMaxTime")?;
     }
 
+    let pixel_shader = parse_pixel_shader(r, version)?;
+
     let body = parse_body(r, version, &element_type)?;
 
     // Particle types emit an `AffectorCount:` block (from
@@ -1548,6 +1555,7 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         dummy_ele,
         warp,
         priority,
+        pixel_shader,
         body,
         affectors,
         key_point_set,
@@ -2263,5 +2271,60 @@ mod tests {
         let effect = GfxEffect::parse(header.as_bytes()).unwrap();
         assert_eq!(effect.version, 63);
         assert!(effect.elements.is_empty());
+    }
+
+    /// Shader block with one constant that has two targets, as written by
+    /// `version`.
+    fn shader_block(version: u32, first_interval: i32) -> String {
+        let mut s = String::new();
+        if version >= 95 {
+            s.push_str("PSFileVersion: 1\r\n");
+        }
+        s.push_str("ShaderFile: dissolve.sdr\r\nShaderTex: noise.dds\r\nPSConstCount: 1\r\n");
+        s.push_str("PSConstIndex: 2\r\nPSConstValue: 0.5, 0.0, 0.0, 1.0\r\n");
+        if version >= 93 {
+            s.push_str("PSLoopCount: -1\r\n");
+        }
+        s.push_str(&format!(
+            "PSTargetCount: 2\r\nPSInterval: {first_interval}\r\n"
+        ));
+        s.push_str("PSConstValue: 0.4, 0.0, 0.0, 0.0\r\n");
+        s.push_str("PSInterval: 600\r\nPSConstValue: 1.0, 0.0, 0.0, 0.0\r\n");
+        s
+    }
+
+    #[test]
+    fn parse_pixel_shader_block() {
+        for version in [93, 95, 103] {
+            let text = shader_block(version, -400);
+            let mut r = Lines::new(&text);
+            let shader = parse_pixel_shader(&mut r, version).unwrap().unwrap();
+            assert!(r.done());
+            assert_eq!(shader.path, "dissolve.sdr");
+            assert_eq!(shader.texture, "noise.dds");
+            let c = &shader.consts[0];
+            assert_eq!((c.index, c.loop_count), (2, -1));
+            assert_eq!(c.init_value, [0.5, 0.0, 0.0, 1.0]);
+            assert_eq!((c.targets[0].interval, c.targets[1].interval), (-400, 600));
+            assert_eq!(c.targets[1].value, [1.0, 0.0, 0.0, 0.0]);
+        }
+    }
+
+    #[test]
+    fn pixel_shader_before_v93_has_no_loops_or_holds() {
+        let text = shader_block(91, -400);
+        let mut r = Lines::new(&text);
+        let shader = parse_pixel_shader(&mut r, 91).unwrap().unwrap();
+        assert!(r.done());
+        assert_eq!(shader.consts[0].loop_count, 1);
+        assert_eq!(shader.consts[0].targets[0].interval, 0);
+    }
+
+    #[test]
+    fn empty_shader_block_means_no_shader() {
+        let text = "PSFileVersion: 1\r\nShaderFile: \r\nShaderTex: \r\nPSConstCount: 0\r\n";
+        let mut r = Lines::new(text);
+        assert!(parse_pixel_shader(&mut r, 103).unwrap().is_none());
+        assert!(r.done());
     }
 }

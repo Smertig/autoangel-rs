@@ -206,6 +206,7 @@
         "start_time": 0
       },
       "name": "Unnamed80",
+      "pixel_shader": null,
       "priority": 2,
       "repeat_count": 1,
       "repeat_delay": 0,

@@ -344,6 +344,7 @@
         "start_time": 0
       },
       "name": "Unnamed9",
+      "pixel_shader": null,
       "priority": 1,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -696,6 +697,7 @@
         "start_time": 0
       },
       "name": "Unnamed10",
+      "pixel_shader": null,
       "priority": 4,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -1048,6 +1050,7 @@
         "start_time": 0
       },
       "name": "Unnamed11",
+      "pixel_shader": null,
       "priority": 3,
       "repeat_count": 1,
       "repeat_delay": 0,
@@ -1400,6 +1403,7 @@
         "start_time": 0
       },
       "name": "Unnamed35",
+      "pixel_shader": null,
       "priority": 2,
       "repeat_count": 1,
       "repeat_delay": 0,
