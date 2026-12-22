@@ -120,6 +120,21 @@ These are non-obvious rules that bite anyone adding a new 3D pane or texture-dec
 
 - **`bindable!` macro doesn't accept tuple-variant enums.** `Foo(Bar)` breaks PyO3 derive. Use `Foo { bar: Bar }` instead. Applies to every `enum` inside `model/` that crosses the language boundary.
 
+### Before/after GIFs for visual changes
+
+When a change alters how models or effects look in the PCK demo, record before/after GIFs and show them on GitHub: in the description of a new pull request, or in a comment if it is already merged.
+
+```bash
+uv run scripts/before_after_gif.py --pck models.pck --pck gfx.pck --rotate=-30,10 sword.ecm effect.gfx
+```
+
+The script compares the merge base with `origin/master` to the working tree (`--before` / `--after` take any revision) and writes one side-by-side GIF per model to `.temp/before-after/`. Both sides get the same camera and playback speed, but random particles and the phase of the effects differ. `--help` lists the other options and requirements.
+
+- Record 1-3 models where the change is easiest to see, and say under each GIF what to look at.
+- Look at the GIFs before uploading. If effects are missing on either side, raise `--wait`.
+- GitHub accepts images up to 10 MB: use `--crop` or fewer `--frames` for larger ones.
+- Don't commit the GIFs or the game files they were made from.
+
 ### Demo changelog
 
 User-visible changes surface inside each demo via the sparkle button in `NavBar`, backed by `demos/src/shared/changelog.ts`. The `CHANGELOG` array is hand-edited; first-time visitors get a silent localStorage init so they don't see a dot for historical entries.
