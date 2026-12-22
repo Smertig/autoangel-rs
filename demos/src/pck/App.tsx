@@ -726,10 +726,10 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
 
   const {
-    slots, manifestReceived, indexingEnabled, connectionState, join, error: connError, retry, transfers,
-    getFile, getRefs, reconnect,
+    packages, slots, loadingEntries, manifestReceived, indexingEnabled, connectionState, join,
+    error: connError, retry, transfers, getFile, getRefs, reconnect,
   } = useRemotePackageSlots(roomCode, RELAY_BASE_URL);
-  const refs = useRemoteRefs(getRefs, selectedFile, indexingEnabled, slots);
+  const refs = useRemoteRefs(getRefs, selectedFile, indexingEnabled, packages);
   const now = useNow(retry?.nextAt != null);
 
   useEffect(() => {
@@ -749,7 +749,7 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
     toasts,
     dismissToast,
     highlighted: highlightedPkgIds,
-  } = useRemoteNotices(slots, manifestReceived, connectionState);
+  } = useRemoteNotices(packages, manifestReceived, connectionState);
 
   const handleSelectFile = useCallback((file: TreeFile) => {
     const pkgId = (file as TaggedTreeFile).pkgIndex;
@@ -771,8 +771,11 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
   // A retry shows its steps only once the relay answers: while the host stays offline,
   // the card would otherwise flash on every attempt.
   const joining =
-    connectionState === 'connecting' ||
-    (connectionState === 'reconnecting' && retry?.nextAt === null && join.stage !== 'relay');
+    connectionState === 'connected'
+      ? loadingEntries.length > 0
+      : !manifestReceived &&
+        (connectionState === 'connecting' ||
+          (connectionState === 'reconnecting' && retry?.nextAt === null && join.stage !== 'relay'));
 
   const badgeLabel = remoteBadgeLabel(connectionState, retry, now);
 
@@ -784,7 +787,7 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
       <header className={styles.header}>
         <PackageChipRow
           slots={slots}
-          loadingEntries={[]}
+          loadingEntries={loadingEntries}
           readOnly
           highlightPkgIds={highlightedPkgIds}
         />
@@ -817,7 +820,7 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
 
       {!mergedTree && (
         <div className={styles.placeholder}>
-          {joining && !manifestReceived ? (
+          {joining ? (
             <JoinProgress join={join} roomCode={roomCode} />
           ) : connectionState === 'reconnecting' ? (
             'Host is unavailable. Reconnecting automatically…'
@@ -832,7 +835,7 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
       {mergedTree && (
         <PckWorkspace
           slots={slots}
-          loadingCount={0}
+          loadingCount={loadingEntries.length}
           mergedTree={mergedTree}
           slotLookup={slotLookup}
           pkg={pkg}

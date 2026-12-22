@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { buildTree } from '@shared/components/FileTree';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { buildTree, type TreeNode } from '@shared/components/FileTree';
 import { reconnectDelayMs } from '@shared/share/backoff';
 import {
   RelayOfflineError,
@@ -7,14 +7,18 @@ import {
   generateGuestId,
   subscribeRelayEvents,
 } from '@shared/share/relay';
-import { PackageRemovedError, type PackageSlot } from '../usePackageSlots';
+import { PackageRemovedError, type LoadingEntry, type PackageSlot } from '../usePackageSlots';
 import {
+  MANIFEST_WITHOUT_LISTS,
   PCK_OP_FILE,
+  PCK_OP_FILE_LIST,
   PCK_OP_MANIFEST,
   PCK_OP_REFS,
+  isValidFileList,
   isValidPckManifest,
   isValidPckRefs,
   type PckRefs,
+  type RemoteSlotMeta,
 } from './protocol';
 import { useTransfers, type TransferState } from './transfers';
 
@@ -32,20 +36,50 @@ export interface RemoteRetryState {
   nextAt: number | null;
 }
 
-/** How far the guest got towards receiving the host's package list. */
+/** How far the guest got towards showing the host's packages. */
 export type JoinState =
   | { stage: 'relay' }
   | { stage: 'host' }
-  /** `size` is `null` when the relay does not report it. */
-  | { stage: 'download'; received: number; size: number | null };
+  /** Bytes of the running file list downloads; `size` is `null` until all sizes are known. */
+  | { stage: 'lists'; received: number; size: number | null };
+
+/**
+ * File lists downloaded at once. The relay caps concurrent requests per room, shared by all
+ * guests and their file downloads.
+ */
+const MAX_LIST_DOWNLOADS = 4;
+
+interface LoadedList {
+  fileId: string;
+  fileList: string[];
+  tree: TreeNode;
+}
+
+function toLoadedList(fileId: string, fileList: string[]): LoadedList {
+  return { fileId, fileList, tree: buildTree(fileList) };
+}
+
+/** Malformed JSON becomes `undefined`, which fails validation: retrying would not help. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 export interface UseRemotePackageSlotsResult {
+  /** Every package open on the host; a new array for each manifest. */
+  packages: RemoteSlotMeta[];
+  /** Packages whose file list has arrived. */
   slots: PackageSlot[];
+  /** Packages whose file list is still on its way. */
+  loadingEntries: LoadingEntry[];
   manifestReceived: boolean;
   /** Whether the host has reference indexing on, so {@link UseRemotePackageSlotsResult.getRefs} works. */
   indexingEnabled: boolean;
   connectionState: RemoteConnectionState;
-  /** Meaningful until `manifestReceived`. */
+  /** Meaningful until the first of `slots` arrives. */
   join: JoinState;
   error: string | null;
   /** Set while `connectionState === 'reconnecting'`. */
@@ -64,7 +98,14 @@ export function useRemotePackageSlots(
   roomCode: string,
   relayUrl: string | undefined,
 ): UseRemotePackageSlotsResult {
-  const [slots, setSlots] = useState<PackageSlot[]>([]);
+  const [packages, setPackages] = useState<RemoteSlotMeta[]>([]);
+  // By pkgId. The ref is the source of truth, readable by downloads between renders.
+  const listsRef = useRef<ReadonlyMap<number, LoadedList>>(new Map());
+  const [lists, setLists] = useState(listsRef.current);
+  const updateLists = useCallback((next: ReadonlyMap<number, LoadedList>) => {
+    listsRef.current = next;
+    setLists(next);
+  }, []);
   const [manifestReceived, setManifestReceived] = useState(false);
   const [indexingEnabled, setIndexingEnabled] = useState(false);
   const [connectionState, setConnectionState] = useState<RemoteConnectionState>('connecting');
@@ -74,8 +115,33 @@ export function useRemotePackageSlots(
   const [guestId] = useState(generateGuestId);
   const [streamOpen, setStreamOpen] = useState(false);
   const { state: transfers, track } = useTransfers();
-  // Separate from `transfers`, which lists only the files the guest asked for.
-  const { state: manifestTransfers, track: trackManifest } = useTransfers();
+  // Separate from `transfers`, which lists only the files the guest asked for. Labelled by pkgId.
+  const { state: listTransfers, track: trackList } = useTransfers();
+
+  const slots = useMemo<PackageSlot[]>(
+    () =>
+      packages.flatMap((m) => {
+        const list = lists.get(m.pkgId);
+        return list ? [{ ...m, fileList: list.fileList, tree: list.tree }] : [];
+      }),
+    [packages, lists],
+  );
+  const loadingEntries = useMemo<LoadingEntry[]>(
+    () =>
+      packages
+        .filter((m) => !lists.has(m.pkgId))
+        .map((m) => {
+          const t = listTransfers.active.find((a) => a.label === String(m.pkgId));
+          return {
+            pkgId: m.pkgId,
+            stem: m.stem,
+            color: m.color,
+            fileCount: m.fileCount,
+            progress: t?.size ? Math.min(100, Math.floor((t.received / t.size) * 100)) : null,
+          };
+        }),
+    [packages, lists, listTransfers],
+  );
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
   // Consecutive failed connection attempts; drives the backoff and survives effect re-runs.
@@ -103,14 +169,20 @@ export function useRemotePackageSlots(
     let appliedLoadId = 0;
     let lastErrorProbeAt = 0;
     let manifestCtrl: AbortController | null = null;
+    /** Packages of the newest manifest. */
+    let current: RemoteSlotMeta[] = [];
+    /** Running file list downloads by pkgId. */
+    const listDownloads = new Map<number, { fileId: string; ctrl: AbortController }>();
     const ctrl = new AbortController();
+    ctrl.signal.addEventListener('abort', () => abortListDownloads(), { once: true });
     abortRef.current = ctrl;
 
     // A retry keeps the last known slots so the tree stays browsable while reconnecting.
     if (loadedRoomRef.current !== roomCode) {
       loadedRoomRef.current = roomCode;
       failedAttemptsRef.current = 0;
-      setSlots([]);
+      setPackages([]);
+      updateLists(new Map());
       setManifestReceived(false);
       setIndexingEnabled(false);
       setError(null);
@@ -129,11 +201,27 @@ export function useRemotePackageSlots(
       unsubscribeRef.current = null;
     };
 
+    const abortListDownloads = () => {
+      for (const d of listDownloads.values()) d.ctrl.abort();
+      listDownloads.clear();
+    };
+
+    /** The host sent something unusable, so retrying would not help. */
+    const failInvalid = (message: string) => {
+      hostOffline = true;
+      abortListDownloads();
+      stopEvents();
+      setRetry(null);
+      setConnectionState('error');
+      setError(message);
+    };
+
     /** Give up on this connection and retry from scratch after the backoff delay. */
     const scheduleRetry = () => {
       if (cancelled || retryTimerRef.current !== null) return;
       hostOffline = true;
       manifestCtrl?.abort();
+      abortListDownloads();
       stopEvents();
       const delay = reconnectDelayMs(failedAttemptsRef.current);
       failedAttemptsRef.current++;
@@ -143,6 +231,72 @@ export function useRemotePackageSlots(
         retryTimerRef.current = null;
         setAttempt((n) => n + 1);
       }, delay);
+    };
+
+    /** Start downloading missing file lists, up to the limit. */
+    const loadLists = () => {
+      const missing = current.filter((m) => !listsRef.current.has(m.pkgId));
+      // Not on the manifest alone: a list that keeps failing must still back off.
+      if (missing.length === 0) failedAttemptsRef.current = 0;
+      for (const m of missing) {
+        if (listDownloads.size >= MAX_LIST_DOWNLOADS) return;
+        if (!listDownloads.has(m.pkgId)) void loadList(m);
+      }
+    };
+
+    const loadList = async ({ pkgId, fileId, pckName }: RemoteSlotMeta) => {
+      const listCtrl = new AbortController();
+      const { signal } = listCtrl;
+      listDownloads.set(pkgId, { fileId, ctrl: listCtrl });
+      try {
+        const data = await trackList(String(pkgId), () =>
+          fetchRelay(
+            relayUrl,
+            roomCode,
+            PCK_OP_FILE_LIST,
+            { pkgId: String(pkgId) },
+            { signal, guestId },
+          ),
+        );
+        if (signal.aborted) return;
+        listDownloads.delete(pkgId);
+        const raw = parseJson(new TextDecoder().decode(data));
+        if (!isValidFileList(raw)) {
+          failInvalid(`Received invalid file list of ${pckName} from host.`);
+          return;
+        }
+        updateLists(new Map(listsRef.current).set(pkgId, toLoadedList(fileId, raw)));
+        loadLists();
+      } catch (err) {
+        if (signal.aborted) return;
+        listDownloads.delete(pkgId);
+        if (err instanceof RelayOfflineError) {
+          // Either the host is gone or it just closed this package; the manifest tells which.
+          void loadManifest();
+          return;
+        }
+        setError(err instanceof Error ? err.message : String(err));
+        scheduleRetry();
+      }
+    };
+
+    /** Show the manifest's packages, keeping the file lists that are still valid. */
+    const applyPackages = (next: RemoteSlotMeta[]) => {
+      current = next;
+      const kept = new Map<number, LoadedList>();
+      for (const { pkgId, fileId, fileList } of next) {
+        const known = listsRef.current.get(pkgId);
+        if (known?.fileId === fileId) kept.set(pkgId, known);
+        else if (fileList) kept.set(pkgId, toLoadedList(fileId, fileList));
+      }
+      for (const [pkgId, d] of listDownloads) {
+        if (next.some((m) => m.pkgId === pkgId && m.fileId === d.fileId)) continue;
+        d.ctrl.abort();
+        listDownloads.delete(pkgId);
+      }
+      setPackages(next);
+      updateLists(kept);
+      loadLists();
     };
 
     const loadManifest = async () => {
@@ -155,42 +309,23 @@ export function useRemotePackageSlots(
       ctrl.signal.addEventListener('abort', onParentAbort, { once: true });
 
       try {
-        const data = await trackManifest('package list', () =>
-          fetchRelay(relayUrl, roomCode, PCK_OP_MANIFEST, undefined, {
-            signal: thisCtrl.signal,
-            guestId,
-          }),
-        );
-        let raw: unknown;
-        try {
-          raw = JSON.parse(new TextDecoder().decode(data));
-        } catch (parseErr) {
-          // Malformed JSON is an invalid manifest, not a transient failure worth retrying.
-          if (!(parseErr instanceof SyntaxError)) throw parseErr;
-          raw = undefined;
-        }
+        const res = await fetchRelay(relayUrl, roomCode, PCK_OP_MANIFEST, MANIFEST_WITHOUT_LISTS, {
+          signal: thisCtrl.signal,
+          guestId,
+        });
+        const raw = parseJson(await res.text());
         if (cancelled || hostOffline || thisCtrl.signal.aborted || loadId < appliedLoadId) return;
         if (!isValidPckManifest(raw)) {
-          hostOffline = true;
-          stopEvents();
-          setRetry(null);
-          setConnectionState('error');
-          setError('Received invalid manifest from host.');
+          failInvalid('Received invalid manifest from host.');
           return;
         }
         appliedLoadId = loadId;
-        failedAttemptsRef.current = 0;
         setRetry(null);
         setManifestReceived(true);
         setIndexingEnabled(raw.indexingEnabled ?? false);
         setConnectionState('connected');
         setError(null);
-        setSlots(
-          raw.slots.map((m) => ({
-            ...m,
-            tree: buildTree(m.fileList),
-          })),
-        );
+        applyPackages(raw.slots);
       } catch (err) {
         if (cancelled || hostOffline || thisCtrl.signal.aborted || loadId < appliedLoadId) return;
         setError(err instanceof Error ? err.message : String(err));
@@ -234,7 +369,7 @@ export function useRemotePackageSlots(
       abortRef.current = null;
       stopEvents();
     };
-  }, [roomCode, relayUrl, attempt, clearRetryTimer, guestId, trackManifest]);
+  }, [roomCode, relayUrl, attempt, clearRetryTimer, guestId, trackList, updateLists]);
 
   const getFile = useCallback(
     async (pkgId: number, path: string): Promise<Uint8Array> => {
@@ -284,19 +419,23 @@ export function useRemotePackageSlots(
     setAttempt((n) => n + 1);
   }, []);
 
-  // The newest request; an older one may linger until its abort settles.
-  const manifestTransfer = manifestTransfers.active.at(-1);
   let join: JoinState = { stage: streamOpen ? 'host' : 'relay' };
-  if (manifestTransfer && (manifestTransfer.size !== null || manifestTransfer.received > 0)) {
+  if (connectionState === 'connected') {
+    const { active } = listTransfers;
     join = {
-      stage: 'download',
-      received: manifestTransfer.received,
-      size: manifestTransfer.size,
+      stage: 'lists',
+      received: active.reduce((n, t) => n + t.received, 0),
+      size: active.reduce<number | null>(
+        (n, t) => (n === null || t.size === null ? null : n + t.size),
+        0,
+      ),
     };
   }
 
   return {
+    packages,
     slots,
+    loadingEntries,
     manifestReceived,
     indexingEnabled,
     connectionState,

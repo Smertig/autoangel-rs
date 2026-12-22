@@ -54,7 +54,7 @@ export class MockRelay {
 
   /**
    * Keep guest requests for matching file paths waiting until {@link releaseFiles}.
-   * Requests without a path match by operation, e.g. `manifest`.
+   * Requests without a path match by operation, e.g. `manifest` or `file-list:<pkgId>`.
    */
   holdFiles(pattern: RegExp): void {
     this.holdPattern = pattern;
@@ -163,7 +163,7 @@ export class MockRelay {
       if (!host) return route.fulfill({ status: 410, headers: { 'X-Share-Error': 'Host is offline' } });
       const op = sub.slice(2);
       const query = Object.fromEntries(url.searchParams.entries());
-      const path = query.path ?? op;
+      const path = query.path ?? (query.pkgId ? `${op}:${query.pkgId}` : op);
       const forward = () => {
         const id = String(this.nextReqId++);
         this.pending.set(id, { route, path });

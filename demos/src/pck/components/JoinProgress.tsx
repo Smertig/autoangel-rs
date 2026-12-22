@@ -5,13 +5,13 @@ import styles from './JoinProgress.module.css';
 const STEPS: Array<{ stage: JoinState['stage']; todo: string; active: string; done?: string }> = [
   { stage: 'relay', todo: 'Connect to relay', active: 'Connecting to relay…', done: 'Connected to relay' },
   { stage: 'host', todo: 'Wait for host', active: 'Waiting for host…', done: 'Host responded' },
-  { stage: 'download', todo: 'Load package list', active: 'Loading package list…' },
+  { stage: 'lists', todo: 'Load file lists', active: 'Loading file lists…' },
 ];
 
 /** Steps a guest goes through before the host's packages can be shown. */
 export function JoinProgress({ join, roomCode }: { join: JoinState; roomCode: string }) {
   const current = STEPS.findIndex((s) => s.stage === join.stage);
-  const { received, size } = join.stage === 'download' ? join : { received: 0, size: null };
+  const { received, size } = join.stage === 'lists' ? join : { received: 0, size: null };
   const pct = size ? Math.min(100, Math.floor((received / size) * 100)) : null;
 
   return (
@@ -37,7 +37,7 @@ export function JoinProgress({ join, roomCode }: { join: JoinState; roomCode: st
                 )}
               </span>
               <span>{step[state]}</span>
-              {state === 'active' && step.stage === 'download' && (
+              {state === 'active' && step.stage === 'lists' && (
                 <span className={styles.bytes}>
                   {formatSize(received)}
                   {size !== null && ` / ${formatSize(size)}`}

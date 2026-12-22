@@ -34,6 +34,8 @@ export interface LoadingEntry {
   color: string;
   /** 0..100, or null = indeterminate (parse started but no progress reported yet). */
   progress: number | null;
+  /** Number of files in the package, when known before it has loaded (share guests). */
+  fileCount?: number;
 }
 
 export interface UsePackageSlotsResult {

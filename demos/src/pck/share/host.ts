@@ -5,7 +5,9 @@ import { normalizePath } from '@shared/util/path';
 import type { FileIndexApi } from '../index/useFileIndex';
 import { PackageRemovedError, type PackageSlot } from '../usePackageSlots';
 import {
+  MANIFEST_WITHOUT_LISTS,
   PCK_OP_FILE,
+  PCK_OP_FILE_LIST,
   PCK_OP_MANIFEST,
   PCK_OP_REFS,
   buildPckManifest,
@@ -36,7 +38,8 @@ export function createPckRelayHandler(
 
   return async (op, query) => {
     if (op === PCK_OP_MANIFEST) {
-      const json = JSON.stringify(buildPckManifest(getSlots(), getIndex() !== null));
+      const withLists = query.lists !== MANIFEST_WITHOUT_LISTS.lists;
+      const json = JSON.stringify(buildPckManifest(getSlots(), getIndex() !== null, withLists));
       return {
         status: 200,
         contentType: 'application/json',
@@ -64,14 +67,14 @@ export function createPckRelayHandler(
       };
     }
 
-    if (op !== PCK_OP_FILE) {
+    if (op !== PCK_OP_FILE && op !== PCK_OP_FILE_LIST) {
       return { status: 404, error: `Unknown operation: ${op}`, body: null };
     }
 
     const pkgId = Number(query.pkgId);
     const path = query.path;
-    if (!query.pkgId || !Number.isSafeInteger(pkgId) || typeof path !== 'string' || !path) {
-      return { status: 400, error: 'Invalid file request parameters', body: null };
+    if (!query.pkgId || !Number.isSafeInteger(pkgId) || (op === PCK_OP_FILE && !path)) {
+      return { status: 400, error: `Invalid ${op} request parameters`, body: null };
     }
 
     const slot = getSlots().find((s) => s.pkgId === pkgId);
@@ -80,7 +83,16 @@ export function createPckRelayHandler(
         status: 410,
         error: `Package #${pkgId} is no longer open`,
         body: null,
-        target: `#${pkgId}:${path}`,
+        target: path ? `#${pkgId}:${path}` : `file list of #${pkgId}`,
+      };
+    }
+
+    if (op === PCK_OP_FILE_LIST) {
+      return {
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(slot.fileList),
+        target: `file list of ${slot.pckName}`,
       };
     }
 
