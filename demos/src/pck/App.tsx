@@ -16,6 +16,7 @@ import { KeysPanel, type KeyConfig } from '@shared/components/KeysPanel';
 import { SourceLink } from '@shared/components/SourceLink';
 import { clearHoverCache } from '@shared/components/hover-preview/hoverState';
 import { SharePanel } from '@shared/share/SharePanel';
+import { useNow } from '@shared/hooks/useNow';
 import { clearShareCodeFromHash, parseShareCodeFromHash } from '@shared/share/hash';
 import { RELAY_BASE_URL } from '@shared/share/relay';
 import { useShareHost } from '@shared/share/useShareHost';
@@ -28,7 +29,11 @@ import { usePackageSlots, type PackageSlot } from './usePackageSlots';
 import { usePackageView } from './usePackageView';
 import { usePckDebugHandle } from './usePckDebugHandle';
 import { createPckRelayHandler } from './share/host';
-import { useRemotePackageSlots } from './share/useRemotePackageSlots';
+import {
+  useRemotePackageSlots,
+  type RemoteConnectionState,
+  type RemoteRetryState,
+} from './share/useRemotePackageSlots';
 import { useFileIndex, type IndexedSlot } from './index/useFileIndex';
 import { clearAllCachedSlotIndexes } from './index/idb';
 import { RefsPanel } from './components/RefsPanel';
@@ -683,13 +688,35 @@ function LocalPckApp() {
 
 // --- Read-only remote guest mode ---
 
+function remoteBadgeLabel(
+  state: RemoteConnectionState,
+  retry: RemoteRetryState | null,
+  now: number,
+): string {
+  switch (state) {
+    case 'connecting':
+      return 'Connecting…';
+    case 'connected':
+      return 'Connected (read-only)';
+    case 'reconnecting':
+      return retry?.nextAt != null
+        ? `Reconnecting… next try in ${Math.max(0, Math.ceil((retry.nextAt - now) / 1000))}s`
+        : 'Reconnecting…';
+    case 'disconnected':
+      return 'Disconnected';
+    case 'error':
+      return 'Connection error';
+  }
+}
+
 function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => void }) {
   const { wasmRef, status: wasmStatus, error: wasmError, setError: setWasmError } = useMainWasm();
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
 
   const {
-    slots, manifestReceived, connectionState, error: connError, getFile, reconnect,
+    slots, manifestReceived, connectionState, error: connError, retry, getFile, reconnect,
   } = useRemotePackageSlots(roomCode, RELAY_BASE_URL);
+  const now = useNow(retry?.nextAt != null);
 
   useEffect(() => {
     if (selectedFile && !slots.some((s) => s.pkgId === selectedFile.pkgId)) {
@@ -722,14 +749,7 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
 
   const handleReset = useCallback(() => setSelectedFile(null), []);
 
-  const badgeLabel =
-    connectionState === 'connecting'
-      ? 'Connecting…'
-      : connectionState === 'connected'
-        ? 'Connected (read-only)'
-        : connectionState === 'disconnected'
-          ? 'Disconnected'
-          : 'Connection error';
+  const badgeLabel = remoteBadgeLabel(connectionState, retry, now);
 
   const bannerError = wasmError ?? connError;
 
@@ -745,9 +765,9 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
           {badgeLabel}
         </span>
 
-        {(connectionState === 'disconnected' || connectionState === 'error') && (
+        {connectionState !== 'connecting' && connectionState !== 'connected' && (
           <button type="button" className={styles.remoteBtn} onClick={reconnect}>
-            Reconnect
+            {connectionState === 'reconnecting' ? 'Retry now' : 'Reconnect'}
           </button>
         )}
 
@@ -767,6 +787,8 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
         <div className={styles.placeholder}>
           {connectionState === 'connecting'
             ? `Connecting to shared session ${roomCode}…`
+            : connectionState === 'reconnecting'
+              ? 'Host is unavailable. Reconnecting automatically…'
             : connectionState === 'connected'
               ? manifestReceived
                 ? 'Host has no packages open.'
