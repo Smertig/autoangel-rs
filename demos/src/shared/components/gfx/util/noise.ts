@@ -1,11 +1,11 @@
-import { lerp } from '../../gfx/util/math';
-import type { LightningFields } from './path';
+import { lerp } from './math';
+import type { NoiseCtrl } from '../../../../types/autoangel';
 
 export type Noise = (x: number) => [number, number];
 
 /** Two channels of smooth random values in [0, amplitude]. Mirrors the
  *  engine's `APerlinNoise1D` in its default turbulence mode. */
-export function createNoise(ctrl: LightningFields['noise_ctrl'], rng: () => number): Noise {
+export function createNoise(ctrl: NoiseCtrl, rng: () => number): Noise {
   const len = Math.max(1, ctrl.buf_len);
   const channel = () => {
     const raw = Array.from({ length: len }, () => rng() * 2 - 1);

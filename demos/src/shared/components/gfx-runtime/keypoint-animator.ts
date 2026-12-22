@@ -3,9 +3,10 @@ import { applyController, type CtrlState } from '../gfx/util/controllers';
 import { argbLerp } from '../gfx/util/argb';
 import { applyKeypointTransform, type Sample } from '../gfx/util/keypointApply';
 import { lerp } from '../gfx/util/math';
+import type { Noise } from '../gfx/util/noise';
 import { repeatPasses } from './duration';
 import type { GfxElement } from '../../../types/autoangel';
-import type { KeyPoint } from '../gfx/util/gfxTypes';
+import type { KeyPoint, KpController } from '../gfx/util/gfxTypes';
 
 export interface KeypointAnimator {
   /** Advance to absolute elapsedMs (since runtime spawn), apply transform to
@@ -51,10 +52,12 @@ export function createKeypointAnimator(
    *  these from the start instead of adding up rounded steps. */
   let baseColor = 0;
   let baseScale = 1;
+  let noises = new Map<KpController, Noise>();
   const state: CtrlState & Sample = {
-    color: 0, scale: 1, position: [0, 0, 0], rad2d: 0, direction: [0, 0, 0, 1],
+    color: 0, scale: 1, scaleNoise: 0, position: [0, 0, 0], rad2d: 0, direction: [0, 0, 0, 1],
     axisOff: [0, 0, 0],
   };
+  const sample: Sample = { ...state };
 
   const reset = () => {
     const first = kps[0];
@@ -64,6 +67,8 @@ export function createKeypointAnimator(
     state.rad2d = first.rad_2d;
     state.direction = [...first.direction];
     state.axisOff = [0, 0, 0];
+    state.scaleNoise = 0;
+    noises = new Map();
     active = -1;
     localMs = 0;
     passMs = 0;
@@ -74,7 +79,7 @@ export function createKeypointAnimator(
   const process = (kp: KeyPoint, toMs: number) => {
     state.color = baseColor;
     state.scale = baseScale;
-    const frame = { localMs: toMs, dtMs: toMs - localMs };
+    const frame = { localMs: toMs, dtMs: toMs - localMs, noises };
     for (const ctrl of kp.controllers) applyController(ctrl, state, frame);
     localMs = toMs;
   };
@@ -144,8 +149,10 @@ export function createKeypointAnimator(
       advance(elapsedMs - lastMs);
       lastMs = elapsedMs;
       target.visible = active >= 0;
-      applyKeypointTransform(state, target);
-      return state;
+      const { color, scale, scaleNoise, position, direction, rad2d } = state;
+      Object.assign(sample, { color, scale: scale + scaleNoise, position, direction, rad2d });
+      applyKeypointTransform(sample, target);
+      return sample;
     },
     pass: () => pass,
     passMs: () => passMs,

@@ -180,6 +180,24 @@ describe('tickSim affectors', () => {
     expect(state.alive[0].scale).toBeCloseTo(1.75, 3);
   });
 
+  it('gives particles of the same age the same scale noise', () => {
+    const affector = {
+      start_time: 0, end_time: -1,
+      body: { kind: 'sca_noise', noise: { buf_len: 64, amplitude: 3, wave_len: 50, persistence: 0.5, octave_num: 2 } },
+    } as KpController;
+    const cfg = makeCfg({ emissionRate: 0, ttl: 5, scaleMin: 2, scaleMax: 2, affectors: [affector] });
+    const state = createSimState(2);
+    const scales = Array.from({ length: 20 }, () => {
+      tickSim(0.03, state, cfg, rng);
+      expect(state.alive).toHaveLength(2);
+      expect(state.alive[1].scale).toBe(state.alive[0].scale);
+      return state.alive[0].scale;
+    });
+    expect(Math.min(...scales)).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...scales)).toBeLessThanOrEqual(5);
+    expect(new Set(scales).size).toBeGreaterThan(10);
+  });
+
   it('keeps what an affector did after its end_time', () => {
     const affector = {
       start_time: 0, end_time: 0.5,

@@ -41,7 +41,7 @@ function makeCfg(
 }
 
 function makeState(): SimState {
-  return { alive: [], emissionAcc: 0, time: 0, dirtyIndices: [], shapeState: null };
+  return { alive: [], emissionAcc: 0, time: 0, dirtyIndices: [], shapeState: null, noises: new Map() };
 }
 
 function queuedRng(values: number[]): () => number {

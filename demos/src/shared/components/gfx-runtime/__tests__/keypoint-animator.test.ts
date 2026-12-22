@@ -89,6 +89,27 @@ describe('createKeypointAnimator', () => {
     expect(animator.finished()).toBe(true);
   });
 
+  it('draws scale noise on top of the scale without accumulating it', () => {
+    const noise = { buf_len: 64, amplitude: 0.5, wave_len: 20, persistence: 0.5, octave_num: 2 };
+    const flicker = ctrl({ kind: 'sca_noise', noise });
+    const { at, target } = animate([
+      kp(1000, { controllers: [shrink, flicker] }),
+      kp(-1, { controllers: [shrink] }),
+    ]);
+    const extra = Array.from({ length: 90 }, (_, i) => {
+      const scale = at(i * 10).scale;
+      expect(target.scale.x).toBe(scale);
+      return scale - (1 - i / 100);
+    });
+    expect(Math.min(...extra)).toBeGreaterThanOrEqual(-1e-9);
+    expect(Math.max(...extra)).toBeLessThanOrEqual(0.5);
+    expect(new Set(extra.map((v) => v.toFixed(4))).size).toBeGreaterThan(10);
+    // The scale itself is down to 0; what is left is the last noise value.
+    const held = at(1200).scale;
+    expect(held).toBeGreaterThan(0);
+    expect(at(5000).scale).toBeCloseTo(held);
+  });
+
   it('repeats endlessly with repeat_count -1', () => {
     const { at, target, animator } = animate([kp(100)], -1);
     at(100_050);
