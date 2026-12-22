@@ -617,6 +617,27 @@ mod tests {
         assert_eq!(ecm.scale_base_bone, Some("Bip01 R Foot".to_string()));
     }
 
+    /// Synthetic v71 ECM with one persistent CoGfx on a hook and no combined
+    /// actions, mirroring the layout of modern weapon ECMs.
+    #[test]
+    fn parse_v71_co_gfx() {
+        let bytes = include_test_data_bytes!("models/co_gfx/co_gfx_v71.ecm");
+        let ecm = EcmModel::parse(bytes).unwrap();
+        assert_eq!(ecm.version, 71);
+        assert!(ecm.combine_actions.is_empty());
+        assert_eq!(ecm.co_gfx.len(), 1);
+        let ev = &ecm.co_gfx[0];
+        assert_eq!(ev.event_type, 100);
+        assert_eq!(ev.time_span, -1);
+        assert_eq!(ev.fx_file_path, "weapon\\glow.gfx");
+        assert_eq!(ev.hook_name, "CC_weapon");
+        assert!((ev.hook_offset[0] - 0.520358).abs() < 1e-5);
+        assert!((ev.hook_yaw - 0.610865).abs() < 1e-5);
+        assert!((ev.hook_rot + 1.500983).abs() < 1e-5);
+        assert!(ev.bind_parent);
+        assert_eq!(ev.gfx_scale, Some(1.5));
+    }
+
     #[test]
     fn parse_fallen_general_events() {
         let bytes = include_test_data_bytes!("models/fallen_general/fallen_general.ecm");
