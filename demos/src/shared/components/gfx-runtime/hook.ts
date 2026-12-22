@@ -20,11 +20,11 @@ export type AttachPointResolver = (name: string) => any | undefined;
  * Parent `root` to the appropriate node based on `spec`. Mutates `root`'s
  * parent + local transform.
  *
- * The engine composes the hook rotation as RotY(yaw) * RotX(pitch) * RotZ(rot)
- * with D3D row vectors: yaw is applied to the effect first, roll last. In
- * three's column-vector Euler terms that is order 'ZXY'. Verified on a real
- * weapon CoGfx (yaw and rot set) whose effect then lines up with the blade;
- * the position of pitch in the chain is not confirmed by a real sample yet.
+ * The engine composes the hook rotation as RotX(pitch) * RotY(yaw) * RotZ(rot)
+ * with D3D row vectors: pitch is applied to the effect first, roll last. In
+ * three's column-vector Euler terms that is order 'ZYX'. Verified on real
+ * weapon CoGfx: with this order the effect's long axis lines up with the
+ * weapon handle both for yaw+rot only and for all three angles set.
  */
 export function attachToHook(
   root: any, // THREE.Object3D
@@ -36,7 +36,7 @@ export function attachToHook(
 
   if (spec.bindParent && attachPoint) {
     root.position.set(spec.hookOffset[0], spec.hookOffset[1], spec.hookOffset[2]);
-    root.rotation.set(spec.hookPitch, spec.hookYaw, spec.hookRot, 'ZXY');
+    root.rotation.set(spec.hookPitch, spec.hookYaw, spec.hookRot, 'ZYX');
     attachPoint.add(root);
     return;
   }

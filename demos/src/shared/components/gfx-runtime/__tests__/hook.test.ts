@@ -104,4 +104,20 @@ describe('attachToHook', () => {
     const x = new THREE.Vector3(1, 0, 0).applyQuaternion(runtimeRoot.quaternion);
     expect(x.toArray().map((v) => +v.toFixed(5) + 0)).toEqual([0, 0, -1]);
   });
+
+  it('applies hook pitch before yaw', () => {
+    const hook = new THREE.Group();
+    hook.name = 'HH_weapon';
+    const runtimeRoot = new THREE.Group();
+    attachToHook(runtimeRoot, {
+      hookName: 'HH_weapon',
+      hookOffset: [0, 0, 0],
+      hookYaw: Math.PI / 2, hookPitch: Math.PI / 2, hookRot: 0,
+      bindParent: true,
+    }, resolverFrom([hook]), new THREE.Group());
+    // D3D row vectors: (0,1,0) * RotX(90°) = (0,0,1), then * RotY(90°) = (1,0,0).
+    // Yaw first would give (0,0,1) instead.
+    const y = new THREE.Vector3(0, 1, 0).applyQuaternion(runtimeRoot.quaternion);
+    expect(y.toArray().map((v) => +v.toFixed(5) + 0)).toEqual([1, 0, 0]);
+  });
 });
