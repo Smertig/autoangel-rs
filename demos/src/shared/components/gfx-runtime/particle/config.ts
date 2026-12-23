@@ -5,6 +5,9 @@ import { buildCurvePath } from '../../gfx/util/curve';
 
 type ParticleBody = Extract<ElementBody, { kind: 'particle' }>;
 
+const halve = (size: readonly [number, number, number]): [number, number, number] =>
+  [size[0] / 2, size[1] / 2, size[2] / 2];
+
 function buildShapeCfg(emitter: ParticleBody['emitter']): ShapeCfg {
   const s = emitter.shape;
   switch (s.shape) {
@@ -13,7 +16,7 @@ function buildShapeCfg(emitter: ParticleBody['emitter']): ShapeCfg {
     case 'ellipsoid':
       return {
         kind: 'ellipsoid',
-        areaSize: s.area_size,
+        halfSize: halve(s.area_size),
         isSurface: emitter.is_surface ?? false,
         isAvgGen: s.is_avg_gen ?? false,
         alphaSeg: Math.max(1, s.alpha_seg ?? 10),
@@ -22,7 +25,7 @@ function buildShapeCfg(emitter: ParticleBody['emitter']): ShapeCfg {
     case 'cylinder':
       return {
         kind: 'cylinder',
-        areaSize: s.area_size,
+        halfSize: halve(s.area_size),
         isSurface: emitter.is_surface ?? false,
         isAvgGen: s.is_avg_gen ?? false,
         alphaSeg: Math.max(1, s.alpha_seg ?? 10),

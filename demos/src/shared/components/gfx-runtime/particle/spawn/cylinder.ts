@@ -15,7 +15,7 @@ interface Spawn {
 
 /**
  * GenTotal: rejection-sample the unit disk (x²+y² ≤ 1), z uniform in [-1, 1],
- * scale by areaSize, direction from the standard emission cone. Mirrors
+ * scale by halfSize, direction from the standard emission cone. Mirrors
  * A3DCylinderEmitter::GenTotal.
  *
  * Loop capped at 32 tries — hit probability per try is π/4 ≈ 0.785, so
@@ -31,7 +31,7 @@ function genTotal(cfg: SimConfig, shape: CylinderShape, rng: () => number): Spaw
     z = rng() * 2 - 1;
     if (x * x + y * y <= 1) break;
   }
-  const [ax, ay, az] = shape.areaSize;
+  const [ax, ay, az] = shape.halfSize;
   const moveDir = sampleConeDirection(EMIT_AXIS, cfg.angle, rng);
   return { pos: [x * ax, y * ay, z * az], moveDir };
 }
@@ -46,7 +46,7 @@ function genSurface(cfg: SimConfig, shape: CylinderShape, rng: () => number): Sp
   const vx = Math.cos(yaw);
   const vy = Math.sin(yaw);
   const z = rng() * 2 - 1;
-  const [ax, ay, az] = shape.areaSize;
+  const [ax, ay, az] = shape.halfSize;
   const moveDir = sampleConeDirection(EMIT_AXIS, cfg.angle, rng);
   return { pos: [vx * ax, vy * ay, z * az], moveDir };
 }
@@ -87,7 +87,7 @@ function genAverage(
   // the rng stream in surface mode. Accepted to keep tests ergonomic —
   // same choice as ellipsoid GenAverage.
   const ratio = shape.isSurface ? 1 : rng();
-  const [ax, ay, az] = shape.areaSize;
+  const [ax, ay, az] = shape.halfSize;
   const pos: [number, number, number] = [
     vx * ax * ratio,
     vy * ay * ratio,

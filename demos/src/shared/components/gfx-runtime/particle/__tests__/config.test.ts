@@ -69,7 +69,7 @@ describe('buildSimConfig', () => {
     const cfg = buildSimConfig(ellipsoidBody() as any, 1, 1);
     expect(cfg.shape).toMatchObject({
       kind: 'ellipsoid',
-      areaSize: [2, 3, 1],
+      halfSize: [1, 1.5, 0.5],
       isSurface: true,
       isAvgGen: false,
       alphaSeg: 8,
