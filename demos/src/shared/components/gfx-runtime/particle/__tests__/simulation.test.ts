@@ -55,6 +55,24 @@ describe('tickSim', () => {
     expect(alive).toBe(7);
   });
 
+  it('stops for good after emitLimit particles', () => {
+    const state = createSimState(0);
+    const cfg = makeCfg({ emissionRate: 100, quota: 5, emitLimit: 5, ttl: 0.1 });
+    tickSim(0.05, state, cfg, rng);
+    expect(state.alive.length).toBe(5);
+    tickSim(0.2, state, cfg, rng);
+    expect(state.alive.length).toBe(0);
+  });
+
+  it('replaces expired particles in the same tick', () => {
+    const state = createSimState(0);
+    const cfg = makeCfg({ emissionRate: 10, quota: 1, ttl: 0.1 });
+    for (let i = 0; i < 5; i++) {
+      tickSim(0.1, state, cfg, rng);
+      expect(state.alive.length).toBe(1);
+    }
+  });
+
   it('removes particles past their TTL', () => {
     const state = createSimState(0);
     const cfg = makeCfg({ emissionRate: 1000, quota: 10, ttl: 0.1 });
