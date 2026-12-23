@@ -38,6 +38,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -163,6 +164,7 @@
       "name": "Unnamed11",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -184,6 +186,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 0.5,
@@ -259,6 +262,7 @@
       "name": "Unnamed2",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -280,6 +284,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 0.5,
@@ -379,6 +384,7 @@
       "name": "Unnamed3",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -400,6 +406,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "bind": true,
         "enable_mat": false,
@@ -473,6 +480,7 @@
       "name": "Unnamed5",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -494,6 +502,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "bind": true,
         "enable_mat": false,
@@ -567,6 +576,7 @@
       "name": "Unnamed6",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -588,6 +598,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "bind": true,
         "enable_mat": false,
@@ -661,6 +672,7 @@
       "name": "Unnamed7",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -696,6 +708,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -821,6 +834,7 @@
       "name": "Unnamed8",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -842,6 +856,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 0.5,
@@ -917,6 +932,7 @@
       "name": "Unnamed9",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -938,6 +954,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "bind": false,
         "enable_mat": false,
@@ -1011,6 +1028,7 @@
       "name": "Unnamed12",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1032,6 +1050,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "bind": false,
         "enable_mat": false,
@@ -1105,6 +1124,7 @@
       "name": "Unnamed13",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1126,6 +1146,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "bind": false,
         "enable_mat": false,
@@ -1199,6 +1220,7 @@
       "name": "Unnamed14",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1220,6 +1242,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "bind": true,
         "enable_mat": false,
@@ -1293,6 +1316,7 @@
       "name": "Unnamed15",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1314,6 +1338,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "bind": true,
         "enable_mat": false,
@@ -1387,6 +1412,7 @@
       "name": "Unnamed17",
       "pixel_shader": null,
       "priority": 3,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1408,6 +1434,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "audio_event": null,
         "kind": "sound",
@@ -1461,6 +1488,7 @@
       "name": "Unnamed1",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1502,6 +1530,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -1641,6 +1670,7 @@
       "name": "Unnamed10",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1662,6 +1692,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "bind": false,
         "enable_mat": false,
@@ -1750,6 +1781,7 @@
       "name": "Unnamed16",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,

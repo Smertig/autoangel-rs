@@ -14,6 +14,7 @@
   "elements": [
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "kind": "unknown",
         "lines": [
@@ -78,6 +79,7 @@
         "texture": ""
       },
       "priority": 0,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
