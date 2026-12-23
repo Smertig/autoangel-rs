@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 import { readFileSync } from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
@@ -146,6 +146,11 @@ test('host and guest share a session through the relay', async ({ context }) => 
   });
   await host.keyboard.press('Escape');
 
+  // Collapsed button: guests, requests and the time of the last one.
+  await host.mouse.move(0, 0);
+  await expect(host.getByTestId('share-summary')).toHaveText(/^\d+ req · just now$/);
+  await expect(host.getByTestId('share-toggle')).toHaveScreenshot('host-toggle-live.png', SHOT);
+
   // Host opens another package: the guest is told and the new chip lights up.
   await openPackage(host, RIGHT_PCK);
   await expect(host.getByTestId('package-chip')).toHaveCount(2, { timeout: 15000 });
@@ -157,6 +162,40 @@ test('host and guest share a session through the relay', async ({ context }) => 
   await guest.getByRole('button', { name: 'Leave' }).click();
   await expect(host.getByTestId('share-guest-count')).toHaveCount(0);
   await expect(host.getByTestId('toast').last()).toHaveText(/Guest A disconnected/);
+});
+
+test('collapsed share button shows the session state', async ({ context }) => {
+  // Drives the host socket by hand instead of MockRelay to stop in each state.
+  let socket: WebSocketRoute | undefined;
+  await context.routeWebSocket(/\/room\/[^/]+\/host$/, (ws) => {
+    socket = ws;
+  });
+  const host = await context.newPage();
+  await preparePage(host);
+  await host.goto(gotoPath('/pck/'));
+  await expect(host.getByTestId('empty-drop-panel')).toBeVisible({ timeout: 15000 });
+  await openPackage(host, LEFT_PCK);
+  await expect(host.locator('[class*="treeItem"]').first()).toBeVisible({ timeout: 15000 });
+
+  const toggle = host.getByTestId('share-toggle');
+  const summary = host.getByTestId('share-summary');
+  await toggle.click();
+  await host.getByTestId('share-start').click();
+  await host.getByTestId('share-confirm-start').click();
+  await host.keyboard.press('Escape');
+  await host.mouse.move(0, 0);
+  await expect(summary).toHaveText('connecting…');
+  await expect(toggle).toHaveScreenshot('host-toggle-connecting.png', SHOT);
+
+  await expect.poll(() => socket).toBeDefined();
+  socket!.send(JSON.stringify({ t: 'ready', hostToken: 'mock-token' }));
+  await expect(summary).toHaveText('no requests yet');
+  await expect(toggle).toHaveScreenshot('host-toggle-no-requests.png', SHOT);
+
+  // Reconnect attempts get no answer, so the state stays.
+  await socket!.close();
+  await expect(summary).toHaveText('reconnecting…');
+  await expect(toggle).toHaveScreenshot('host-toggle-reconnecting.png', SHOT);
 });
 
 test('guest sees each step of joining a session', async ({ context }) => {

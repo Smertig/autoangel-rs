@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SharePanel } from '../SharePanel';
 import type { ShareHostState } from '../useShareHost';
 
@@ -105,7 +105,12 @@ describe('SharePanel', () => {
       status: 'active',
       roomCode: 'ABCDEFGHJKLMNPQR',
       shareUrl: 'https://example.com/pck/#share=ABCDEFGHJKLMNPQR',
-      stats: { startedAt: Date.now() - 754_000, requests: 148, bytesSent: 3 * 1024 * 1024 },
+      stats: {
+        startedAt: Date.now() - 754_000,
+        requests: 148,
+        bytesSent: 3 * 1024 * 1024,
+        lastRequestAt: Date.now(),
+      },
       guests: ['g1', 'g2'],
       guestLabels: { g1: 'Guest A', g2: 'Guest B' },
       activity: [
@@ -133,6 +138,33 @@ describe('SharePanel', () => {
     expect(screen.getAllByTestId('toast').map((t) => t.textContent)).toEqual([
       expect.stringContaining('Guest B connected'),
     ]);
+  });
+
+  it('summarizes requests on the collapsed button and keeps their age current', () => {
+    vi.useFakeTimers();
+    try {
+      const stats = { startedAt: Date.now(), requests: 0, bytesSent: 0, lastRequestAt: null };
+      const { rerender } = render(<SharePanel share={makeShare()} />);
+      expect(screen.queryByTestId('share-summary')).toBeNull();
+      const show = (overrides: Partial<ShareHostState>) => {
+        rerender(<SharePanel share={makeShare(overrides)} />);
+        return screen.getByTestId('share-summary').textContent;
+      };
+      const wait = (ms: number) => {
+        act(() => void vi.advanceTimersByTime(ms));
+        return screen.getByTestId('share-summary').textContent;
+      };
+
+      expect(show({ status: 'starting' })).toBe('connecting…');
+      expect(show({ status: 'active', stats })).toBe('no requests yet');
+      const used = { ...stats, requests: 12, lastRequestAt: Date.now() };
+      expect(show({ status: 'active', stats: used })).toBe('12 req · just now');
+      expect(wait(12_000)).toBe('12 req · 12s ago');
+      expect(wait(5 * 60_000)).toBe('12 req · 5m ago');
+      expect(show({ status: 'reconnecting', stats: used })).toBe('reconnecting…');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the plain live status when the relay does not report guests', () => {

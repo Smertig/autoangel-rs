@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ToastStack, useToasts } from '@shared/components/Toasts';
 import { useNow } from '@shared/hooks/useNow';
 import { formatSize } from '@shared/util/files';
+import { relativeTime } from '@shared/util/time';
 import type { ShareActivityEntry } from './relay';
 import type { ShareHostState } from './useShareHost';
 import styles from './SharePanel.module.css';
@@ -75,6 +76,17 @@ function statusText(share: ShareHostState, now: number): string {
   }
 }
 
+/** Second line of the toggle while sharing. */
+function toggleSummary(share: ShareHostState, now: number): string {
+  if (share.status === 'starting') return 'connecting…';
+  if (share.status === 'reconnecting') return 'reconnecting…';
+  if (!share.stats || share.stats.lastRequestAt === null) return 'no requests yet';
+  const { requests, lastRequestAt } = share.stats;
+  const secs = Math.floor((now - lastRequestAt) / 1000);
+  const ago = secs >= 5 && secs < 60 ? `${secs}s ago` : relativeTime(lastRequestAt, now);
+  return `${requests.toLocaleString()} req · ${ago}`;
+}
+
 function LogMessage({ entry }: { entry: ShareActivityEntry }) {
   const { text, meta } = describeActivity(entry);
   return (
@@ -110,7 +122,7 @@ export function SharePanel({
   const isActive =
     share.status === 'active' || share.status === 'starting' || share.status === 'reconnecting';
   const isReconnecting = share.status === 'reconnecting';
-  const now = useNow(open && isActive);
+  const now = useNow(isActive);
   const guestCount = share.status === 'active' ? (share.guests?.length ?? 0) : 0;
 
   // Announce guests joining or leaving; entries are newest-first with increasing ids.
@@ -226,6 +238,11 @@ export function SharePanel({
         {guestCount > 0 && (
           <span className={styles.badge} data-testid="share-guest-count">
             {guestCount}
+          </span>
+        )}
+        {isActive && (
+          <span className={styles.summary} data-testid="share-summary">
+            {toggleSummary(share, now)}
           </span>
         )}
       </button>

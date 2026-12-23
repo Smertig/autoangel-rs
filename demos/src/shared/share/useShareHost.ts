@@ -31,6 +31,8 @@ export interface ShareSessionStats {
   /** Guest requests answered, including failed ones. */
   requests: number;
   bytesSent: number;
+  /** When the last request was answered (epoch ms); `null` before the first one. */
+  lastRequestAt: number | null;
 }
 
 /** `Guest A`, …, `Guest Z`, `Guest AA`, … in order of first appearance. */
@@ -136,6 +138,7 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
             ...prev,
             requests: prev.requests + 1,
             bytesSent: prev.bytesSent + (entry.bytes ?? 0),
+            lastRequestAt: entry.at,
           },
         );
       }
@@ -236,7 +239,9 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
         // A failed initial start does not retry: there is no link anyone could be waiting on yet.
         const ok = await connect(relayUrl, undefined);
         if (ok === false) setStatus('error');
-        if (ok) setStats({ startedAt: Date.now(), requests: 0, bytesSent: 0 });
+        if (ok) {
+          setStats({ startedAt: Date.now(), requests: 0, bytesSent: 0, lastRequestAt: null });
+        }
       },
       stop() {
         teardown();

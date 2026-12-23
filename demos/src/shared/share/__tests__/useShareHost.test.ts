@@ -206,14 +206,15 @@ describe('useShareHost reconnect', () => {
     succeed();
     const { result } = render();
     await act(() => result.current.start());
+    expect(result.current.stats?.lastRequestAt).toBeNull();
     const at = Date.now();
     act(() => {
       hosts[0].opts.onActivity?.({ id: 1, at, action: 'request', bytes: 100, guest: 'g9' });
-      hosts[0].opts.onActivity?.({ id: 2, at, action: 'request_error', error: 'x' });
-      hosts[0].opts.onActivity?.({ id: 3, at, action: 'manifest_changed' });
+      hosts[0].opts.onActivity?.({ id: 2, at: at + 1, action: 'request_error', error: 'x' });
+      hosts[0].opts.onActivity?.({ id: 3, at: at + 2, action: 'manifest_changed' });
     });
     act(() => result.current.clearActivity());
-    expect(result.current.stats).toMatchObject({ requests: 2, bytesSent: 100 });
+    expect(result.current.stats).toMatchObject({ requests: 2, bytesSent: 100, lastRequestAt: at + 1 });
     expect(result.current.guestLabels).toEqual({ g9: 'Guest A' });
 
     act(() => result.current.stop());
