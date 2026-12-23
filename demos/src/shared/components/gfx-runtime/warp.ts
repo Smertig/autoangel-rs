@@ -1,5 +1,6 @@
 import type * as ThreeModule from 'three';
 import type { FramebufferTexture, Material, Mesh, Texture, WebGLRenderer } from 'three';
+import { appendToFragment } from './shader-patch';
 import type { GfxElement } from '../gfx/types';
 
 /** Kinds whose `warp` elements are drawn. */
@@ -8,14 +9,6 @@ const WARP_KINDS: ReadonlySet<string> = new Set(['particle', 'grid_decal_3d', 't
 /** A space-warp element the preview can't draw. */
 export function isUnsupportedWarp(element: Pick<GfxElement, 'warp' | 'body'>): boolean {
   return !!element.warp && !WARP_KINDS.has(element.body.kind);
-}
-
-/** Warp textures are vectors, not colors: keep them from being decoded as sRGB. */
-export function createWarpSource(source: Texture): Texture {
-  const raw = source.clone();
-  raw.colorSpace = '';
-  raw.needsUpdate = true;
-  return raw;
 }
 
 /** The canvas as it was before the first warp element of a frame. */
@@ -80,9 +73,7 @@ export function makeWarpSurface(
   material.blending = THREE.NoBlending;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uScene = uScene;
-    const end = shader.fragmentShader.lastIndexOf('}');
-    shader.fragmentShader = WARP_PARS + shader.fragmentShader.slice(0, end)
-      + `  gl_FragColor = warpScene(${texel}, ${strength});\n}\n`;
+    appendToFragment(shader, WARP_PARS, `gl_FragColor = warpScene(${texel}, ${strength});`);
   };
   material.customProgramCacheKey = () => `warp ${texel} ${strength}`;
   mesh.renderOrder = 1000; // after everything it may distort
