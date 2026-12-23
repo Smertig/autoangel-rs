@@ -141,13 +141,10 @@ function clTransAlphaOnly(
 }
 
 describe('tickSim affectors', () => {
-  // Spawn one particle with age 0 (no puff-stagger) so assertions can target
-  // exact ages. `emissionAcc=1, emissionRate=0` + `state.time>0.001` on the
-  // spawn tick avoids the initial puff-age randomisation.
+  // Spawn one particle with age 0, so assertions can target exact ages.
   function spawnOne(cfg: SimConfig) {
     const state = createSimState(0);
     state.emissionAcc = 1;
-    state.time = 1; // disables the puff-stagger branch
     tickSim(0.0001, state, cfg, rng);
     return state;
   }
