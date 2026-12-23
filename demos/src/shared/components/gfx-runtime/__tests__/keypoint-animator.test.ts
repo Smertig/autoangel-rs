@@ -116,4 +116,52 @@ describe('createKeypointAnimator', () => {
     expect(target.visible).toBe(true);
     expect(animator.finished()).toBe(false);
   });
+
+  it('moves along a curve for the length of the keypoint', () => {
+    const curve = ctrl({ kind: 'curve_move', calc_dir: false, vertices: [[5, 0, 0], [5, 1, 0], [5, 2, 0]] });
+    const { at, target } = animate([
+      kp(1000, { position: [9, 9, 9], controllers: [curve] }),
+      kp(-1, { controllers: [moveX] }),
+    ]);
+    at(0);
+    expect(target.position.toArray()).toEqual([5, 0, 0]);
+    at(500);
+    expect(target.position.y).toBeCloseTo(1);
+    expect(target.quaternion.w).toBe(1);
+    // The next keypoint goes on from the curve's end.
+    at(1500);
+    expect(target.position.x).toBeCloseTo(5.5);
+    expect(target.position.y).toBeCloseTo(2);
+  });
+
+  it('stays at the start of a curve in an endless keypoint', () => {
+    const curve = ctrl({ kind: 'curve_move', calc_dir: false, vertices: [[5, 0, 0], [5, 1, 0], [5, 2, 0]] });
+    const { at, target } = animate([kp(-1, { controllers: [curve] })]);
+    at(10000);
+    expect(target.position.toArray()).toEqual([5, 0, 0]);
+  });
+
+  it('orbits around a pivot carried along a curve', () => {
+    const curve = ctrl({ kind: 'curve_move', calc_dir: false, vertices: [[1, 0, 0], [1, 5, 0], [1, 10, 0]] });
+    const orbit = ctrl({ kind: 'revol', pos: [0, 0, 0], axis: [0, 0, 1], vel: Math.PI / 2, acc: 0 });
+    const { at, target } = animate([kp(1000, { position: [1, 0, 0], controllers: [curve, orbit] })]);
+    at(999.999);
+    // Curve offset (0, 10) moves the pivot, so a quarter turn gives (0, 11).
+    expect(target.position.x).toBeCloseTo(0, 2);
+    expect(target.position.y).toBeCloseTo(11, 2);
+  });
+
+  it.each([
+    ['level', [1, 0, 0]], ['backwards', [0, 0, -1]], ['up', [0, 1, 0]], ['down', [0, -1, 0]],
+    ['askew', [-0.6, 0.48, -0.64]],
+  ])('turns +Z along a curve with calc_dir: %s', (_name, d) => {
+    const vertices = [0, 1, 2].map((k) => (d as number[]).map((v) => v * k));
+    const { at, target } = animate([
+      kp(1000, { controllers: [ctrl({ kind: 'curve_move', calc_dir: true, vertices })] }),
+    ]);
+    at(400);
+    const z = new THREE.Vector3(0, 0, 1).applyQuaternion(target.quaternion);
+    z.toArray().forEach((v, k) => expect(v).toBeCloseTo((d as number[])[k], 5));
+    expect(target.quaternion.length()).toBeCloseTo(1, 5);
+  });
 });

@@ -21,7 +21,7 @@ describe('applyController', () => {
     const handled = applyController(
       wrap('color', { color_delta: [10, -20, 0, 0] }) as any,
       s,
-      { localMs: 500, dtMs: 0, noises: new Map() },
+      { localMs: 500, dtMs: 0, spanMs: 1000, noises: new Map() },
     );
     expect(handled).toBe(true);
     // ARGB format: 0xAARRGGBB. R=128+5=133, G=128-10=118, B=128.
@@ -37,7 +37,7 @@ describe('applyController', () => {
     applyController(
       wrap('color', { color_delta: [-50, -50, -50, 100] }) as any,
       s,
-      { localMs: 1000, dtMs: 0, noises: new Map() },
+      { localMs: 1000, dtMs: 0, spanMs: 1000, noises: new Map() },
     );
     // RGB stays at 0, alpha clamps to 255 (already at FF).
     expect(s.color & 0xff).toBe(0); // B
@@ -52,7 +52,7 @@ describe('applyController', () => {
     applyController(
       wrap('scale', { scale_delta: 2, min_scale: 0.5, max_scale: 4 }) as any,
       s,
-      { localMs: 500, dtMs: 0, noises: new Map() },
+      { localMs: 500, dtMs: 0, spanMs: 1000, noises: new Map() },
     );
     // 1 + 2 * 0.5 = 2 (within range)
     expect(s.scale).toBe(2);
@@ -61,7 +61,7 @@ describe('applyController', () => {
     applyController(
       wrap('scale', { scale_delta: 100, min_scale: 0.5, max_scale: 4 }) as any,
       s,
-      { localMs: 1000, dtMs: 0, noises: new Map() },
+      { localMs: 1000, dtMs: 0, spanMs: 1000, noises: new Map() },
     );
     expect(s.scale).toBe(4); // clamped to max
   });
@@ -80,14 +80,14 @@ describe('applyController', () => {
     // At 500 ms (mid first segment) → halfway between red and green.
     const s1 = fresh();
     s1.color = 0;
-    applyController(ctrl as any, s1, { localMs: 500, dtMs: 0, noises: new Map() });
+    applyController(ctrl as any, s1, { localMs: 500, dtMs: 0, spanMs: 1000, noises: new Map() });
     // 127.5 → rounds to 128 on both channels (Math.round half-up).
     expect((s1.color >>> 16) & 0xff).toBe(128); // R halfway
     expect((s1.color >>> 8) & 0xff).toBe(128);  // G halfway
 
     // At 1250 ms (mid second segment) → halfway between green and blue.
     const s2 = fresh();
-    applyController(ctrl as any, s2, { localMs: 1250, dtMs: 0, noises: new Map() });
+    applyController(ctrl as any, s2, { localMs: 1250, dtMs: 0, spanMs: 1000, noises: new Map() });
     expect((s2.color >>> 16) & 0xff).toBe(0);
     expect((s2.color >>> 8) & 0xff).toBe(128);  // G halfway
     expect(s2.color & 0xff).toBe(128);          // B halfway
@@ -102,7 +102,7 @@ describe('applyController', () => {
     });
     const s = fresh();
     s.color = 0xFFFF8040;
-    applyController(ctrl as any, s, { localMs: 500, dtMs: 0, noises: new Map() });
+    applyController(ctrl as any, s, { localMs: 500, dtMs: 0, spanMs: 1000, noises: new Map() });
     // 255 → 0 at t=0.5 is 127.5 → Math.round = 128.
     expect((s.color >>> 24) & 0xff).toBe(128); // alpha halfway
     expect((s.color >>> 16) & 0xff).toBe(0xFF); // RGB untouched
@@ -117,18 +117,18 @@ describe('applyController', () => {
       trans_times_ms: [1000, 500],
     });
     const s = fresh();
-    applyController(ctrl as any, s, { localMs: 500, dtMs: 0, noises: new Map() });
+    applyController(ctrl as any, s, { localMs: 500, dtMs: 0, spanMs: 1000, noises: new Map() });
     expect(s.scale).toBeCloseTo(1.5);  // halfway 1→2
 
     const s2 = fresh();
-    applyController(ctrl as any, s2, { localMs: 1250, dtMs: 0, noises: new Map() });
+    applyController(ctrl as any, s2, { localMs: 1250, dtMs: 0, spanMs: 1000, noises: new Map() });
     expect(s2.scale).toBeCloseTo(1.25); // halfway 2→0.5
   });
 
   it('rot_axis: turns the orientation along with the position', () => {
     const s: CtrlState = { ...fresh(), position: [1, 0, 0], direction: [0, 0, 0, 1] };
     const ctrl = wrap('rot_axis', { pos: [0, 0, 0], axis: [0, 1, 0], vel: Math.PI / 2, acc: 0 });
-    applyController(ctrl as any, s, { localMs: 1000, dtMs: 1000, noises: new Map() });
+    applyController(ctrl as any, s, { localMs: 1000, dtMs: 1000, spanMs: 1000, noises: new Map() });
     expect(s.position[2]).toBeCloseTo(-1);
     expect(s.direction![1]).toBeCloseTo(Math.SQRT1_2);
     expect(s.direction![3]).toBeCloseTo(Math.SQRT1_2);
@@ -141,7 +141,7 @@ describe('applyController', () => {
     };
     const at = (localMs: number) => {
       const s = fresh();
-      applyController(ctrl as any, s, { localMs, dtMs: 16, noises: new Map() });
+      applyController(ctrl as any, s, { localMs, dtMs: 16, spanMs: 1000, noises: new Map() });
       return s.scale;
     };
     expect(at(500)).toBe(1);
@@ -156,7 +156,7 @@ describe('applyController', () => {
     const s = fresh();
     const noises = new Map();
     const at = (localMs: number) => {
-      applyController(ctrl, s, { localMs, dtMs: 16, noises });
+      applyController(ctrl, s, { localMs, dtMs: 16, spanMs: 1000, noises });
       return s.scaleNoise;
     };
     const values = [0, 130, 270, 410].map(at);
@@ -173,7 +173,7 @@ describe('applyController', () => {
     const alphas = [0, 130, 270, 410].map((localMs) => {
       const s = fresh();
       applyController(wrap('cl_noise', { noise, base_color: 0x80102030 }) as any, s,
-        { localMs, dtMs: 16, noises: new Map() });
+        { localMs, dtMs: 16, spanMs: 1000, noises: new Map() });
       expect(s.color & 0xffffff).toBe(0x102030);
       return s.color >>> 24;
     });
@@ -183,15 +183,15 @@ describe('applyController', () => {
     }
     const opaque = fresh();
     applyController(wrap('cl_noise', { noise, base_color: 0xff102030 }) as any, opaque,
-      { localMs: 130, dtMs: 16, noises: new Map() });
+      { localMs: 130, dtMs: 16, spanMs: 1000, noises: new Map() });
     expect(opaque.color).toBe(0xff102030);
   });
 
   it('returns false for still-deferred kinds', () => {
-    const deferred = ['curve_move', 'noise_base', 'unknown'];
+    const deferred = ['noise_base', 'unknown'];
     for (const kind of deferred) {
       const s = fresh();
-      const handled = applyController(wrap(kind, {}) as any, s, { localMs: 0, dtMs: 0, noises: new Map() });
+      const handled = applyController(wrap(kind, {}) as any, s, { localMs: 0, dtMs: 0, spanMs: 1000, noises: new Map() });
       expect(handled).toBe(false);
     }
   });

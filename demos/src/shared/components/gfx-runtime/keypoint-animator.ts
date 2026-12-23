@@ -2,7 +2,7 @@ import type { Object3D } from 'three';
 import { applyController, type CtrlState } from '../gfx/util/controllers';
 import { argbLerp } from '../gfx/util/argb';
 import { applyKeypointTransform, type Sample } from '../gfx/util/keypointApply';
-import { lerp } from '../gfx/util/math';
+import { lerp, slerp } from '../gfx/util/math';
 import type { Noise } from '../gfx/util/noise';
 import { repeatPasses } from './duration';
 import type { GfxElement } from '../../../types/autoangel';
@@ -79,7 +79,8 @@ export function createKeypointAnimator(
   const process = (kp: KeyPoint, toMs: number) => {
     state.color = baseColor;
     state.scale = baseScale;
-    const frame = { localMs: toMs, dtMs: toMs - localMs, noises };
+    const spanMs = kp.time_span === -1 ? Infinity : kp.time_span;
+    const frame = { localMs: toMs, dtMs: toMs - localMs, spanMs, noises };
     for (const ctrl of kp.controllers) applyController(ctrl, state, frame);
     localMs = toMs;
   };
@@ -158,20 +159,4 @@ export function createKeypointAnimator(
     passMs: () => passMs,
     finished: () => pass >= passes,
   };
-}
-
-type Quat = [number, number, number, number];
-
-function slerp(a: Readonly<Quat>, b: Readonly<Quat>, t: number): Quat {
-  let cos = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-  const sign = cos < 0 ? -1 : 1;
-  cos *= sign;
-  let ka = 1 - t, kb = t;
-  if (cos < 0.9995) {
-    const angle = Math.acos(cos);
-    ka = Math.sin(ka * angle) / Math.sin(angle);
-    kb = Math.sin(kb * angle) / Math.sin(angle);
-  }
-  kb *= sign;
-  return [0, 1, 2, 3].map((i) => a[i] * ka + b[i] * kb) as Quat;
 }

@@ -63,13 +63,13 @@ export interface SimConfig {
    * (all shipped fixtures).
    */
   affectors: readonly KpController[];
-  /** Precomputed: any `move`/`rot`/`centri_move`/`rot_axis`/`revol` present.
+  /** Precomputed: any `move`/`rot`/`centri_move`/`curve_move`/`rot_axis`/`revol` present.
    *  Skips position/rad2d seed+writeback when false. */
   hasMotionAffector: boolean;
 }
 
 const MOTION_KINDS: ReadonlySet<string> = new Set([
-  'move', 'rot', 'centri_move', 'rot_axis', 'revol',
+  'move', 'rot', 'centri_move', 'curve_move', 'rot_axis', 'revol',
 ]);
 
 export function hasMotionAffector(affectors: readonly KpController[]): boolean {
@@ -226,7 +226,7 @@ const scratchCtrl: CtrlState = {
 };
 // Reused across every (particle, affector) pair — avoids per-call object
 // literal allocation in the `applyController` hot path.
-const scratchCtx: ApplyContext = { localMs: 0, dtMs: 0, noises: new Map() };
+const scratchCtx: ApplyContext = { localMs: 0, dtMs: 0, spanMs: 0, noises: new Map() };
 
 function applyAffectors(state: SimState, cfg: SimConfig, dtSec: number): void {
   const affectors = cfg.affectors;

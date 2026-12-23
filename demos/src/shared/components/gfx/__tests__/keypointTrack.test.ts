@@ -23,8 +23,8 @@ describe('summarizeTrack', () => {
   });
 
   it('records unhandled controller kinds', () => {
-    const ctrl = { start_time: 0, end_time: -1, body: { kind: 'curve_move', calc_dir: false, vertices: [] } };
+    const ctrl = { start_time: 0, end_time: -1, body: { kind: 'unknown' } };
     const t = summarizeTrack({ start_time: 0, keypoints: [kp(100, [ctrl])] });
-    expect([...t.unhandledKinds]).toEqual(['curve_move']);
+    expect([...t.unhandledKinds]).toEqual(['unknown']);
   });
 });

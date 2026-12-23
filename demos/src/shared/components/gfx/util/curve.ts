@@ -1,4 +1,4 @@
-import { normalizeInPlace } from './math';
+import { cross, normalizeInPlace, slerp, type Quat } from './math';
 
 export type Vec3 = [number, number, number];
 
@@ -63,13 +63,63 @@ export function buildCurvePath(vertices: readonly Vec3[]): CurvePath {
   return { points, ratios: lengths.map((l) => l / total) };
 }
 
-/** Mirrors A3DGFXCtrlCurveMove::GetInterpPoint; `dir` is the segment's direction. */
-export function samplePath({ points, ratios }: CurvePath, ratio: number): { pos: Vec3; dir: Vec3 } {
+/** Segment of the path at `ratio` and the position within it (0..1). */
+function findSegment({ points, ratios }: CurvePath, ratio: number): { i: number; t: number } {
   let i = 0;
   while (i < points.length - 2 && ratio > ratios[i + 1]) i++;
   const span = ratios[i + 1] - ratios[i];
-  const t = span > 0 ? Math.min(1, (ratio - ratios[i]) / span) : 0;
+  return { i, t: span > 0 ? Math.min(1, (ratio - ratios[i]) / span) : 0 };
+}
+
+function segmentDir({ points }: CurvePath, i: number): Vec3 {
   const dir = combine(points[i + 1], 1, points[i], -1);
   normalizeInPlace(dir);
-  return { pos: combine(points[i], 1 - t, points[i + 1], t), dir };
+  return dir;
+}
+
+/** Mirrors A3DGFXCtrlCurveMove::GetInterpPoint; `dir` is the segment's direction. */
+export function samplePath(path: CurvePath, ratio: number): { pos: Vec3; dir: Vec3 } {
+  const { i, t } = findSegment(path, ratio);
+  return { pos: combine(path.points[i], 1 - t, path.points[i + 1], t), dir: segmentDir(path, i) };
+}
+
+/** Orientation along the path: turns from each segment's direction to the next one's. */
+export function samplePathOrientation(path: CurvePath, ratio: number): Quat {
+  const { i, t } = findSegment(path, ratio);
+  const next = Math.min(i + 1, path.points.length - 2);
+  return slerp(lookAlong(segmentDir(path, i)), lookAlong(segmentDir(path, next)), t);
+}
+
+/** Rotation that points +Z along `dir` and keeps +X level (engine `_build_matrix`). */
+function lookAlong(dir: Vec3): Quat {
+  let x: Vec3, y: Vec3;
+  if (Math.abs(dir[1]) > 0.999) {
+    y = cross(dir, [1, 0, 0]);
+    normalizeInPlace(y);
+    x = cross(y, dir);
+  } else {
+    x = cross([0, 1, 0], dir);
+    normalizeInPlace(x);
+    y = cross(dir, x);
+  }
+  return quatFromAxes(x, y, dir);
+}
+
+/** Rotation that takes the coordinate axes to `x`, `y` and `z`. */
+function quatFromAxes(x: Vec3, y: Vec3, z: Vec3): Quat {
+  const trace = x[0] + y[1] + z[2];
+  if (trace > 0) {
+    const s = 2 * Math.sqrt(1 + trace);
+    return [(y[2] - z[1]) / s, (z[0] - x[2]) / s, (x[1] - y[0]) / s, s / 4];
+  }
+  if (x[0] > y[1] && x[0] > z[2]) {
+    const s = 2 * Math.sqrt(1 + x[0] - y[1] - z[2]);
+    return [s / 4, (y[0] + x[1]) / s, (z[0] + x[2]) / s, (y[2] - z[1]) / s];
+  }
+  if (y[1] > z[2]) {
+    const s = 2 * Math.sqrt(1 + y[1] - x[0] - z[2]);
+    return [(y[0] + x[1]) / s, s / 4, (z[1] + y[2]) / s, (z[0] - x[2]) / s];
+  }
+  const s = 2 * Math.sqrt(1 + z[2] - x[0] - y[1]);
+  return [(z[0] + x[2]) / s, (z[1] + y[2]) / s, s / 4, (x[1] - y[0]) / s];
 }

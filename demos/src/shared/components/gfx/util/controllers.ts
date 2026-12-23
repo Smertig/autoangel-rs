@@ -1,5 +1,6 @@
 import type { NoiseCtrl } from '../../../../types/autoangel';
 import { argbLerp } from './argb';
+import { buildCurvePath, samplePath, samplePathOrientation, type CurvePath } from './curve';
 import { clamp, clamp8, lerp } from './math';
 import { createNoise, type Noise } from './noise';
 import type { HandledCtrlKind, KpController, KpCtrlBody } from './gfxTypes';
@@ -10,7 +11,7 @@ export type { KpController, KpCtrlBody } from './gfxTypes';
 /** CtrlType kinds for which `applyController` has a real implementation. */
 export const HANDLED_CTRL_KINDS: ReadonlySet<HandledCtrlKind> = new Set<HandledCtrlKind>([
   'color', 'scale', 'cl_trans', 'scale_trans',
-  'move', 'rot', 'centri_move',
+  'move', 'rot', 'centri_move', 'curve_move',
   'rot_axis', 'revol',
   'cl_noise', 'sca_noise',
 ]);
@@ -30,7 +31,7 @@ export interface CtrlState {
    * follows the Move-translated frame rather than the world-static pivot.
    */
   axisOff: [number, number, number];
-  /** Orientation (x, y, z, w), turned by `rot_axis`. Absent for particles:
+  /** Orientation (x, y, z, w), turned by `rot_axis` and `curve_move`. Absent for particles:
    *  they render with a single Z-axis angle (`rad2d`), not a full frame. */
   direction?: [number, number, number, number];
 }
@@ -45,6 +46,9 @@ export interface ApplyContext {
    * controllers contribute nothing at a single sample.
    */
   dtMs: number;
+  /** Length of the keypoint, `Infinity` if it is held forever. The engine
+   *  leaves it 0 for particle affectors. */
+  spanMs: number;
   /** Random curves of the noise controllers, created on first use. The owner
    *  starts with an empty map and replaces it on every repeat. */
   noises: Map<KpController, Noise>;
@@ -76,6 +80,7 @@ export function applyController(
     case 'move':        return applyMove(body, state, ctx);
     case 'rot':         return applyRot(body, state, ctx);
     case 'centri_move': return applyCentriMove(body, state, ctx);
+    case 'curve_move':  applyCurveMove(body, state, ctx); return true;
     case 'rot_axis':    return applyRotAxis(body, state, ctx);
     case 'revol':       return applyAxisRotation(body, state, ctx);
 
@@ -83,7 +88,6 @@ export function applyController(
     case 'sca_noise':   state.scaleNoise = noiseAt(ctrl, body.noise, ctx); return true;
 
     // Deferred — explicit no-op so the dispatcher is exhaustive.
-    case 'curve_move':  return false;  // TODO(ctrl-curve-move): position along cubic bezier
     case 'noise_base':  return false;  // TODO(ctrl-noise-base): shared perlin source
     case 'unknown':     return false;  // forward-compat fallback (CtrlType 113 etc)
   }
@@ -242,6 +246,26 @@ function applyCentriMove(
     s.position[2] += dz * inv * d;
   }
   return true;
+}
+
+const curvePaths = new WeakMap<object, CurvePath>();
+
+/** Puts the element on the curve, whose end it reaches with the keypoint's. */
+function applyCurveMove(
+  body: Extract<KpCtrlBody, { kind: 'curve_move' }>,
+  s: CtrlState,
+  ctx: ApplyContext,
+): void {
+  let path = curvePaths.get(body);
+  if (!path) curvePaths.set(body, path = buildCurvePath(body.vertices));
+  if (path.points.length === 0) return;
+  const ratio = ctx.spanMs > 0 ? Math.min(1, ctx.localMs / ctx.spanMs) : 1;
+  const { pos } = samplePath(path, ratio);
+  for (let k = 0; k < 3; k++) {
+    s.axisOff[k] += pos[k] - s.position[k];
+    s.position[k] = pos[k];
+  }
+  if (body.calc_dir && s.direction) s.direction = samplePathOrientation(path, ratio);
 }
 
 /**
