@@ -66,7 +66,7 @@ describe('model elements', () => {
   it('takes color, opacity and scale from the keypoint', () => {
     const { runtime, mesh } = spawn({}, { color: 0x80ff8000, scale: 2 }, { alpha: { value: 0.5 } });
     runtime.tick(0.1);
-    expect(mesh.material.color.getHex()).toBe(0xff8000);
+    expect(mesh.material.color.toArray()).toEqual([1, 128 / 255, 0]);
     expect(mesh.material.opacity).toBeCloseTo(0.25, 2);
     expect(mesh.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(2);
   });

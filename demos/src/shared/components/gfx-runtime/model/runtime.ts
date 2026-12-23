@@ -5,6 +5,7 @@ import { createAnimatedGroupPair } from '../animated-group';
 import { decalBlendingProps } from '../decal/blend';
 import { keyPointsDurationSec, type DurationContext, type DurationElement } from '../duration';
 import { createNoopRuntime } from '../noop';
+import { writeStoredColors } from '../shader-patch';
 import type { ElementBody } from '../../gfx/types';
 import type { GfxElementRuntime, SpawnOpts } from '../types';
 
@@ -49,6 +50,7 @@ export function spawnModelRuntime(body: ModelBody, opts: SpawnOpts): GfxElementR
       alphaTest: body.alpha_cmp ? ALPHA_REF : 0,
       ...decalBlendingProps(element.src_blend, element.dest_blend, THREE),
     });
+    writeStoredColors(material);
     mesh.material = material as Material;
     materials.push(material);
     if (mesh.isSkinnedMesh) skinned.push(mesh);
@@ -76,7 +78,7 @@ export function spawnModelRuntime(body: ModelBody, opts: SpawnOpts): GfxElementR
       const sample = animator?.tickTo(elapsedMs, animated);
       const [r, g, b, a] = argbChannels(sample?.color ?? 0xffffffff);
       for (const material of materials) {
-        material.color.setRGB(r, g, b, THREE.SRGBColorSpace);
+        material.color.setRGB(r, g, b);
         material.opacity = a * (opts.alpha?.value ?? 1);
       }
       mixer?.update(dt * opts.gfxSpeed);

@@ -2,6 +2,7 @@ import type { Object3D, Texture, Vector2 } from 'three';
 import type { Sample } from '../../gfx/util/keypointApply';
 import { decalBlendingProps } from './blend';
 import { createElementTexture, type ElementTexture } from '../element-texture';
+import { writeStoredColors } from '../shader-patch';
 import { makeWarpSurface, SCREEN_WARP_GLSL } from '../warp';
 import type { ElementBody, GfxElement } from '../../gfx/types';
 
@@ -30,8 +31,10 @@ export interface DecalMesh {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function offsetSpriteDepth(material: any, uZOffset: { value: number }): void {
+  const patch = material.onBeforeCompile;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  material.onBeforeCompile = (shader: any) => {
+  material.onBeforeCompile = (shader: any, renderer: any) => {
+    patch.call(material, shader, renderer);
     shader.uniforms.uZOffset = uZOffset;
     shader.vertexShader = `uniform float uZOffset;\n${shader.vertexShader}`.replace(
       '#include <logdepthbuf_vertex>',
@@ -96,6 +99,7 @@ export function createDecalMesh(
     depthWrite: false,
     ...decalBlendingProps(element.src_blend, element.dest_blend, THREE),
   });
+  writeStoredColors(material);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const geometries: any[] = [];

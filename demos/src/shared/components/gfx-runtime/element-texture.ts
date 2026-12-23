@@ -1,6 +1,5 @@
 import type { Texture } from 'three';
 import { sampleAtlasFrame } from '../gfx/util/atlas';
-import { createRawTexture } from './shader-patch';
 import type { GfxElement } from '../../../types/autoangel';
 
 export interface ElementTexture {
@@ -27,12 +26,6 @@ export function createElementTexture(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   three: any,
 ): ElementTexture {
-  if (element.warp) {
-    // Warp textures are vectors.
-    const raw = createRawTexture(source);
-    const texture = createElementTexture(raw, { ...element, warp: 0 }, three);
-    return { ...texture, dispose() { texture.dispose(); raw.dispose(); } };
-  }
   const rows = Math.max(1, element.tex_row);
   const cols = Math.max(1, element.tex_col);
   const { tile_mode, tex_speed, u_reverse, v_reverse, uv_exchg } = element;

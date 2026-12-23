@@ -2,6 +2,7 @@ import type { BufferAttribute, Mesh, Texture } from 'three';
 import type { Sample } from '../../gfx/util/keypointApply';
 import { decalBlendingProps } from '../decal/blend';
 import { createElementTexture, type ElementTexture } from '../element-texture';
+import { writeStoredColors } from '../shader-patch';
 import { makeWarpSurface } from '../warp';
 import { argbChannels, argbLerp } from '../../gfx/util/argb';
 import { lerp } from '../../gfx/util/math';
@@ -51,6 +52,7 @@ export function createGridDecalMesh(
     vertexColors: true,
     ...decalBlendingProps(element.src_blend, element.dest_blend, THREE),
   });
+  writeStoredColors(material);
   if (degenerate) material.visible = false;
 
   const geometry = new THREE.BufferGeometry();

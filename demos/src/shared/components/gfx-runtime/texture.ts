@@ -1,5 +1,6 @@
 import { ENGINE_PATH_PREFIXES } from '../gfx/util/resolveEnginePath';
 import { loadThreeTexture } from '@shared/components/model-viewer/internal/texture';
+import { getThree } from '@shared/components/model-viewer/internal/three';
 import type { AutoangelModule } from '../../../types/autoangel';
 import type { PreloadedTexture } from '@shared/components/gfx-runtime/types';
 import type { PackageView } from '@shared/package';
@@ -13,17 +14,16 @@ export function resolveTexturePath(texFile: string, pkg: PackageView): string | 
   return pkg.resolveEngine(texFile, ENGINE_PATH_PREFIXES.textures);
 }
 
-/**
- * Thin composition of the existing `loadThreeTexture` helper; kept here
- * so the particle preview doesn't import from `model-viewer/internal`
- * directly (keeps the dependency graph tidy).
- */
+/** Load a texture with its colors as stored in the file: the engine doesn't
+ *  gamma-correct GFX. Their materials need `writeStoredColors`. */
 export async function loadParticleTexture(
   wasm: AutoangelModule,
   data: Uint8Array,
   texFile: string,
 ): Promise<unknown | null> {
-  return loadThreeTexture(wasm, data, texFile);
+  const texture = await loadThreeTexture(wasm, data, texFile);
+  if (texture) texture.colorSpace = getThree().THREE.NoColorSpace;
+  return texture;
 }
 
 /** Look up a preloaded texture for the given element. Warns and returns null

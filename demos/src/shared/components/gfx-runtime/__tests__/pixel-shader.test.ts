@@ -54,9 +54,8 @@ function spawn(pixel_shader: unknown, elementOver: object = {}, opts: object = {
     pixel_shader, ...elementOver,
   } as any;
   const base = minimalSpawnOpts(THREE, { element, ...opts });
-  const tex = () => Object.assign(new THREE.Texture(), { colorSpace: THREE.SRGBColorSpace });
-  base.preloadedTextures.set('gfx/textures/test.dds', tex());
-  const noise = tex();
+  base.preloadedTextures.set('gfx/textures/test.dds', new THREE.Texture());
+  const noise = new THREE.Texture();
   const resolve = base.pkg.resolveEngine;
   base.preloadedTextures.set('gfx/textures/noise.dds', noise);
   base.pkg = { ...base.pkg, resolveEngine: (p: string, x: any) => (p === 'noise.dds' ? 'gfx/textures/noise.dds' : resolve(p, x)) };
@@ -74,10 +73,9 @@ const keypoint = (time_span: number) => ({
 });
 
 describe('elements with a pixel shader', () => {
-  it('reads the shader texture as repeating raw data and frees only its own copy', () => {
+  it('reads the shader texture as repeating and frees only its own copy', () => {
     const { runtime, shader, noise } = spawn(dissolve());
     const mask = shader.uniforms.uShaderTex.value;
-    expect(mask.colorSpace).toBe(THREE.NoColorSpace);
     expect(mask.wrapS).toBe(THREE.RepeatWrapping);
     let freed = 0;
     mask.addEventListener('dispose', () => { freed++; });
@@ -141,14 +139,7 @@ describe('flowing elements', () => {
     runtime.tick(4.5);
     expect(shader.uniforms.uConst.value[0].toArray()).toEqual([0.5, 0.5, 0.5, 0]);
     expect(shader.uniforms.uConst.value[1].x).toBe(1);
-    // Coordinates must not be decoded as colors, not even before filtering.
-    const own = shader.uniforms.uOwnTex.value;
-    expect(own.colorSpace).toBe(THREE.NoColorSpace);
-    expect(own.source).toBe(material.map.source);
-    let freed = false;
-    own.addEventListener('dispose', () => { freed = true; });
-    runtime.dispose();
-    expect(freed).toBe(true);
+    expect(shader.uniforms.uOwnTex.value).toBe(material.map);
   });
 });
 

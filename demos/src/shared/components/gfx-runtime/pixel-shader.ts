@@ -1,6 +1,6 @@
 import type { Material, Mesh, MeshBasicMaterial, ShaderMaterial, Texture } from 'three';
 import { createKeypointAnimator } from './keypoint-animator';
-import { appendToFragment, createRawTexture } from './shader-patch';
+import { appendToFragment } from './shader-patch';
 import { resolvePreloadedTexture } from './texture';
 import type { GfxElement } from '../gfx/types';
 import type { GfxElementRuntime, SpawnOpts } from './types';
@@ -110,7 +110,8 @@ export function withPixelShader(runtime: GfxElementRuntime, opts: SpawnOpts): Gf
     ? resolvePreloadedTexture(file, opts.pkg, opts.preloadedTextures, 'pixel shader') : null;
   if (!source) return runtime;
 
-  const mask = createRawTexture(source as Texture);
+  const mask = (source as Texture).clone();
+  mask.needsUpdate = true;
   mask.wrapS = mask.wrapT = opts.three.RepeatWrapping;
   const consts = element.pixel_shader!.consts.filter((c) => c.index >= 0 && c.index < CONST_COUNT);
   const uConst = { value: Array.from({ length: CONST_COUNT }, () => new opts.three.Vector4()) };
@@ -120,7 +121,6 @@ export function withPixelShader(runtime: GfxElementRuntime, opts: SpawnOpts): Gf
   update(0);
 
   const body = shaderBody(element)!;
-  const textures = [mask];
   for (const material of materials) {
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
@@ -128,12 +128,9 @@ export function withPixelShader(runtime: GfxElementRuntime, opts: SpawnOpts): Gf
     const [map, uv]: [Texture, string] = 'isShaderMaterial' in material
       ? [(material as ShaderMaterial).uniforms.uTex.value, 'vUv']
       : [(material as MeshBasicMaterial).map!, 'vMapUv'];
-    // Never uploaded for the shaders that don't read it.
-    const ownTex = createRawTexture(map);
-    textures.push(ownTex);
     material.onBeforeCompile = (shader, renderer) => {
       patch.call(material, shader, renderer);
-      shader.uniforms.uOwnTex = { value: ownTex };
+      shader.uniforms.uOwnTex = { value: map };
       shader.uniforms.uShaderTex = { value: mask };
       shader.uniforms.uConst = uConst;
       appendToFragment(
@@ -161,7 +158,7 @@ export function withPixelShader(runtime: GfxElementRuntime, opts: SpawnOpts): Gf
     },
     dispose() {
       runtime.dispose();
-      for (const texture of textures) texture.dispose();
+      mask.dispose();
     },
   };
 }
