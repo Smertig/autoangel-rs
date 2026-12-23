@@ -8,7 +8,7 @@ function fakeEvent(overrides: Partial<AnimEvent> = {}): AnimEvent {
     type: 100, filePath: 'a.gfx', startTime: 500, timeSpan: 1000,
     once: false, hookName: '', hookOffset: [0, 0, 0],
     hookYaw: 0, hookPitch: 0, hookRot: 0,
-    bindParent: true, gfxScale: 1, gfxSpeed: 1,
+    bindParent: true, gfxScale: 1, gfxSpeed: 1, gfxAlpha: 1,
     ...overrides,
   };
 }

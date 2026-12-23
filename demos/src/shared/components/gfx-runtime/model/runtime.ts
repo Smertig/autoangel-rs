@@ -79,7 +79,7 @@ export function spawnModelRuntime(body: ModelBody, opts: SpawnOpts): GfxElementR
       const [r, g, b, a] = argbChannels(sample?.color ?? 0xffffffff);
       for (const material of materials) {
         material.color.setRGB(r, g, b);
-        material.opacity = a * (opts.alpha?.value ?? 1);
+        material.opacity = Math.min(1, a * (opts.alpha?.value ?? 1));
       }
       mixer?.update(dt * opts.gfxSpeed);
     },

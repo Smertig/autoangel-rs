@@ -29,7 +29,8 @@ export interface SpawnOpts {
    *  `dummy_ele` here. Undefined = particles with a dummy stay hidden. */
   siblings?: readonly GfxElement[];
   /** Opacity of the enclosing GFX, updated by its owner every tick and shared
-   *  with nested spawns. Undefined = opaque. */
+   *  with nested spawns. Undefined = opaque. Above 1 it brightens faded
+   *  colors, but no color gets more than opaque. */
   alpha?: { readonly value: number };
   /** The particle a trail cloned from a `dummy_ele` follows, updated like
    *  `alpha`. It replaces the trail's own keypoint color and scale. */

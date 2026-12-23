@@ -293,6 +293,6 @@ void main() {
   if (uHasTex == 1) {
     tex = texture2D(uTex, vUv);
   }
-  gl_FragColor = vec4(tex.rgb * vColor, tex.a * vAlpha * uAlpha);
+  gl_FragColor = vec4(tex.rgb * vColor, tex.a * min(1.0, vAlpha * uAlpha));
 }
 `;

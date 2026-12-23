@@ -174,7 +174,7 @@ export function createGridDecalMesh(
     }
 
     const [sR, sG, sB, kpA] = argbChannels(s.color);
-    const sA = kpA * alpha;
+    const sA = Math.min(1, kpA * alpha);
 
     // KP RGB modulates per-vertex RGB; per-vertex alpha is unmodulated, KP
     // alpha drives material.opacity and the draw-skip threshold below.

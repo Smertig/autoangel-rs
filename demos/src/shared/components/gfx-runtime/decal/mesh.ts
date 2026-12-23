@@ -206,7 +206,7 @@ export function createDecalMesh(
       object3D.rotateZ(rad2d);
     },
     writeFrame(sample, localMs, alpha = 1) {
-      const a = ((sample.color >>> 24) & 0xff) / 255 * alpha;
+      const a = Math.min(1, ((sample.color >>> 24) & 0xff) / 255 * alpha);
       const r = ((sample.color >>> 16) & 0xff) / 255;
       const g = ((sample.color >>> 8) & 0xff) / 255;
       const b = (sample.color & 0xff) / 255;

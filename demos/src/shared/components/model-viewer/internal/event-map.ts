@@ -15,6 +15,7 @@ export interface AnimEvent {
   bindParent: boolean;
   gfxScale: number; // 1.0 default when EcmEvent.gfx_scale is null
   gfxSpeed: number; // 1.0 default when EcmEvent.gfx_speed is null
+  gfxAlpha: number; // 1.0 default when EcmEvent.gfx_alpha is null; may be above 1
 }
 
 /** Convert a wasm `EcmEvent` to an `AnimEvent`; `null` for missing events
@@ -39,6 +40,7 @@ function toAnimEvent(ev: any): AnimEvent | null {
     bindParent: ev.bind_parent,
     gfxScale: ev.gfx_scale ?? 1,
     gfxSpeed: ev.gfx_speed ?? 1,
+    gfxAlpha: ev.gfx_alpha ?? 1,
   };
 }
 

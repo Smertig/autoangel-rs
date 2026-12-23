@@ -14,6 +14,7 @@ function ev(overrides: Partial<AnimEvent> & Pick<AnimEvent, 'type' | 'startTime'
     bindParent: false,
     gfxScale: 1,
     gfxSpeed: 1,
+    gfxAlpha: 1,
     ...overrides,
   };
 }
@@ -39,6 +40,7 @@ const ecmStub = {
     use_model_alpha: false,
     gfx_scale: 1.5,
     gfx_speed: 0.8,
+    gfx_alpha: 0.5,
   }),
 };
 
@@ -54,6 +56,7 @@ describe('readCoGfxEvents', () => {
     expect(evs[0].hookOffset).toEqual([1, 2, 3]);
     expect(evs[0].bindParent).toBe(true);
     expect(evs[0].gfxScale).toBe(1.5);
+    expect(evs[0].gfxAlpha).toBe(0.5);
   });
 
   it('returns nothing for an ECM without CoGfx', () => {

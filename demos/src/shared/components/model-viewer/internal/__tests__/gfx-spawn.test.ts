@@ -17,7 +17,7 @@ function spawnEffect(fx: GfxLike, event: Partial<AnimEvent>): GfxElementRuntime[
     attachRuntime: (rt) => runtimes.push(rt),
   });
   spawn({
-    filePath: 'a.gfx', gfxScale: 1, gfxSpeed: 1, timeSpan: 0,
+    filePath: 'a.gfx', gfxScale: 1, gfxSpeed: 1, gfxAlpha: 1, timeSpan: 0,
     hookName: '', hookOffset: [0, 0, 0], hookYaw: 0, hookPitch: 0, hookRot: 0, bindParent: true,
     ...event,
   } as unknown as AnimEvent);
@@ -32,12 +32,12 @@ describe('createSpawnFromPreloaded', () => {
     expect(runtimes[0].root.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(0.15);
   });
 
-  it("draws an effect with the GFX file's own default_alpha", () => {
-    const [rt] = spawnEffect({ default_alpha: 0.6, elements: [minimalParticleElement()] }, {});
+  it("draws an effect with the event's opacity times the GFX file's own default_alpha", () => {
+    const [rt] = spawnEffect({ default_alpha: 0.6, elements: [minimalParticleElement()] }, { gfxAlpha: 0.5 });
     rt.tick(0.1);
     let opacity: number | undefined;
     rt.root.traverse((o: any) => { opacity ??= o.material?.uniforms?.uAlpha?.value; });
-    expect(opacity).toBeCloseTo(0.6);
+    expect(opacity).toBeCloseTo(0.3);
   });
 
   it("plays an effect at the event's speed times the GFX file's own play_speed", () => {
