@@ -11,6 +11,11 @@ on:
       - '.github/workflows/check_docs.yml'
       - '.github/actions/**'
 
+# A new push cancels the branch's previous run; every master push runs to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check-docs:
     name: Check if documentation is up-to-date
