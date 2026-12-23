@@ -87,6 +87,52 @@ function toggleSummary(share: ShareHostState, now: number): string {
   return `${requests.toLocaleString()} req · ${ago}`;
 }
 
+/** Name and label, e.g. `Claude Code (Guest A)`: the name is whatever the guest typed. */
+function fullGuestLabel(share: ShareHostState, id: string): string {
+  const label = share.guestLabels[id] ?? 'Guest';
+  const name = share.guestNames.get(id);
+  return name ? `${name} (${label})` : label;
+}
+
+/** A name is enough on its own if no other guest has it and it does not pass for a label. */
+function isDistinctName(share: ShareHostState, name: string): boolean {
+  return (
+    !/^guest\b/i.test(name) &&
+    [...share.guestNames.values()].filter((n) => n === name).length === 1
+  );
+}
+
+function GuestIdentity({
+  share,
+  id,
+  short = false,
+}: {
+  share: ShareHostState;
+  id: string;
+  /** Leave the label out when the name is enough. */
+  short?: boolean;
+}) {
+  const name = share.guestNames.get(id);
+  return (
+    <span className={styles.guest} title={fullGuestLabel(share, id)}>
+      {name && <bdi>{name}</bdi>}
+      {!(short && name && isDistinctName(share, name)) && <span>{share.guestLabels[id]}</span>}
+    </span>
+  );
+}
+
+function GuestRow({ share, id }: { share: ShareHostState; id: string }) {
+  const { requests, bytesSent } = share.stats?.byGuest.get(id) ?? { requests: 0, bytesSent: 0 };
+  return (
+    <div className={styles.guestRow}>
+      <GuestIdentity share={share} id={id} />
+      <span className={styles.guestStats}>
+        {requests} {requests === 1 ? 'request' : 'requests'} · {formatSize(bytesSent)}
+      </span>
+    </div>
+  );
+}
+
 function LogMessage({ entry }: { entry: ShareActivityEntry }) {
   const { text, meta } = describeActivity(entry);
   return (
@@ -134,14 +180,14 @@ export function SharePanel({
     lastAnnouncedRef.current = fresh[0].id;
     for (const e of fresh.reverse()) {
       if (e.action !== 'guest_joined' && e.action !== 'guest_left') continue;
-      const label = (e.guest && share.guestLabels[e.guest]) || 'Guest';
+      const label = e.guest ? fullGuestLabel(share, e.guest) : 'Guest';
       pushToast(
         e.action === 'guest_joined'
           ? { kind: 'success', title: `${label} connected` }
           : { kind: 'neutral', title: `${label} disconnected` },
       );
     }
-  }, [share.activity, share.guestLabels, pushToast]);
+  }, [share.activity, share.guestLabels, share.guestNames, pushToast]);
 
   // Sync the native <dialog> top-layer modal with React state.
   useEffect(() => {
@@ -285,6 +331,12 @@ export function SharePanel({
                 </button>
               </div>
 
+              {guestCount > 0 && (
+                <div className={styles.guestList} data-testid="share-guests">
+                  {share.guests?.map((id) => <GuestRow key={id} share={share} id={id} />)}
+                </div>
+              )}
+
               {share.shareUrl && (
                 <div className={styles.linkRow}>
                   <input
@@ -379,7 +431,7 @@ export function SharePanel({
                           <span className={styles.logTime}>{formatTime(entry.at)}</span>
                           {entry.guest && share.guestLabels[entry.guest] && (
                             <span className={styles.logGuest}>
-                              {share.guestLabels[entry.guest]}
+                              <GuestIdentity share={share} id={entry.guest} short />
                             </span>
                           )}
                           <LogMessage entry={entry} />

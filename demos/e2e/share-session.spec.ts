@@ -198,6 +198,41 @@ test('collapsed share button shows the session state', async ({ context }) => {
   await expect(toggle).toHaveScreenshot('host-toggle-reconnecting.png', SHOT);
 });
 
+test('host sees the name a guest joined with', async ({ context }) => {
+  relay = await MockRelay.install(context);
+  const host = await context.newPage();
+  const guest = await context.newPage();
+  await preparePage(host);
+
+  await host.goto(gotoPath('/pck/'));
+  await expect(host.getByTestId('empty-drop-panel')).toBeVisible({ timeout: 15000 });
+  await openPackage(host, LEFT_PCK);
+  await expect(host.locator('[class*="treeItem"]').first()).toBeVisible({ timeout: 15000 });
+  const shareHash = await startSharing(host);
+
+  await guest.goto(`${gotoPath('/pck/')}${shareHash}&name=${encodeURIComponent('Claude Code: GFX rings')}`);
+  await expect(guest.locator('[class*="treeItem"]', { hasText: 'game.ini' })).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(host.getByTestId('toast')).toHaveText(/Claude Code: GFX rings \(Guest A\) connected/);
+  // Package list and file list.
+  const guests = host.getByTestId('share-guests');
+  await expect(guests).toContainText('2 requests');
+  await expect(guests).toHaveScreenshot('host-guest-named.png', SHOT);
+
+  await host.getByTestId('share-popover').getByText(/Activity log/).click();
+  await expect(host.getByTestId('share-activity-log')).toContainText(
+    /Claude Code: GFX ringsfile list of left\.pck/,
+  );
+
+  // The name leaves the address bar together with the code.
+  await guest.getByRole('button', { name: 'Leave' }).click();
+  expect(new URL(guest.url()).hash).toBe('');
+  await expect(host.getByTestId('toast').last()).toHaveText(
+    /Claude Code: GFX rings \(Guest A\) disconnected/,
+  );
+});
+
 test('guest sees each step of joining a session', async ({ context }) => {
   relay = await MockRelay.install(context);
   const host = await context.newPage();

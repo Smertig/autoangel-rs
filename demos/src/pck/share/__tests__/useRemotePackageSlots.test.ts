@@ -5,14 +5,21 @@ import type { RelayEventHandlers } from '@shared/share/relay';
 
 const fetchRelay = vi.fn();
 const subscriptions: RelayEventHandlers[] = [];
+const guestNames: unknown[] = [];
 
 vi.mock('@shared/share/relay', async (importActual) => {
   const actual = await importActual<typeof import('@shared/share/relay')>();
   return {
     ...actual,
     fetchRelay: (...args: unknown[]) => fetchRelay(...args),
-    subscribeRelayEvents: (_url: string, _room: string, handlers: RelayEventHandlers) => {
+    subscribeRelayEvents: (
+      _url: string,
+      _room: string,
+      handlers: RelayEventHandlers,
+      opts: { guestName?: string | null },
+    ) => {
       subscriptions.push(handlers);
+      guestNames.push(opts.guestName);
       return () => {};
     },
   };
@@ -46,6 +53,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fetchRelay.mockReset();
   subscriptions.length = 0;
+  guestNames.length = 0;
 });
 
 afterEach(() => {
@@ -54,6 +62,17 @@ afterEach(() => {
 });
 
 const render = () => renderHook(() => useRemotePackageSlots('ROOM', 'https://relay.example.com'));
+
+it('joins under the given name and joins again when it changes', () => {
+  const { rerender } = renderHook(
+    ({ name }: { name: string | null }) =>
+      useRemotePackageSlots('ROOM', 'https://relay.example.com', name),
+    { initialProps: { name: null as string | null } },
+  );
+  rerender({ name: 'Agent' });
+  rerender({ name: 'Agent' });
+  expect(guestNames).toEqual([null, 'Agent']);
+});
 
 /** Open the latest event stream, which makes the hook fetch the manifest. */
 const openStream = () =>

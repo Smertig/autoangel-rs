@@ -25,6 +25,8 @@ export interface ShareReconnectState {
   nextAt: number | null;
 }
 
+export type GuestTraffic = Pick<ShareSessionStats, 'requests' | 'bytesSent'>;
+
 export interface ShareSessionStats {
   /** When sharing started (epoch ms); kept across reconnects. */
   startedAt: number;
@@ -33,6 +35,8 @@ export interface ShareSessionStats {
   bytesSent: number;
   /** When the last request was answered (epoch ms); `null` before the first one. */
   lastRequestAt: number | null;
+  /** The same totals for each guest id that made a request. */
+  byGuest: ReadonlyMap<string, GuestTraffic>;
 }
 
 /** `Guest A`, …, `Guest Z`, `Guest AA`, … in order of first appearance. */
@@ -44,6 +48,13 @@ export function guestLabel(index: number): string {
     n = Math.floor(n / 26) - 1;
   } while (n >= 0);
   return `Guest ${letters}`;
+}
+
+function addRequest(prev: GuestTraffic | undefined, entry: ShareActivityEntry): GuestTraffic {
+  return {
+    requests: (prev?.requests ?? 0) + 1,
+    bytesSent: (prev?.bytesSent ?? 0) + (entry.bytes ?? 0),
+  };
 }
 
 export interface ShareHostState {
@@ -60,6 +71,11 @@ export interface ShareHostState {
   guests: string[] | null;
   /** Display labels of every guest id seen since the page loaded. */
   guestLabels: Readonly<Record<string, string>>;
+  /**
+   * Names guests gave themselves, by id. Unverified, so show them along with the label.
+   * A map, as guests also choose their ids: `__proto__` would find something in any object.
+   */
+  guestNames: ReadonlyMap<string, string>;
   start: () => Promise<void>;
   stop: () => void;
   clearActivity: () => void;
@@ -83,6 +99,7 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
   const [stats, setStats] = useState<ShareSessionStats | null>(null);
   const [guests, setGuests] = useState<string[] | null>(null);
   const [guestLabels, setGuestLabels] = useState<Readonly<Record<string, string>>>({});
+  const [guestNames, setGuestNames] = useState<ReadonlyMap<string, string>>(new Map());
 
   const optsRef = useRef(opts);
   optsRef.current = opts;
@@ -136,9 +153,14 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
         setStats((prev) =>
           prev && {
             ...prev,
-            requests: prev.requests + 1,
-            bytesSent: prev.bytesSent + (entry.bytes ?? 0),
+            ...addRequest(prev, entry),
             lastRequestAt: entry.at,
+            byGuest: entry.guest
+              ? new Map(prev.byGuest).set(
+                  entry.guest,
+                  addRequest(prev.byGuest.get(entry.guest), entry),
+                )
+              : prev.byGuest,
           },
         );
       }
@@ -149,9 +171,19 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
       });
     };
 
-    const onGuests = (ids: string[]) => {
+    const onGuests = (ids: string[], names?: ReadonlyMap<string, string>) => {
       const next = new Set(ids);
       for (const id of next) labelGuest(id);
+      // Guests that left keep their names for old log rows.
+      setGuestNames((prev) => {
+        const merged = new Map(prev);
+        for (const id of next) {
+          const name = names?.get(id);
+          if (name) merged.set(id, name);
+          else merged.delete(id);
+        }
+        return merged;
+      });
       if (!silentPresence) {
         for (const id of next) {
           if (!guestIds.has(id)) pushActivity({ id: 0, at: Date.now(), action: 'guest_joined', guest: id });
@@ -240,7 +272,13 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
         const ok = await connect(relayUrl, undefined);
         if (ok === false) setStatus('error');
         if (ok) {
-          setStats({ startedAt: Date.now(), requests: 0, bytesSent: 0, lastRequestAt: null });
+          setStats({
+            startedAt: Date.now(),
+            requests: 0,
+            bytesSent: 0,
+            lastRequestAt: null,
+            byGuest: new Map(),
+          });
         }
       },
       stop() {
@@ -285,6 +323,7 @@ export function useShareHost(opts: UseShareHostOptions): ShareHostState {
     stats,
     guests,
     guestLabels,
+    guestNames,
     start: ctl.start,
     stop: ctl.stop,
     clearActivity: ctl.clearActivity,

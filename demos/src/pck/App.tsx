@@ -17,7 +17,11 @@ import { SourceLink } from '@shared/components/SourceLink';
 import { clearHoverCache } from '@shared/components/hover-preview/hoverState';
 import { SharePanel } from '@shared/share/SharePanel';
 import { useNow } from '@shared/hooks/useNow';
-import { clearShareCodeFromHash, parseShareCodeFromHash } from '@shared/share/hash';
+import {
+  clearShareCodeFromHash,
+  parseGuestNameFromHash,
+  parseShareCodeFromHash,
+} from '@shared/share/hash';
 import { RELAY_BASE_URL } from '@shared/share/relay';
 import { useShareHost } from '@shared/share/useShareHost';
 import { Breadcrumb } from './components/Breadcrumb';
@@ -721,14 +725,22 @@ function remoteBadgeLabel(
   }
 }
 
-function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => void }) {
+function RemotePckApp({
+  roomCode,
+  guestName,
+  onLeave,
+}: {
+  roomCode: string;
+  guestName: string | null;
+  onLeave: () => void;
+}) {
   const { wasmRef, status: wasmStatus, error: wasmError, setError: setWasmError } = useMainWasm();
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
 
   const {
     packages, slots, loadingEntries, manifestReceived, indexingEnabled, connectionState, join,
     error: connError, retry, transfers, getFile, getRefs, reconnect,
-  } = useRemotePackageSlots(roomCode, RELAY_BASE_URL);
+  } = useRemotePackageSlots(roomCode, RELAY_BASE_URL, guestName);
   const refs = useRemoteRefs(getRefs, selectedFile, indexingEnabled, packages);
   const now = useNow(retry?.nextAt != null);
 
@@ -869,25 +881,29 @@ function RemotePckApp({ roomCode, onLeave }: { roomCode: string; onLeave: () => 
 // --- Entry point ---
 
 export function App() {
-  const [shareCode, setShareCode] = useState<string | null>(() =>
-    parseShareCodeFromHash(window.location.hash),
-  );
+  const [hash, setHash] = useState(() => window.location.hash);
+  const shareCode = parseShareCodeFromHash(hash);
 
   useEffect(() => {
-    const onHashChange = () => {
-      setShareCode(parseShareCodeFromHash(window.location.hash));
-    };
+    const onHashChange = () => setHash(window.location.hash);
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   const handleLeave = useCallback(() => {
     clearShareCodeFromHash();
-    setShareCode(null);
+    setHash(window.location.hash);
   }, []);
 
   if (shareCode) {
-    return <RemotePckApp key={shareCode} roomCode={shareCode} onLeave={handleLeave} />;
+    return (
+      <RemotePckApp
+        key={shareCode}
+        roomCode={shareCode}
+        guestName={parseGuestNameFromHash(hash)}
+        onLeave={handleLeave}
+      />
+    );
   }
   return <LocalPckApp />;
 }

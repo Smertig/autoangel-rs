@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   RelayError,
   RelayOfflineError,
+  cleanGuestName,
   fetchRelay,
   generateRoomCode,
   normalizeRelayUrl,
   startRelayHost,
+  subscribeRelayEvents,
   type ShareActivityEntry,
 } from '../relay';
 
@@ -244,12 +246,16 @@ describe('guest identification', () => {
     const queries: Record<string, string>[] = [];
     const activity: ShareActivityEntry[] = [];
     const guests: string[][] = [];
+    const names: unknown[] = [];
     await startRelayHost({
       relayUrl: 'https://relay.example.com',
       WebSocketImpl: WsImpl,
       fetchImpl: vi.fn<typeof fetch>(async () => new Response('ok')),
       onActivity: (e) => activity.push(e),
-      onGuests: (ids) => guests.push(ids),
+      onGuests: (ids, n) => {
+        guests.push(ids);
+        names.push(Object.fromEntries(n ?? []));
+      },
       handler: async (_op, query) => {
         queries.push(query);
         return { status: 200, body: new Uint8Array([1]) };
@@ -258,13 +264,51 @@ describe('guest identification', () => {
 
     socket!.emitMessage(JSON.stringify({ t: 'guests', ids: ['GUEST234', 7] }));
     socket!.emitMessage(
+      JSON.stringify({
+        t: 'guests',
+        ids: ['GUEST234'],
+        names: { GUEST234: ' Агент:\n GFX ', BAD1: 7, BAD2: '\u202e' },
+      }),
+    );
+    socket!.emitMessage(
       JSON.stringify({ t: 'req', id: 'r1', op: 'file', query: { path: 'a', _g: 'GUEST234' } }),
     );
     socket!.emitMessage(JSON.stringify({ t: 'req', id: 'r2', op: 'file', query: { path: 'b' } }));
     await vi.waitFor(() => expect(activity).toHaveLength(2));
 
-    expect(guests).toEqual([['GUEST234']]);
+    expect(guests).toEqual([['GUEST234'], ['GUEST234']]);
+    expect(names).toEqual([{}, { GUEST234: 'Агент: GFX' }]);
     expect(queries).toEqual([{ path: 'a' }, { path: 'b' }]);
     expect(activity.map((e) => e.guest)).toEqual(['GUEST234', undefined]);
+  });
+});
+
+describe('guest names', () => {
+  it('are sent with the event stream only when given', () => {
+    const urls: string[] = [];
+    const EventSourceImpl = class {
+      constructor(url: string) {
+        urls.push(url);
+      }
+      addEventListener() {}
+      close() {}
+    } as unknown as typeof EventSource;
+    const subscribe = (guestName: string | null) =>
+      subscribeRelayEvents('https://r.example.com', 'ROOM', {}, {
+        guestId: 'GUEST234',
+        guestName,
+        EventSourceImpl,
+      });
+    subscribe(null);
+    subscribe('Агент & Co');
+    expect(urls[0]).toBe('https://r.example.com/room/ROOM/events?g=GUEST234');
+    expect(new URL(urls[1]).searchParams.get('n')).toBe('Агент & Co');
+  });
+
+  it('are reduced to one short visible line', () => {
+    expect(cleanGuestName('a\r\n\tb\u0000c  d')).toBe('a b c d');
+    expect(cleanGuestName('\u202eevil\u200b\u2066 \ud800x')).toBe('evil x');
+    expect(cleanGuestName('\u3164\u200d \n')).toBe('');
+    expect(cleanGuestName('😀'.repeat(70))).toBe('😀'.repeat(40));
   });
 });
