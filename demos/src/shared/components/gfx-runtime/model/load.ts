@@ -1,4 +1,4 @@
-import type { AnimationClip, Object3D } from 'three';
+import type { AnimationClip, MeshStandardMaterial, Object3D } from 'three';
 import { loadBonSkeleton, resolveAnimatedSkinPaths } from '../../model-viewer/internal/animated-assets';
 import { buildAnimationClip, sliceEmbeddedAnimationClip } from '../../model-viewer/internal/clip';
 import { disposeSkinMeshes, loadAllSkins } from '../../model-viewer/internal/mesh';
@@ -64,6 +64,9 @@ export async function loadModel(
   const template: Object3D = skel?.tmpRoot ?? new THREE.Group();
   for (const mesh of meshes) {
     mesh.frustumCulled = false; // bones move it out of its initial bounds
+    // As in `loadParticleTexture`.
+    const { map } = mesh.material as MeshStandardMaterial;
+    if (map) map.colorSpace = THREE.NoColorSpace;
     template.add(mesh);
   }
   return {

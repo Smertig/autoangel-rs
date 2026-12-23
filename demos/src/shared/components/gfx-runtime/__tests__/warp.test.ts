@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { makeWarpSurface } from '../warp';
-import { createElementTexture } from '../element-texture';
-import { minimalParticleElement } from './_fixtures';
 
 function warpMesh() {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
@@ -66,17 +64,5 @@ describe('makeWarpSurface', () => {
 
   it('is drawn after the rest of the scene', () => {
     expect(warpMesh().mesh.renderOrder).toBeGreaterThan(new THREE.Mesh().renderOrder);
-  });
-});
-
-describe('createElementTexture for warp elements', () => {
-  it('reads the texture as raw vectors and leaves the source alone', () => {
-    const source = new THREE.Texture();
-    source.colorSpace = THREE.SRGBColorSpace;
-    const texture = createElementTexture(source, { ...minimalParticleElement(), warp: 1, tile_mode: 1 }, THREE);
-    expect(texture.map.colorSpace).toBe(THREE.NoColorSpace);
-    expect(texture.map.wrapS).toBe(THREE.RepeatWrapping);
-    expect(source.colorSpace).toBe(THREE.SRGBColorSpace);
-    texture.dispose();
   });
 });

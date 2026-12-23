@@ -41,7 +41,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-23',
     scope: 'pck',
     title: 'Models, rings and curve motion in GFX',
-    body: 'Animated models and rings inside effects are drawn, particles start inside areas of the right size, decals distort the picture behind them, trails and emitters follow curves, and one-time bursts no longer repeat.',
+    body: 'Animated models and rings inside effects are drawn, particles start inside areas of the right size, decals distort the picture behind them, trails and emitters follow curves, one-time bursts no longer repeat, and colors are as bright as in the game.',
   },
   {
     id: '2026-12-22-pck-gfx-lightning',

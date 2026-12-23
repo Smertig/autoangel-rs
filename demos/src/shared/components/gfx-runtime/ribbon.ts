@@ -1,6 +1,7 @@
 import type { Object3D, Texture } from 'three';
 import { decalBlendingProps } from './decal/blend';
 import { createElementTexture } from './element-texture';
+import { writeStoredColors } from './shader-patch';
 import { makeWarpSurface } from './warp';
 import type { GfxElement } from '../gfx/types';
 
@@ -41,6 +42,7 @@ export function createRibbonMesh(
     depthWrite: false,
     ...decalBlendingProps(element.src_blend, element.dest_blend, THREE),
   });
+  writeStoredColors(material);
 
   let maxRows = initialRows;
   let buffers = createBuffers(maxRows, THREE);
