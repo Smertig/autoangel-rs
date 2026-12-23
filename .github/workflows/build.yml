@@ -97,9 +97,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, ubuntu-24.04, macos-15]
-        python-version: ['3.10', '3.13']
 
-    name: Python Tests (${{matrix.os}}, py${{matrix.python-version}})
+    name: Python Tests (${{matrix.os}})
     needs: changes
     if: needs.changes.outputs.core == 'true' || needs.changes.outputs.python == 'true' || needs.changes.outputs.ci == 'true'
     runs-on: ${{matrix.os}}
@@ -112,7 +111,7 @@ jobs:
         uses: astral-sh/setup-uv@v6
 
       - name: Set up Python
-        run: uv python install ${{matrix.python-version}}
+        run: uv python install 3.10 3.13
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -120,8 +119,18 @@ jobs:
 
       - uses: ./.github/actions/cargo-cache
 
-      - name: Run Python tests
-        run: cd autoangel-py && uv run pytest
+      # The abi3 wheel is the same for every Python version, so build it once.
+      - name: Build wheel
+        run: cd autoangel-py && uv build --wheel --python 3.10 --out-dir dist
+
+      - name: Run Python tests (3.10)
+        shell: bash
+        run: cd autoangel-py && uv run --isolated --no-project --python 3.10 --with pytest --with dist/*.whl pytest
+
+      - name: Run Python tests (3.13)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: cd autoangel-py && uv run --isolated --no-project --python 3.13 --with pytest --with dist/*.whl pytest
 
   check-wasm:
     name: WASM Build & Tests
