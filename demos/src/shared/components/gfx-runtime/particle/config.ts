@@ -57,6 +57,7 @@ export function buildSimConfig(
   const e = body.emitter;
   return {
     quota: resolvePoolSize(body.quota, e.emission_rate, e.ttl),
+    emitLimit: body.quota > 0 ? body.quota : undefined,
     emissionRate: e.emission_rate,
     ttl: e.ttl,
     angle: e.angle,

@@ -39,7 +39,7 @@ function makeCfg(overrides: Partial<Extract<SimConfig['shape'], { kind: 'ellipso
 }
 
 function makeState(): SimState {
-  return { alive: [], emissionAcc: 0, time: 0, dirtyIndices: [], shapeState: null, noises: new Map() };
+  return { alive: [], emissionAcc: 0, emitted: 0, time: 0, dirtyIndices: [], shapeState: null, noises: new Map() };
 }
 
 /** Queue-based RNG: returns successive values, then loops. */

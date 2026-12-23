@@ -52,7 +52,7 @@ describe('createParticleMesh', () => {
     const m = createParticleMesh(minimalCfg(4), minimalParticleElement(), null as any, THREE);
     const state: SimState = {
       alive: [particle({ px: 1, py: 2, pz: 3 })],
-      emissionAcc: 0, time: 0, dirtyIndices: [0], shapeState: null, noises: new Map(),
+      emissionAcc: 0, emitted: 0, time: 0, dirtyIndices: [0], shapeState: null, noises: new Map(),
     };
     m.writeState(state);
     const mesh = m.object3D as THREE.InstancedMesh;
@@ -85,7 +85,7 @@ describe('particle quads', () => {
       minimalCfg(1), particleElement(body), null, THREE,
     );
     m.writeState({
-      alive: [particle(p)], emissionAcc: 0, time: 0, dirtyIndices: [0], shapeState: null, noises: new Map(),
+      alive: [particle(p)], emissionAcc: 0, emitted: 0, time: 0, dirtyIndices: [0], shapeState: null, noises: new Map(),
     });
     const mesh = m.object3D as THREE.InstancedMesh;
     const mat = new THREE.Matrix4();
@@ -150,7 +150,7 @@ describe('particle textures', () => {
     const source = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
     const m = createParticleMesh(cfg, el, { texture: source }, THREE);
     m.writeState({
-      alive: [particle(p)], emissionAcc: 0, time: 0, dirtyIndices: [0], shapeState: null, noises: new Map(),
+      alive: [particle(p)], emissionAcc: 0, emitted: 0, time: 0, dirtyIndices: [0], shapeState: null, noises: new Map(),
     }, 1, localMs);
     const mesh = m.object3D as THREE.InstancedMesh;
     const { uUvMatrix, uUvExchg, uAtlasCols, uFrameSize } =

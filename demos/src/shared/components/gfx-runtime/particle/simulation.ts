@@ -36,7 +36,10 @@ export type ShapeCfg =
     };
 
 export interface SimConfig {
+  /** How many particles can be alive at once. */
   quota: number;
+  /** How many particles the emitter releases in total; unlimited if absent. */
+  emitLimit?: number;
   emissionRate: number;
   ttl: number;
   angle: number;
@@ -103,6 +106,8 @@ export interface ParticleInstance {
 export interface SimState {
   alive: ParticleInstance[];
   emissionAcc: number;
+  /** Particles requested so far, counted against `emitLimit`. */
+  emitted: number;
   time: number;
   /**
    * Indices whose per-instance "held" attributes (color / alpha / atlas)
@@ -124,6 +129,7 @@ export function createSimState(puffCount = 30): SimState {
   return {
     alive: [],
     emissionAcc: puffCount,
+    emitted: 0,
     time: 0,
     dirtyIndices: [],
     shapeState: null,
@@ -148,9 +154,9 @@ export function resolvePoolSize(quota: number, rate: number, ttl: number): numbe
 
 /**
  * Advance the simulation by `dt` seconds:
- * 1. accumulate + spawn new particles up to quota
- * 2. age surviving particles, remove those past TTL
- * 3. integrate motion (trapezoidal, matching engine ApplyMotion math)
+ * 1. remove the particles that reach their TTL
+ * 2. accumulate + spawn new particles up to `emitLimit` and `quota`
+ * 3. age the particles and integrate motion (trapezoidal, matching engine ApplyMotion math)
  *
  * Returns the new alive count so callers can update readouts cheaply.
  */
@@ -162,9 +168,26 @@ export function tickSim(
 ): number {
   state.dirtyIndices.length = 0;
 
-  // Emit.
+  // Expire.
+  for (let i = state.alive.length - 1; i >= 0; i--) {
+    const { age, ttl } = state.alive[i];
+    if (age + dt < ttl) continue;
+    // Swap-remove — the particle that moves into slot `i` is a different
+    // one than last frame, so its "held" attributes need rewriting.
+    const last = state.alive.pop()!;
+    if (i < state.alive.length) {
+      state.alive[i] = last;
+      state.dirtyIndices.push(i);
+    }
+  }
+
+  // Emit. What the full pool can't take is lost.
   state.emissionAcc += dt * cfg.emissionRate;
-  while (state.emissionAcc >= 1 && state.alive.length < cfg.quota) {
+  const due = Math.floor(state.emissionAcc);
+  state.emissionAcc -= due;
+  const requested = Math.min(due, (cfg.emitLimit ?? Infinity) - state.emitted);
+  state.emitted += requested;
+  for (let n = 0; n < requested && state.alive.length < cfg.quota; n++) {
     const p = spawnParticle(cfg, state, rng);
     // For the initial "puff" pre-load, stagger ages so they don't all die
     // simultaneously; rng() is cheap and bounded.
@@ -173,25 +196,12 @@ export function tickSim(
     }
     state.dirtyIndices.push(state.alive.length);
     state.alive.push(p);
-    state.emissionAcc -= 1;
   }
 
-  // Update + expire.
-  for (let i = state.alive.length - 1; i >= 0; i--) {
-    const p = state.alive[i];
+  // Update.
+  for (const p of state.alive) {
     p.oldX = p.px; p.oldY = p.py; p.oldZ = p.pz;
     p.age += dt;
-    if (p.age >= p.ttl) {
-      // Swap-remove — the particle that moves into slot `i` is a different
-      // one than last frame, so its "held" attributes need rewriting.
-      const last = state.alive.length - 1;
-      if (i !== last) {
-        state.alive[i] = state.alive[last];
-        state.dirtyIndices.push(i);
-      }
-      state.alive.pop();
-      continue;
-    }
 
     // Self-velocity along moveDir (trapezoidal integration).
     const selfVelEnd = p.selfVel + cfg.parAcc * dt;
