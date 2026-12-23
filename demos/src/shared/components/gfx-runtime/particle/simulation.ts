@@ -111,7 +111,6 @@ export interface SimState {
   emissionAcc: number;
   /** Particles requested so far, counted against `emitLimit`. */
   emitted: number;
-  time: number;
   /**
    * Indices whose per-instance "held" attributes (color / alpha / atlas)
    * changed this tick — because a particle was born or moved via
@@ -133,7 +132,6 @@ export function createSimState(puffCount = 30): SimState {
     alive: [],
     emissionAcc: puffCount,
     emitted: 0,
-    time: 0,
     dirtyIndices: [],
     shapeState: null,
     noises: new Map(),
@@ -192,11 +190,6 @@ export function tickSim(
   state.emitted += requested;
   for (let n = 0; n < requested && state.alive.length < cfg.quota; n++) {
     const p = spawnParticle(cfg, state, rng);
-    // For the initial "puff" pre-load, stagger ages so they don't all die
-    // simultaneously; rng() is cheap and bounded.
-    if (state.time < 0.001) {
-      p.age = rng() * Math.min(0.3, cfg.ttl * 0.5);
-    }
     state.dirtyIndices.push(state.alive.length);
     state.alive.push(p);
   }
@@ -225,7 +218,6 @@ export function tickSim(
 
   applyAffectors(state, cfg, dt);
 
-  state.time += dt;
   return state.alive.length;
 }
 
