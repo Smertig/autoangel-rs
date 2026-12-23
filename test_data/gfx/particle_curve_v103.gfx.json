@@ -70,6 +70,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -208,6 +209,7 @@
       "name": "Unnamed80",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,

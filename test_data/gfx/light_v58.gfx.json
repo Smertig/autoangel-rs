@@ -84,6 +84,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -196,6 +197,7 @@
       "name": "切线1",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -287,6 +289,7 @@
           "start_time": 1.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -399,6 +402,7 @@
       "name": "切线2",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -490,6 +494,7 @@
           "start_time": 1.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -602,6 +607,7 @@
       "name": "切线3",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -693,6 +699,7 @@
           "start_time": 1.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -805,6 +812,7 @@
       "name": "切线4",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -866,6 +874,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -958,6 +967,7 @@
       "name": "Unnamed9",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -979,6 +989,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "ambient": 4278190080,
         "attenuation0": 0.0,
@@ -1034,6 +1045,7 @@
       "name": "蓝色光源",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1075,6 +1087,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -1187,6 +1200,7 @@
       "name": "Unnamed2",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1228,6 +1242,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -1340,6 +1355,7 @@
       "name": "Unnamed8",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1381,6 +1397,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -1493,6 +1510,7 @@
       "name": "Unnamed10",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1534,6 +1552,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -1646,6 +1665,7 @@
       "name": "Unnamed11",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1667,6 +1687,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "dummy_use_g_scale": true,
         "gfx_path": "人物\\技能\\羽芒\\箭阵吟唱_子01.gfx",
@@ -1705,6 +1726,7 @@
       "name": "Unnamed14",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1726,6 +1748,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "dummy_use_g_scale": true,
         "gfx_path": "人物\\技能\\羽芒\\箭阵吟唱_子02.gfx",
@@ -1834,6 +1857,7 @@
       "name": "Unnamed15",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1855,6 +1879,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "dummy_use_g_scale": true,
         "gfx_path": "人物\\技能\\羽芒\\箭阵吟唱_子02.gfx",
@@ -1963,6 +1988,7 @@
       "name": "Unnamed16",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1984,6 +2010,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "dummy_use_g_scale": true,
         "gfx_path": "人物\\技能\\羽芒\\箭阵吟唱_子02.gfx",
@@ -2092,6 +2119,7 @@
       "name": "Unnamed17",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -2113,6 +2141,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "dummy_use_g_scale": true,
         "gfx_path": "人物\\技能\\羽芒\\箭阵吟唱_子02.gfx",
@@ -2221,6 +2250,7 @@
       "name": "Unnamed18",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -2242,6 +2272,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "dummy_use_g_scale": true,
         "gfx_path": "人物\\技能\\羽芒\\箭阵吟唱_子02.gfx",
@@ -2280,6 +2311,7 @@
       "name": "Unnamed19",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -2301,6 +2333,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "dummy_use_g_scale": true,
         "gfx_path": "人物\\技能\\羽芒\\箭阵吟唱_箭子01.gfx",
@@ -2339,6 +2372,7 @@
       "name": "Unnamed20",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -2409,6 +2443,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -2501,6 +2536,7 @@
       "name": "Unnamed21",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -2522,6 +2558,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "dummy_use_g_scale": true,
         "gfx_path": "人物\\技能\\羽芒\\箭阵吟唱_子03.gfx",
@@ -2560,6 +2597,7 @@
       "name": "Unnamed22",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -2644,6 +2682,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -2736,6 +2775,7 @@
       "name": "Unnamed23",
       "pixel_shader": null,
       "priority": 1,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -2757,6 +2797,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 10.0,
@@ -2824,6 +2865,7 @@
       "name": "Unnamed1",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 7,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,

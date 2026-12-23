@@ -14,6 +14,7 @@
   "elements": [
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "fields": {
           "alpha_end": 0.0,
@@ -117,6 +118,7 @@
       "name": "Unnamed7",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -138,6 +140,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "fields": {
           "alpha_end": 0.0,
@@ -241,6 +244,7 @@
       "name": "Unnamed1",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -262,6 +266,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "fields": {
           "alpha_end": 0.0,
@@ -365,6 +370,7 @@
       "name": "Unnamed5",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -386,6 +392,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "fields": {
           "alpha_end": 0.0,
@@ -489,6 +496,7 @@
       "name": "Unnamed3",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -510,6 +518,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "fields": {
           "alpha_end": 0.0,
@@ -613,6 +622,7 @@
       "name": "Unnamed4",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -634,6 +644,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "height": 1.2999999523162842,
         "kind": "ring",
@@ -728,6 +739,7 @@
       "name": "Unnamed8",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -749,6 +761,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "height": 1.2999999523162842,
         "kind": "ring",
@@ -843,6 +856,7 @@
       "name": "Unnamed17",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -864,6 +878,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "height": 1.2999999523162842,
         "kind": "ring",
@@ -958,6 +973,7 @@
       "name": "Unnamed18",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -979,6 +995,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "height": 1.2999999523162842,
         "kind": "ring",
@@ -1073,6 +1090,7 @@
       "name": "Unnamed20",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,

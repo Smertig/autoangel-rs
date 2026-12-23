@@ -14,6 +14,7 @@
   "elements": [
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "alpha_end": 0.0,
         "alpha_start": 1.0,
@@ -60,6 +61,7 @@
       "name": "Unnamed19",
       "pixel_shader": null,
       "priority": 4,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -81,6 +83,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 1.0,
@@ -173,6 +176,7 @@
       "name": "Unnamed6",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 1,
       "src_blend": 5,
@@ -194,6 +198,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 0.5,
@@ -286,6 +291,7 @@
       "name": "Unnamed2",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 1,
       "src_blend": 5,
@@ -307,6 +313,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 1.5,
@@ -376,6 +383,7 @@
       "name": "Unnamed10",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 1,
       "src_blend": 5,
@@ -397,6 +405,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 0.75,
@@ -466,6 +475,7 @@
       "name": "Unnamed11",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 1,
       "src_blend": 5,
@@ -487,6 +497,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 1.0,
@@ -556,6 +567,7 @@
       "name": "Unnamed12",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 1,
       "src_blend": 5,

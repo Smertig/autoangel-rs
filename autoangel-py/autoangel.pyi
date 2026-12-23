@@ -1421,6 +1421,7 @@ class GfxElement:
     repeat_count: int
     repeat_delay: int
     tex_file: str
+    bind_ele: str
     tex_row: int
     tex_col: int
     tex_interval: int
@@ -1429,6 +1430,7 @@ class GfxElement:
     u_reverse: int
     v_reverse: int
     uv_exchg: int
+    render_layer: int
     z_enable: int
     is_dummy: int
     dummy_ele: str

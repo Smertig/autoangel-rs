@@ -121,6 +121,9 @@ pub struct GfxElement {
     pub repeat_count: i32,
     pub repeat_delay: i32,
     pub tex_file: String,
+    /// Name of the element in the same file that this one follows; empty when
+    /// there is none.
+    pub bind_ele: String,
     pub tex_row: i32,
     pub tex_col: i32,
     pub tex_interval: i32,
@@ -134,6 +137,10 @@ pub struct GfxElement {
     pub v_reverse: i32,
     /// Non-zero to swap U and V, after the reversals.
     pub uv_exchg: i32,
+    /// Drawing layer, shared by all effects on screen: 0 is normal, odd values
+    /// 1, 3, 5, 7 lie further and further behind it, even values 2, 4, 6, 8
+    /// further and further in front.
+    pub render_layer: i32,
     pub z_enable: i32,
     /// Non-zero for template elements, which the engine never draws on their
     /// own: see `dummy_ele`.
@@ -1423,8 +1430,9 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
     let repeat_delay = r.read::<i32>("RepeatDelay")?;
     let tex_file = r.read::<String>("TexFile")?;
 
+    let mut bind_ele = String::new();
     if version >= 4 {
-        r.read_value("BindEle")?;
+        bind_ele = r.read::<String>("BindEle")?;
     }
 
     let mut z_enable = 1_i32;
@@ -1487,8 +1495,9 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         uv_exchg = r.read::<i32>("UVExchg")?;
     }
 
+    let mut render_layer = 0_i32;
     if version >= 45 {
-        r.read::<i32>("RenderLayer")?;
+        render_layer = r.read::<i32>("RenderLayer")?;
     }
 
     if version >= 58 {
@@ -1542,6 +1551,7 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         repeat_count,
         repeat_delay,
         tex_file,
+        bind_ele,
         tex_row,
         tex_col,
         tex_interval,
@@ -1550,6 +1560,7 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         u_reverse,
         v_reverse,
         uv_exchg,
+        render_layer,
         z_enable,
         is_dummy,
         dummy_ele,
@@ -1694,6 +1705,8 @@ mod tests {
         assert_eq!(elem.tex_row, 1);
         assert_eq!(elem.tex_col, 1);
         assert_eq!(elem.tex_interval, 100);
+        assert_eq!(elem.bind_ele, "");
+        assert_eq!(elem.render_layer, 0);
         assert_eq!(elem.z_enable, 1);
         assert_eq!(elem.is_dummy, 0);
         assert_eq!(elem.warp, 0);
@@ -1702,6 +1715,21 @@ mod tests {
             panic!("expected unknown body for type 230");
         };
         assert_eq!(lines, &vec!["EmitSpeed: 3.0".to_string()]);
+    }
+
+    #[test]
+    fn parse_element_binding_and_layer() {
+        let mut input = make_gfx_v58_header(1);
+        input.push_str(
+            &make_element_v58(230, "glow", "")
+                .replace("BindEle: ", "BindEle: core")
+                .replace("RenderLayer: 0", "RenderLayer: 3"),
+        );
+
+        let effect = GfxEffect::parse(input.as_bytes()).unwrap();
+
+        assert_eq!(effect.elements[0].bind_ele, "core");
+        assert_eq!(effect.elements[0].render_layer, 3);
     }
 
     #[test]

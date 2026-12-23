@@ -14,6 +14,7 @@
   "elements": [
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 1.5,
@@ -89,6 +90,7 @@
       "name": "Unnamed16",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -148,6 +150,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -236,6 +239,7 @@
       "name": "Unnamed8",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -307,6 +311,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.20000000298023224,
@@ -395,6 +400,7 @@
       "name": "Unnamed2",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -416,6 +422,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 1.0,
@@ -500,6 +507,7 @@
       "name": "Unnamed14",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -521,6 +529,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 1.0,
@@ -605,6 +614,7 @@
       "name": "Unnamed15",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -626,6 +636,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "ambient": 4278190080,
         "attenuation0": 0.0,
@@ -705,6 +716,7 @@
       "name": "黄色光源",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -764,6 +776,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -852,6 +865,7 @@
       "name": "Unnamed1",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -923,6 +937,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.20000000298023224,
@@ -1011,6 +1026,7 @@
       "name": "Unnamed4",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1032,6 +1048,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 1.5,
@@ -1116,6 +1133,7 @@
       "name": "Unnamed5",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1137,6 +1155,7 @@
     },
     {
       "affectors": [],
+      "bind_ele": "",
       "body": {
         "grnd_norm_only": false,
         "height": 1.0,
@@ -1221,6 +1240,7 @@
       "name": "Unnamed6",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": 1,
       "repeat_delay": 0,
       "src_blend": 5,
@@ -1270,6 +1290,7 @@
           "start_time": 0.0
         }
       ],
+      "bind_ele": "",
       "body": {
         "emitter": {
           "acc": 0.0,
@@ -1381,6 +1402,7 @@
       "name": "Unnamed3",
       "pixel_shader": null,
       "priority": 2,
+      "render_layer": 0,
       "repeat_count": -1,
       "repeat_delay": 0,
       "src_blend": 5,
