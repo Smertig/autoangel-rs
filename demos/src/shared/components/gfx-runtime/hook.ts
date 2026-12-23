@@ -24,6 +24,8 @@ export type AttachPointResolver = (name: string) => any | undefined;
  * relative to the attachment point, or to the model itself (`sceneRoot`) when
  * the event names no hook.
  *
+ * Hooks of scaled bones stretch the offset by `userData.offsetScale`.
+ *
  * The engine composes the hook rotation as RotX(pitch) * RotY(yaw) * RotZ(rot)
  * with D3D row vectors: pitch is applied to the effect first, roll last. In
  * three's column-vector Euler terms that is order 'ZYX'. Verified on real
@@ -37,7 +39,7 @@ export function attachToHook(
   sceneRoot: any,
 ): void {
   const attachPoint = (spec.hookName ? findAttachPoint(spec.hookName) : undefined) ?? sceneRoot;
-  root.position.set(spec.hookOffset[0], spec.hookOffset[1], spec.hookOffset[2]);
+  root.position.set(...spec.hookOffset).multiplyScalar(attachPoint.userData?.offsetScale ?? 1);
   root.rotation.set(spec.hookPitch, spec.hookYaw, spec.hookRot, 'ZYX');
   attachPoint.add(root);
   // Freeze at the spawn location: `attach` keeps the world transform, so

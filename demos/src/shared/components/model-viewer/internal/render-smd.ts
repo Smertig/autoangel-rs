@@ -1,19 +1,12 @@
 import type { AutoangelModule, GfxEffect } from '../../../../types/autoangel';
-import type { Animation, SmdAction } from 'autoangel';
+import type { SmdAction } from 'autoangel';
 import type { PackageView } from '@shared/package';
 import { basename } from '@shared/util/path';
 import { resolvePath, collectSkinPaths, tryLoadSki, tryFallbackSkiPath } from '@shared/util/model-dependencies';
 import { ensureThree, getThree } from './three';
 import { type SkinStats, loadSkinFile } from './mesh';
-import {
-  type BoneScaleData,
-  readEcmBoneScales,
-  applyBoneScales,
-  computeFootOffset,
-  applyBoneScalesToHierarchy,
-  resetModelRoot,
-  buildSkeleton,
-} from './skeleton';
+import { resetModelRoot, buildSkeleton } from './skeleton';
+import { type BoneScaleInfo, readEcmBoneScales, scaleSkeleton } from './bone-scale';
 import { ClipCache, buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
 import { pickDefaultClip, PREFERRED_ANIM_HINT } from './animated-assets';
 import { type AnimEvent, buildAnimEventMap, readCoGfxEvents, EVENT_GFX, EVENT_SOUND } from './event-map';
@@ -61,7 +54,7 @@ export async function renderFromSmd(
   smdData: Uint8Array,
   opts?: {
     additionalSkins?: { paths: string[]; basePath: string };
-    boneScaleInfo?: { entries: BoneScaleData[]; isNew: boolean; baseBone: string | undefined };
+    boneScaleInfo?: BoneScaleInfo;
     eventMapFromAnimNames?: (animNames: string[]) => Map<string, AnimEvent[]> | undefined;
     /** ECM CoGfx: persistent effects spawned once, independent of clips. */
     coGfx?: AnimEvent[];
@@ -74,7 +67,7 @@ export async function renderFromSmd(
   let smdSkinPaths: string[] = [];
   let smdTcksDir: string | undefined;
   let smdActions: SmdAction[] = [];
-  let skelData: { skeleton: any; bones: any[]; boneNames: string[]; tmpRoot: any; hooksByName: Map<string, any>; bonesByName: Map<string, any>; modelRoot: any; embedded_animation: Animation | undefined; footOffset: number } | null = null;
+  let skelData: ReturnType<typeof buildSkeleton> | null = null;
   {
     const smd = wasm.parseSmd(smdData);
     smdSkinPaths = smd.skin_paths || [];
@@ -86,8 +79,7 @@ export async function renderFromSmd(
       const bonData = await pkg.read(bonPath);
       if (bonData) {
         try {
-          const built = buildSkeleton(wasm, bonData);
-          skelData = { ...built, footOffset: 0 };
+          skelData = buildSkeleton(wasm, bonData);
           console.log(
             `[model] Skeleton built: ${skelData.boneNames.length} bones`,
           );
@@ -98,14 +90,9 @@ export async function renderFromSmd(
     }
   }
 
-  if (skelData && opts?.boneScaleInfo) {
-    const { entries, isNew, baseBone } = opts.boneScaleInfo;
-    applyBoneScales(skelData.bones, entries, isNew);
-    skelData.footOffset = computeFootOffset(
-      skelData.bones, skelData.boneNames, baseBone, skelData.tmpRoot,
-    );
-    console.log(`[model] Bone scaling: ${entries.length} entries, footOffset=${skelData.footOffset.toFixed(3)}`);
-  }
+  const boneScale = skelData && opts?.boneScaleInfo
+    ? scaleSkeleton(skelData, opts.boneScaleInfo)
+    : null;
 
   const allSkinPaths = collectSkinPaths(
     smdPath,
@@ -153,6 +140,7 @@ export async function renderFromSmd(
         if (!stckData) throw new Error('Failed to read STCK file from archive');
         const clip = buildAnimationClip(wasm, stckData, name, boneNames);
         if (!clip) throw new Error('No bone tracks matched or zero duration');
+        boneScale?.scaleClip(clip);
         clipCache.set(name, clip);
         return clip;
       };
@@ -171,6 +159,7 @@ export async function renderFromSmd(
         if (!action) throw new Error('Action not found in SMD');
         const clip = sliceEmbeddedAnimationClip(embedded, action, boneNames);
         if (!clip) throw new Error('Empty clip produced from action range');
+        boneScale?.scaleClip(clip);
         clipCache.set(name, clip);
         return clip;
       };
@@ -184,16 +173,13 @@ export async function renderFromSmd(
     ? opts?.eventMapFromAnimNames?.(animNames)
     : undefined;
 
-  // Only use skinning if we have animations to play
-  const useSkinning = animNames.length > 0 && skelData != null;
+  // Only use skinning if the bones move or scale the skin
+  const useSkinning = skelData != null && (animNames.length > 0 || boneScale != null);
   const coGfxEvents = opts?.coGfx ?? [];
 
   const { THREE } = getThree();
   const group = new THREE.Group();
-  // Apply foot offset as group-level Y shift (design doc section 13 step 4)
-  if (skelData && skelData.footOffset !== 0) {
-    group.position.y -= skelData.footOffset;
-  }
+  if (boneScale && animNames.length > 0) group.position.y -= boneScale.footOffset;
   const totalStats: SkinStats = { verts: 0, tris: 0, meshes: 0, textures: 0 };
 
   // CoGfx attach to hooks, which live under the bones — put the bone tree in
@@ -532,14 +518,9 @@ export async function renderFromSmd(
     v.mixer.addEventListener('finished', mixerFinishedListener);
   }
 
-  // Per-frame driver: bone scaling (if needed) + scheduler tick.
-  const needsBoneScale = skelData?.bones.some(
-    (b: any) => b.userData.wholeScale || b.userData.lenScale,
-  );
-  if (v.mixer || needsBoneScale || coGfxEvents.length > 0) {
-    const animBones = skelData?.bones;
+  // Per-frame driver: scheduler tick.
+  if (v.mixer || coGfxEvents.length > 0) {
     v.onBeforeRender = () => {
-      if (needsBoneScale && animBones) applyBoneScalesToHierarchy(animBones);
       // Tail counter + GFX runtimes follow the mixer's timeScale so the speed
       // slider scales the whole pipeline (clip + particles + tail) together.
       // timeScale === 0 (paused) zeroes the dt and freezes everything.
@@ -752,7 +733,7 @@ export async function renderEcm(
 
   await renderFromSmd(container, wasm, pkg, smdPath, smdData, {
     additionalSkins: { paths: additionalSkinPaths, basePath: ecmPath },
-    boneScaleInfo: ecm.boneScaleCount > 0 ? readEcmBoneScales(ecm) : undefined,
+    boneScaleInfo: readEcmBoneScales(ecm),
     eventMapFromAnimNames: (animNames) => buildAnimEventMap(ecm, animNames),
     coGfx: readCoGfxEvents(ecm),
     source: { data: ecmData, ext: '.ecm' },

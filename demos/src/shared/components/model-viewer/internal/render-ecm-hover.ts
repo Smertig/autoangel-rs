@@ -6,14 +6,8 @@ import type { HoverCanvasRenderArgs } from '@shared/components/hover-preview/typ
 import { resolvePath } from '@shared/util/model-dependencies';
 import { ensureThree, getThree } from './three';
 import { disposeSkinMeshes, loadAllSkins } from './mesh';
-import {
-  type BoneScaleData,
-  applyBoneScales,
-  applyBoneScalesToHierarchy,
-  computeFootOffset,
-  resetModelRoot,
-  readEcmBoneScales,
-} from './skeleton';
+import { resetModelRoot } from './skeleton';
+import { type BoneScaleInfo, readEcmBoneScales, scaleSkeleton } from './bone-scale';
 import { buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
 import { buildAnimEventMap, readCoGfxEvents, EVENT_GFX, type AnimEvent } from './event-map';
 import { setupHoverScene } from './hover-scene';
@@ -27,10 +21,7 @@ import {
   loadBonSkeleton,
   pickDefaultClip,
   resolveAnimatedSkinPaths,
-  type SkeletonBuildResult,
 } from './animated-assets';
-
-type SkelData = SkeletonBuildResult & { footOffset: number };
 
 /**
  * Animated hover preview for ECM: matches the full EcmViewer's first paint
@@ -52,14 +43,14 @@ export async function renderEcmHoverPreview(
   // STCK enumeration further down).
   let smdRelPath: string;
   let additionalSkinPaths: string[];
-  let boneScaleInfo: { entries: BoneScaleData[]; isNew: boolean; baseBone: string | undefined } | undefined;
+  let boneScaleInfo: BoneScaleInfo | undefined;
   let allEvents: Map<string, AnimEvent[]>;
   let coGfxEvents: AnimEvent[];
   {
     using ecm = wasm.EcmModel.parse(data);
     smdRelPath = ecm.skinModelPath;
     additionalSkinPaths = [...(ecm.additionalSkins || [])];
-    if (ecm.boneScaleCount > 0) boneScaleInfo = readEcmBoneScales(ecm);
+    boneScaleInfo = readEcmBoneScales(ecm);
     allEvents = buildAnimEventMap(ecm);
     coGfxEvents = readCoGfxEvents(ecm);
   }
@@ -95,14 +86,14 @@ export async function renderEcmHoverPreview(
   // are skel-independent but we collapse both branches through the awaited
   // helper for type-safety; the BON parse rarely dwarfs the STCK read so
   // the latency cost is negligible.
-  const skelBuilt = await skelPromise;
+  const skel = await skelPromise;
   if (cancelled()) return () => {};
-  const clipPick: AnimatedClipsSource = skelBuilt
+  const clipPick: AnimatedClipsSource = skel
     ? pickDefaultClip({
         smdPath,
         smdTcksDir,
         smdActions,
-        embeddedAnimation: skelBuilt.embedded_animation ?? null,
+        embeddedAnimation: skel.embedded_animation ?? null,
         pkg,
       })
     : { kind: 'none' as const, animNames: [], defaultClipName: null };
@@ -131,20 +122,15 @@ export async function renderEcmHoverPreview(
     return () => {};
   };
 
-  const skel: SkelData | null = skelBuilt ? { ...skelBuilt, footOffset: 0 } : null;
   if (cancelled()) return cancelDisposePending();
 
-  if (skel && boneScaleInfo) {
-    applyBoneScales(skel.bones, boneScaleInfo.entries, boneScaleInfo.isNew);
-    skel.footOffset = computeFootOffset(
-      skel.bones, skel.boneNames, boneScaleInfo.baseBone, skel.tmpRoot,
-    );
-  }
+  const boneScale = skel && boneScaleInfo ? scaleSkeleton(skel, boneScaleInfo) : null;
 
   const allSkinPaths = await allSkinPathsPromise;
   if (cancelled()) return cancelDisposePending();
 
-  const useSkinning = skel != null && (defaultStckPath != null || defaultAction != null);
+  const useSkinning = skel != null
+    && (defaultStckPath != null || defaultAction != null || boneScale != null);
   const skinOpts = useSkinning
     ? { skeleton: skel!.skeleton, boneNames: skel!.boneNames }
     : undefined;
@@ -166,6 +152,7 @@ export async function renderEcmHoverPreview(
     } else if (defaultAction && skel.embedded_animation) {
       clip = sliceEmbeddedAnimationClip(skel.embedded_animation, defaultAction, skel.boneNames);
     }
+    if (clip) boneScale?.scaleClip(clip);
   }
 
   let renderer: ThreeModule.WebGLRenderer | null = null;
@@ -191,7 +178,7 @@ export async function renderEcmHoverPreview(
     if (allMeshes.length === 0) throw new Error('No meshes built from skin files');
 
     const group = new THREE.Group();
-    if (skel?.footOffset) group.position.y -= skel.footOffset;
+    if (boneScale && clip) group.position.y -= boneScale.footOffset;
     // CoGfx attach to hooks under the bones; a static model needs the bone
     // tree in the scene too.
     if (skel && (useSkinning || coGfxEvents.length > 0)) {
@@ -245,17 +232,12 @@ export async function renderEcmHoverPreview(
       scheduler = localScheduler;
     }
 
-    const needsBoneScale = skel?.bones.some(
-      (b: any) => b.userData.wholeScale || b.userData.lenScale,
-    ) ?? false;
-
     let lastT = 0;
     let lastClipTime = 0;
     const tick = (now: number) => {
       const dt = (now - lastT) / 1000;
       lastT = now;
       mixer?.update(dt);
-      if (needsBoneScale) applyBoneScalesToHierarchy(skel!.bones);
       if (scheduler && action) {
         const t = action.time;
         // LoopRepeat resets `time` to 0 on wrap; detect that and notify the
