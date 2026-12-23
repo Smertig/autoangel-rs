@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 const tree = [
   { path: [0], element: { name: 'p1', body: { kind: 'particle' } } },
-  { path: [1], element: { name: 'l1', body: { kind: 'light' } } }, // unsupported in runtime today
+  { path: [1], element: { name: 'l1', body: { kind: 'light' } } }, // not in `isSupported` below
   { path: [2], element: { name: 'box', body: { kind: 'container', gfx_path: 'x' } },
     children: [
       { path: [2, 0], element: { name: 'c1', body: { kind: 'particle' } } },
