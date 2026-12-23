@@ -1,6 +1,6 @@
 import type { Texture } from 'three';
 import { sampleAtlasFrame } from '../gfx/util/atlas';
-import { createWarpSource } from './warp';
+import { createRawTexture } from './shader-patch';
 import type { GfxElement } from '../../../types/autoangel';
 
 export interface ElementTexture {
@@ -28,7 +28,8 @@ export function createElementTexture(
   three: any,
 ): ElementTexture {
   if (element.warp) {
-    const raw = createWarpSource(source);
+    // Warp textures are vectors.
+    const raw = createRawTexture(source);
     const texture = createElementTexture(raw, { ...element, warp: 0 }, three);
     return { ...texture, dispose() { texture.dispose(); raw.dispose(); } };
   }
