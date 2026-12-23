@@ -1,6 +1,5 @@
-import type { Material, Mesh, MeshBasicMaterial, ShaderMaterial, Texture } from 'three';
-import { createKeypointAnimator } from './keypoint-animator';
-import { appendToFragment } from './shader-patch';
+import type { MeshBasicMaterial, ShaderMaterial, Texture } from 'three';
+import { animateShader, appendToFragment, repeatingCopy, texturedMaterials } from './shader-patch';
 import { resolvePreloadedTexture } from './texture';
 import type { GfxElement } from '../gfx/types';
 import type { GfxElementRuntime, SpawnOpts } from './types';
@@ -99,26 +98,15 @@ export function sampleShaderConst(
  */
 export function withPixelShader(runtime: GfxElementRuntime, opts: SpawnOpts): GfxElementRuntime {
   const { element } = opts;
-  const materials = new Set<Material>();
-  runtime.root.traverse((o: Mesh) => {
-    const material = o.material as MeshBasicMaterial | undefined;
-    // Meshes of models may have no texture, and then no UV to draw with.
-    if (material && ('isShaderMaterial' in material || material.map)) materials.add(material);
-  });
+  const materials = texturedMaterials(runtime);
   const file = shaderTextureFile(element);
-  const source = file && materials.size > 0
+  const source = file && materials.length > 0
     ? resolvePreloadedTexture(file, opts.pkg, opts.preloadedTextures, 'pixel shader') : null;
   if (!source) return runtime;
 
-  const mask = (source as Texture).clone();
-  mask.needsUpdate = true;
-  mask.wrapS = mask.wrapT = opts.three.RepeatWrapping;
+  const mask = repeatingCopy(source as Texture, opts.three);
   const consts = element.pixel_shader!.consts.filter((c) => c.index >= 0 && c.index < CONST_COUNT);
   const uConst = { value: Array.from({ length: CONST_COUNT }, () => new opts.three.Vector4()) };
-  const update = (ms: number) => {
-    for (const c of consts) uConst.value[c.index].fromArray(sampleShaderConst(c, ms));
-  };
-  update(0);
 
   const body = shaderBody(element)!;
   for (const material of materials) {
@@ -142,23 +130,7 @@ export function withPixelShader(runtime: GfxElementRuntime, opts: SpawnOpts): Gf
     material.customProgramCacheKey = () => `pixel shader ${element.pixel_shader!.path} ${key}`;
   }
 
-  // The constants start over with every repeat of the keypoints (`ResumeLoop`).
-  const clock = createKeypointAnimator(element);
-  const clockTarget = new opts.three.Object3D();
-  let elapsedMs = 0;
-  return {
-    ...runtime,
-    tick(dt) {
-      runtime.tick(dt);
-      // The engine doesn't advance them for trails cloned onto particles.
-      if (opts.particle) return;
-      elapsedMs += dt * opts.gfxSpeed * 1000;
-      clock?.tickTo(elapsedMs, clockTarget);
-      update(clock?.passMs() ?? elapsedMs);
-    },
-    dispose() {
-      runtime.dispose();
-      mask.dispose();
-    },
-  };
+  return animateShader(runtime, opts, [mask], (ms) => {
+    for (const c of consts) uConst.value[c.index].fromArray(sampleShaderConst(c, ms));
+  });
 }
