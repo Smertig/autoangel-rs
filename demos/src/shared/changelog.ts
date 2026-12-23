@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-23-pck-new-client-files',
+    date: '2026-12-23',
+    scope: 'pck',
+    title: 'ECM models of the newest clients',
+    body: 'Models saved by the newest clients open, effects of models have the opacity set for them, and elements that follow others move along with them.',
+  },
+  {
     id: '2026-12-23-pck-bone-scale',
     date: '2026-12-23',
     scope: 'pck',

@@ -4,7 +4,7 @@ Browser demos built on the `autoangel` WASM package. How to run and test them is
 
 ## GFX support in the PCK viewer
 
-What the viewer draws from `.gfx` files, compared with the engine. The GFX viewer and the model viewer share the same code, so the tables apply to both. The hover preview of a `.gfx` file is simpler: it skips nested GFX and effects carried by particles.
+What the viewer draws from `.gfx` files, compared with the engine. The GFX viewer and the model viewer share the same code, so the tables apply to both. The hover preview of a `.gfx` file is simpler: it skips nested GFX and effects carried by particles, and elements don't follow each other.
 
 ✅ drawn, notes list the options that are ignored · 🟡 drawn with visible gaps · ❌ not drawn, though the GFX viewer still shows the parameters of parsed elements
 
@@ -66,7 +66,8 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | Texture flipbook, tiling, scrolling, reversed and swapped UV | ✅ | |
 | Space warp | 🟡 | Particles, trails, 3D and 2D decals, 3D grid decals; not billboard decals |
 | Custom pixel shaders | 🟡 | Dissolve (`溶解`, `溶解边缘半透`, `溶解边缘颜色`) and flow (`流动`); elements with other shaders are drawn without them |
-| `ZEnable: 0`, drawing order by `RenderLayer` | ❌ | |
+| `ZEnable: 0`, drawing order by `RenderLayer` | ✅ | |
 | Hiding elements by the detail level (`Priority`) | ❌ | Everything is drawn, as at the highest level |
-| Following another element (`BindEle`), standing on the ground (`MatchGrnd`) | ❌ | |
+| Following another element (`BindEle`) | ✅ | |
+| Standing on the ground (`MatchGrnd`) | ❌ | |
 | Fading by distance (`FadeByDist`), camera shake | ❌ | |

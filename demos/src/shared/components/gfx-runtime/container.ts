@@ -37,9 +37,7 @@ export function spawnContainerRuntime(
   body: ContainerBody,
   opts: SpawnOpts,
 ): GfxElementRuntime {
-  const { outer, animated, animator } = createAnimatedGroupPair(
-    opts.three, opts.element, opts.gfxScale,
-  );
+  const { outer, animated, animator } = createAnimatedGroupPair(opts);
   let children: GfxElementRuntime[] = [];
   /** Opacity of the nested GFX: its own times the container's. */
   const alpha = { value: 1 };

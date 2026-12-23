@@ -33,7 +33,7 @@ export function spawnModelRuntime(body: ModelBody, opts: SpawnOpts): GfxElementR
     return createNoopRuntime(THREE);
   }
 
-  const { outer, animated, animator } = createAnimatedGroupPair(THREE, element, opts.gfxScale);
+  const { outer, animated, animator } = createAnimatedGroupPair(opts);
   const instance = model.instantiate();
   animated.add(instance);
 

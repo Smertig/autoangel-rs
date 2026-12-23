@@ -26,7 +26,8 @@ export interface SpawnOpts {
   /** Parent element — spawners need it for tex_file, src_blend, dest_blend. */
   element: GfxElement;
   /** Elements of the GFX file `element` belongs to; emitters look up their
-   *  `dummy_ele` here. Undefined = particles with a dummy stay hidden. */
+   *  `dummy_ele` here, bound elements their `bind_ele`. Undefined = particles
+   *  with a dummy stay hidden and bound elements stay at their own place. */
   siblings?: readonly GfxElement[];
   /** Opacity of the enclosing GFX, updated by its owner every tick and shared
    *  with nested spawns. Undefined = opaque. Above 1 it brightens faded

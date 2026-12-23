@@ -25,7 +25,7 @@ export function spawnRingRuntime(body: RingBody, opts: SpawnOpts): GfxElementRun
   );
   if (!texture) return createNoopRuntime(THREE);
 
-  const { outer, animated, animator } = createAnimatedGroupPair(THREE, element, opts.gfxScale);
+  const { outer, animated, animator } = createAnimatedGroupPair(opts);
   const sects = body.sects || DEFAULT_SECTS;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ribbon = createRibbonMesh(sects + 1, element, texture as any, THREE);

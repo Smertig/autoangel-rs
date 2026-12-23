@@ -124,7 +124,12 @@ export function createKeypointAnimator(
       reset();
       pass++;
       delayLeft = element.repeat_delay;
-      if (total > 0) advance(inKeypoint % total);
+      if (total > 0) {
+        const cycle = delayLeft + total;
+        const skipped = Math.min(Math.floor(inKeypoint / cycle), passes - pass);
+        pass += skipped;
+        advance(inKeypoint - skipped * cycle);
+      }
       return;
     }
 
