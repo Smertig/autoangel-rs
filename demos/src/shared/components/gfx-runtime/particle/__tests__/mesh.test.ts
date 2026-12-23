@@ -21,7 +21,7 @@ function minimalCfg(quota: number): SimConfig {
 
 function particle(overrides: Partial<ParticleInstance> = {}): ParticleInstance {
   return {
-    px: 0, py: 0, pz: 0, oldX: 0, oldY: 0, oldZ: 0, dx: 0, dy: 0, dz: 1,
+    px: 0, py: 0, pz: 0, oldX: 0, oldY: 0, oldZ: 0, axisOff: [0, 0, 0], dx: 0, dy: 0, dz: 1,
     selfVel: 0, velAlongAcc: 0,
     r: 1, g: 1, b: 1, a: 1,
     scale: 1, rot: 0, age: 0, ttl: 1, atlasFrame: 0,

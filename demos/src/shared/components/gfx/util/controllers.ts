@@ -24,11 +24,9 @@ export interface CtrlState {
   position: [number, number, number];
   rad2d: number;
   /**
-   * Cumulative displacement applied by translational affectors
-   * (`move`, `curve_move`) during this particle's affector pass — mirrors
-   * the engine's `PROC_DATA::m_vAxisOff`. Rotational affectors
-   * (`rot_axis`, `revol`) add it to their pivot so subsequent rotation
-   * follows the Move-translated frame rather than the world-static pivot.
+   * Total displacement by translations (`move`, `curve_move` and a particle's
+   * own motion) — the engine's `PROC_DATA::m_vAxisOff`. `rot_axis`, `revol`
+   * and `centri_move` add it to their pivot, so the pivot moves along.
    */
   axisOff: [number, number, number];
   /** Orientation (x, y, z, w), turned by `rot_axis` and `curve_move`. Absent for particles:
@@ -226,17 +224,20 @@ function applyCentriMove(
   const age = ctx.localMs / 1000;
   const dt = ctx.dtMs / 1000;
   const d = calcDist(body.vel, body.acc, age, dt);
-  const dx = s.position[0] - body.center[0];
-  const dy = s.position[1] - body.center[1];
-  const dz = s.position[2] - body.center[2];
+  const cx = body.center[0] + s.axisOff[0];
+  const cy = body.center[1] + s.axisOff[1];
+  const cz = body.center[2] + s.axisOff[2];
+  const dx = s.position[0] - cx;
+  const dy = s.position[1] - cy;
+  const dz = s.position[2] - cz;
   const mag = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (body.vel < 0 && mag === 0) return true;
   // Inward overshoot past the center — snap to center (matches engine
   // branch `if (fDist < 0 && fMag < -fDist)`).
   if (d < 0 && mag < -d) {
-    s.position[0] = body.center[0];
-    s.position[1] = body.center[1];
-    s.position[2] = body.center[2];
+    s.position[0] = cx;
+    s.position[1] = cy;
+    s.position[2] = cz;
     return true;
   }
   if (mag > 0) {
