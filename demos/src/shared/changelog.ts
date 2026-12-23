@@ -34,7 +34,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-23',
     scope: 'pck',
     title: 'Request count and last request time on the Share button',
-    body: 'While you share, the button shows how many requests guests made and how long ago the last one was.',
+    body: 'While you share, the button shows how many requests guests made and how long ago the last one was, and the browser tab title shows the guests and the last request.',
   },
   {
     id: '2026-12-23-pck-gfx-motion',
