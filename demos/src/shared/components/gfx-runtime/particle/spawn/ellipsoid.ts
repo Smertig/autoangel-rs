@@ -14,7 +14,7 @@ interface Spawn {
 }
 
 /**
- * GenTotal: rejection-sample the unit sphere, scale by areaSize, direction
+ * GenTotal: rejection-sample the unit sphere, scale by halfSize, direction
  * from the standard emission cone. Mirrors A3DEllipsoidEmitter::GenTotal.
  *
  * Loop capped at 32 tries — statistically impossible to reach with uniform
@@ -28,19 +28,19 @@ function genTotal(cfg: SimConfig, shape: EllipsoidShape, rng: () => number): Spa
     z = rng() * 2 - 1;
     if (x * x + y * y + z * z <= 1) break;
   }
-  const [ax, ay, az] = shape.areaSize;
+  const [ax, ay, az] = shape.halfSize;
   const moveDir = sampleConeDirection(EMIT_AXIS, cfg.angle, rng);
   return { pos: [x * ax, y * ay, z * az], moveDir };
 }
 
 /**
- * GenSurface: uniform shell sample via two rotations, scaled by areaSize,
+ * GenSurface: uniform shell sample via two rotations, scaled by halfSize,
  * moveDir = -v (inward — verbatim from engine).
  *
  * Matches A3DEllipsoidEmitter::GenSurface:
  *   q1 = quat(unit_y,  rng * 2π)  → axis = rotate(q1, unit_x)
  *   q2 = quat(axis,    rng * 2π)  → v    = rotate(q2, unit_y)
- *   pos = v .* areaSize
+ *   pos = v .* halfSize
  *   moveDir = -v
  *
  * Derivation:
@@ -63,7 +63,7 @@ function genSurface(shape: EllipsoidShape, rng: () => number): Spawn {
   const vy = cp;
   const vz = cy * sp;
 
-  const [ax, ay, az] = shape.areaSize;
+  const [ax, ay, az] = shape.halfSize;
   return {
     pos: [vx * ax, vy * ay, vz * az],
     moveDir: [-vx, -vy, -vz],
@@ -103,7 +103,7 @@ function genAverage(
 
   const v = applyAngles(s.angleAlpha, s.angleBeta);
   const ratio = shape.isSurface ? 1 : rng();
-  const [ax, ay, az] = shape.areaSize;
+  const [ax, ay, az] = shape.halfSize;
   const pos: [number, number, number] = [
     v[0] * ax * ratio,
     v[1] * ay * ratio,

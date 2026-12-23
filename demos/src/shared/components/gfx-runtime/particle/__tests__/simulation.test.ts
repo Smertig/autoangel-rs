@@ -408,16 +408,16 @@ describe('tickSim in world space', () => {
     expect(state.alive.map((p) => p.px)).toEqual([0, 5, 10]);
   });
 
-  it('turns the direction but not the emission area, and scales the area only', () => {
+  it('turns the emission area with the direction, but scales the area only', () => {
     const state = createSimState(1);
     const cfg = makeCfg({
       emissionRate: 0, speed: 2,
-      shape: { kind: 'cylinder', areaSize: [1, 1, 0], isSurface: true, isAvgGen: false, alphaSeg: 1, betaSeg: 1 },
+      shape: { kind: 'cylinder', halfSize: [1, 1, 0], isSurface: true, isAvgGen: false, alphaSeg: 1, betaSeg: 1 },
     });
-    // rng 0.5 puts the particle at -X; the turn takes +Z to +X.
+    // rng 0.5 puts the particle at -X; the turn takes +Z to +X and -X to +Z.
     tickSim(1, state, cfg, rng, at(10, [0, quarter, 0, quarter], 3));
-    expect(state.alive[0].px).toBeCloseTo(10 - 3 + 2);
-    expect(state.alive[0].pz).toBeCloseTo(0);
+    expect(state.alive[0].px).toBeCloseTo(10 + 2);
+    expect(state.alive[0].pz).toBeCloseTo(3);
   });
 
   it('puts the pivots of affectors at the emitter', () => {

@@ -12,7 +12,7 @@ export type ShapeCfg =
   | { kind: 'point' }
   | {
       kind: 'ellipsoid';
-      areaSize: [number, number, number];
+      halfSize: [number, number, number];
       isSurface: boolean;
       isAvgGen: boolean;
       alphaSeg: number;
@@ -20,7 +20,7 @@ export type ShapeCfg =
     }
   | {
       kind: 'cylinder';
-      areaSize: [number, number, number];
+      halfSize: [number, number, number];
       isSurface: boolean;
       isAvgGen: boolean;
       alphaSeg: number;
@@ -258,11 +258,14 @@ function release(
   const { pos, turn, scale } = emitter;
   const from = last?.pos ?? pos;
   const origin = [0, 1, 2].map((k) => lerp(from[k], pos[k], t)) as EmitterFrame['pos'];
-  // The emission area keeps the world's axes, only the direction turns.
-  p.px = origin[0] + p.px * scale;
-  p.py = origin[1] + p.py * scale;
-  p.pz = origin[2] + p.pz * scale;
   const { shape } = cfg;
+  // The engine doesn't turn the path of a curve emitter.
+  const local: EmitterFrame['pos'] = [p.px, p.py, p.pz];
+  const offset = shape.kind === 'curve' ? local : rotate(turn, local);
+  p.px = origin[0] + offset[0] * scale;
+  p.py = origin[1] + offset[1] * scale;
+  p.pz = origin[2] + offset[2] * scale;
+  // Nor the way of particles that fly inward from an ellipsoid's surface.
   const inward = shape.kind === 'ellipsoid' && shape.isSurface && !shape.isAvgGen;
   if (!inward) [p.dx, p.dy, p.dz] = rotate(turn, [p.dx, p.dy, p.dz]);
   const pivot = rotate(turn, cfg.pivot);

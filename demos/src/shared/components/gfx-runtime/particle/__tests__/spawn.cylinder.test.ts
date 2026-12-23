@@ -28,7 +28,7 @@ function makeCfg(
     initRandomTexture: false,
     shape: {
       kind: 'cylinder',
-      areaSize: [1, 2, 0.5],
+      halfSize: [1, 2, 0.5],
       isSurface: false,
       isAvgGen: false,
       alphaSeg: 10,
@@ -51,7 +51,7 @@ function queuedRng(values: number[]): () => number {
 
 describe('spawnCylinder — GenTotal (disk + axial)', () => {
   it('spawns inside: (px/ax)² + (py/ay)² ≤ 1 and |pz/az| ≤ 1', () => {
-    const cfg = makeCfg({ areaSize: [1, 2, 0.5], isSurface: false, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [1, 2, 0.5], isSurface: false, isAvgGen: false });
     const rng = queuedRng([
       0.65, 0.65,
       0.75,
@@ -64,7 +64,7 @@ describe('spawnCylinder — GenTotal (disk + axial)', () => {
   });
 
   it('rejects outside-disk (x,y) triples and retries', () => {
-    const cfg = makeCfg({ areaSize: [1, 1, 1], isSurface: false, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [1, 1, 1], isSurface: false, isAvgGen: false });
     // Iter 1 (3 draws, z discarded): xy = (0.9, 0.9) → 1.62 > 1, REJECT.
     // Iter 2 (3 draws, z kept):      xy = (0, 0) → 0 ≤ 1, ACCEPT; z = 0.
     const rng = queuedRng([
@@ -81,7 +81,7 @@ describe('spawnCylinder — GenTotal (disk + axial)', () => {
 
 describe('spawnCylinder — GenSurface (shell)', () => {
   it('spawns on the shell: (px/ax)² + (py/ay)² ≈ 1, |pz/az| ≤ 1', () => {
-    const cfg = makeCfg({ areaSize: [2, 3, 1], isSurface: true, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [2, 3, 1], isSurface: true, isAvgGen: false });
     const rng = queuedRng([
       0.1,
       0.75,
@@ -94,7 +94,7 @@ describe('spawnCylinder — GenSurface (shell)', () => {
   });
 
   it('moveDir comes from cone sampler (not -v like ellipsoid)', () => {
-    const cfg = makeCfg({ areaSize: [1, 1, 1], isSurface: true, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [1, 1, 1], isSurface: true, isAvgGen: false });
     const rng = queuedRng([0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]);
     const p = spawnCylinder(cfg, makeState(), rng);
     expect(p.dx).toBeCloseTo(0, 6);
@@ -106,7 +106,7 @@ describe('spawnCylinder — GenSurface (shell)', () => {
 describe('spawnCylinder — GenAverage (deterministic grid)', () => {
   it('first spawn at (α=0, currentBeta=0, surface): pos = (0, ay, az)', () => {
     const cfg = makeCfg({
-      areaSize: [2, 3, 4],
+      halfSize: [2, 3, 4],
       isSurface: true,
       isAvgGen: true,
       alphaSeg: 4,
@@ -122,7 +122,7 @@ describe('spawnCylinder — GenAverage (deterministic grid)', () => {
 
   it('first call advances cursor: angleAlpha = 2π/alphaSeg, currentBeta = 0', () => {
     const cfg = makeCfg({
-      areaSize: [1, 1, 1],
+      halfSize: [1, 1, 1],
       isSurface: true,
       isAvgGen: true,
       alphaSeg: 4,
@@ -138,7 +138,7 @@ describe('spawnCylinder — GenAverage (deterministic grid)', () => {
 
   it('volume mode draws ratio from rng and scales position', () => {
     const cfg = makeCfg({
-      areaSize: [2, 3, 4],
+      halfSize: [2, 3, 4],
       isSurface: false,
       isAvgGen: true,
       alphaSeg: 4,
@@ -155,7 +155,7 @@ describe('spawnCylinder — GenAverage (deterministic grid)', () => {
 
 describe('spawnParticle dispatcher', () => {
   it('routes cylinder-kind config to spawnCylinder (shell invariant holds)', () => {
-    const cfg = makeCfg({ areaSize: [1, 1, 1], isSurface: true, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [1, 1, 1], isSurface: true, isAvgGen: false });
     const rng = queuedRng([
       0.25, 0.5,
       0.5, 0.5, 0.5, 0.5, 0.5, 0.5,

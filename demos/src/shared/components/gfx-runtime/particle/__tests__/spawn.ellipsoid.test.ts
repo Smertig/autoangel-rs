@@ -26,7 +26,7 @@ function makeCfg(overrides: Partial<Extract<SimConfig['shape'], { kind: 'ellipso
     initRandomTexture: false,
     shape: {
       kind: 'ellipsoid',
-      areaSize: [1, 2, 0.5],
+      halfSize: [1, 2, 0.5],
       isSurface: false,
       isAvgGen: false,
       alphaSeg: 10,
@@ -50,7 +50,7 @@ function queuedRng(values: number[]): () => number {
 
 describe('spawnEllipsoid — GenTotal (volume)', () => {
   it('spawns inside the ellipsoid: normalized position satisfies x²+y²+z² ≤ 1', () => {
-    const cfg = makeCfg({ areaSize: [1, 2, 0.5], isSurface: false, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [1, 2, 0.5], isSurface: false, isAvgGen: false });
     // Sampling order: position (x, y, z, maybe retries), cone (angle=0 → 0 draws), birth (6 for r,g,b,a,scale,rot; no atlasFrame because initRandomTexture=false).
     // 2*r - 1 = 0.3 when r = 0.65. So (0.65, 0.65, 0.65) → |v|² = 0.27, inside. Hit first try.
     const rng = queuedRng([
@@ -64,7 +64,7 @@ describe('spawnEllipsoid — GenTotal (volume)', () => {
   });
 
   it('rejects outside-sphere triples and retries', () => {
-    const cfg = makeCfg({ areaSize: [1, 1, 1], isSurface: false, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [1, 1, 1], isSurface: false, isAvgGen: false });
     // First triple: 2*0.95-1 = 0.9 each → |v|² = 2.43, REJECT.
     // Second triple: 2*0.5-1 = 0 each → |v|² = 0, ACCEPT at origin.
     const rng = queuedRng([
@@ -81,7 +81,7 @@ describe('spawnEllipsoid — GenTotal (volume)', () => {
 
 describe('spawnEllipsoid — GenSurface (shell)', () => {
   it('spawns on the shell: normalized position has magnitude ≈ 1', () => {
-    const cfg = makeCfg({ areaSize: [2, 3, 1], isSurface: true, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [2, 3, 1], isSurface: true, isAvgGen: false });
     // RNG order for GenSurface:
     //   1. yaw   = rng() * 2π
     //   2. pitch = rng() * 2π
@@ -98,13 +98,13 @@ describe('spawnEllipsoid — GenSurface (shell)', () => {
   });
 
   it('sets moveDir to -v (inward): dot(moveDir, normPos) = -1 on unit sphere', () => {
-    const cfg = makeCfg({ areaSize: [1, 1, 1], isSurface: true, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [1, 1, 1], isSurface: true, isAvgGen: false });
     const rng = queuedRng([
       0.25, 0.5,
       0.5, 0.5, 0.5, 0.5, 0.5, 0.5,
     ]);
     const p = spawnEllipsoid(cfg, makeState(), rng);
-    // On unit sphere (areaSize = 1,1,1), pos is the unit outward vector v.
+    // On unit sphere (halfSize = 1,1,1), pos is the unit outward vector v.
     // moveDir = -v, so dot(pos, moveDir) = -|v|² = -1.
     const dot = p.px * p.dx + p.py * p.dy + p.pz * p.dz;
     expect(dot).toBeCloseTo(-1, 4);
@@ -112,9 +112,9 @@ describe('spawnEllipsoid — GenSurface (shell)', () => {
 });
 
 describe('spawnEllipsoid — GenAverage (deterministic grid)', () => {
-  it('first spawn at (α=0, β=0): direction is +y, scaled by areaSize × ratio', () => {
+  it('first spawn at (α=0, β=0): direction is +y, scaled by halfSize × ratio', () => {
     const cfg = makeCfg({
-      areaSize: [2, 3, 4],
+      halfSize: [2, 3, 4],
       isSurface: false,   // volume: ratio consumes 1 rng draw
       isAvgGen: true,
       alphaSeg: 4,
@@ -131,7 +131,7 @@ describe('spawnEllipsoid — GenAverage (deterministic grid)', () => {
     const state = makeState();
     const p = spawnEllipsoid(cfg, state, rng);
     // At (α=0, β=0), applyAngles(0, 0) = rotY(0) · rotX(0) · (0, 1, 0) = (0, 1, 0).
-    // pos = v .* areaSize × ratio = (0, 1, 0) .* (2, 3, 4) × 0.5 = (0, 1.5, 0).
+    // pos = v .* halfSize × ratio = (0, 1, 0) .* (2, 3, 4) × 0.5 = (0, 1.5, 0).
     expect(p.px).toBeCloseTo(0, 4);
     expect(p.py).toBeCloseTo(3 * 0.5, 4);
     expect(p.pz).toBeCloseTo(0, 4);
@@ -139,7 +139,7 @@ describe('spawnEllipsoid — GenAverage (deterministic grid)', () => {
 
   it('first call advances cursor to angleBeta = π/betaSeg, angleAlpha = 0', () => {
     const cfg = makeCfg({
-      areaSize: [1, 1, 1],
+      halfSize: [1, 1, 1],
       isSurface: true,    // surface: ratio NOT drawn (fixed at 1)
       isAvgGen: true,
       alphaSeg: 4,
@@ -159,7 +159,7 @@ describe('spawnEllipsoid — GenAverage (deterministic grid)', () => {
 
   it('second call advances angleAlpha = 2π/alphaSeg, angleBeta = π/betaSeg', () => {
     const cfg = makeCfg({
-      areaSize: [1, 1, 1],
+      halfSize: [1, 1, 1],
       isSurface: true,
       isAvgGen: true,
       alphaSeg: 4,
@@ -177,7 +177,7 @@ describe('spawnEllipsoid — GenAverage (deterministic grid)', () => {
 
 describe('spawnParticle dispatcher', () => {
   it('routes ellipsoid-kind config to spawnEllipsoid (shell invariant holds)', () => {
-    const cfg = makeCfg({ areaSize: [1, 1, 1], isSurface: true, isAvgGen: false });
+    const cfg = makeCfg({ halfSize: [1, 1, 1], isSurface: true, isAvgGen: false });
     const rng = queuedRng([0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]);
     const p = spawnParticle(cfg, makeState(), rng);
     const len = Math.sqrt(p.px * p.px + p.py * p.py + p.pz * p.pz);
