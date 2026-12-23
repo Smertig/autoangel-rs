@@ -4,30 +4,29 @@ Browser demos built on the `autoangel` WASM package. How to run and test them is
 
 ## GFX support in the PCK viewer
 
-What the viewer draws from `.gfx` files, compared with the engine.
+What the viewer draws from `.gfx` files, compared with the engine. The GFX viewer and the model viewer share the same code, so the tables apply to both. The hover preview of a `.gfx` file is simpler: it skips nested GFX and effects carried by particles.
 
-✅ drawn · 🟡 drawn with gaps · ❌ not drawn
+✅ drawn, notes list the options that are ignored · 🟡 drawn with visible gaps · ❌ not drawn, though the GFX viewer still shows the parameters of parsed elements
 
 ### Elements
 
 | Type | Element | Status | Notes |
 |---|---|---|---|
-| 100, 101, 102 | Decal (3D, 2D, billboard) | 🟡 | Ground projection and `ScreenSpace` are ignored |
-| 110 | Trail | 🟡 | Trails fed by the game (weapon swings) are skipped; `PerturbMode`, `FaceCamera` and one-position-per-keypoint mode are ignored |
-| 120 | Particles, point emitter | 🟡 | See [Particles](#particles) |
-| 121 | Particles, box emitter | 🟡 | Emitted from a point |
-| 122 | Particles, multi-plane emitter | 🟡 | Emitted from a point; the emitter's own fields are not parsed |
-| 123, 124, 125 | Particles, ellipsoid, cylinder and curve emitters | 🟡 | See [Particles](#particles) |
+| 100, 101, 102 | Decal (3D, 2D, billboard) | ✅ | Ground projection, `ScreenSpace` |
+| 110 | Trail | 🟡 | Trails fed by the game (weapon swings) are skipped; `PerturbMode`, `FaceCamera` and the one-position-per-keypoint mode are ignored |
+| 120, 123, 124, 125 | Particles: point, ellipsoid, cylinder and curve emitters | ✅ | `IsBind: 0` and a few others, see [Particles](#particles) |
+| 121 | Particles: box emitter | 🟡 | Emitted from a point |
+| 122 | Particles: multi-plane emitter | 🟡 | Emitted from a point; the emitter's own fields are not parsed |
 | 130 | Light | ❌ | Parsed |
 | 140 | Ring | ❌ | Parsed |
-| 150, 152 | Lightning, extended lightning | ✅ | Ends moved by the game stay where the file puts them |
+| 150, 152 | Lightning, extended lightning | ✅ | Ends moved by the game |
 | 151 | Lightning bolt | ❌ | Parsed |
 | 160 | Model | ❌ | Parsed |
 | 170 | Sound | ❌ | Parsed, not played |
 | 180 | Lightning trail | ❌ | Not parsed |
 | 190 | Paraboloid | ❌ | Not parsed |
-| 200 | Nested GFX | 🟡 | `OutColor` tint is ignored |
-| 210 | 3D grid decal | 🟡 | Ground placement is ignored |
+| 200 | Nested GFX | ✅ | `OutColor` tint |
+| 210 | 3D grid decal | ✅ | Ground placement |
 | 211 | 2D grid decal | ❌ | Not parsed |
 | 220, 221 | Physics emitters | ❌ | Not parsed |
 | 230 | ECM model | ❌ | Not parsed |
@@ -55,7 +54,7 @@ What the viewer draws from `.gfx` files, compared with the engine.
 | Billboard, flat and movement-facing quads | ✅ | |
 | Affectors | ✅ | Same as the keypoint controllers above |
 | Nested GFX and trails carried by particles | 🟡 | Don't turn with the particle |
-| Particles that stay behind a moving emitter (`IsBind: 0`) | ❌ | Always move with the emitter |
+| Particles that stay behind a moving emitter (`IsBind: 0`) | ❌ | Always move with the emitter; visible when the emitter or its bone moves |
 | Start on the ground, initial direction, HSV color interpolation, `StopEmitWhenFade` | ❌ | |
 
 ### Common features
