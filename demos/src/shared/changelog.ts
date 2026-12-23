@@ -27,7 +27,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-22',
     scope: 'pck',
     title: 'Lightning, trails and nested effects in GFX',
-    body: 'Lightning, trails, curve emitters and effects carried by particles are drawn, and space-warp elements distort the picture behind them.',
+    body: 'Lightning, trails, curve emitters and effects carried by particles are drawn, dissolving elements crumble away, and space-warp elements distort the picture behind them.',
   },
   {
     id: '2026-12-22-pck-gfx-true-size',
