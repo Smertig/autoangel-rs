@@ -26,8 +26,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     id: '2026-12-23-pck-new-client-files',
     date: '2026-12-23',
     scope: 'pck',
-    title: 'ECM models of the newest clients',
-    body: 'Models saved by the newest clients open, effects of models have the opacity set for them, and elements that follow others move along with them.',
+    title: 'Models and effects of the newest clients',
+    body: 'Models saved by the newest clients open, effects of models have the opacity set for them, elements that follow others move along with them, and textures of new weapons and wings ripple.',
   },
   {
     id: '2026-12-23-pck-bone-scale',

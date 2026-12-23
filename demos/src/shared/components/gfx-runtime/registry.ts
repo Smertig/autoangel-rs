@@ -10,6 +10,7 @@ import { createNoopRuntime } from './noop';
 import { isUnsupportedWarp } from './warp';
 import { applyDrawOrder } from './draw-order';
 import { withPixelShader } from './pixel-shader';
+import { hasHlslShader, withHlslShader, withShaderTexture } from './hlsl-shader';
 import { spawnWithStartDelay } from './start-delay';
 import { atSpeed, type DurationContext, type DurationElement, type GfxLike } from './duration';
 import type { ElementBody, ElementBodyKind } from '../gfx/types';
@@ -39,8 +40,11 @@ export function spawnElementRuntime(
     return createNoopRuntime(opts.three);
   }
   if (isUnsupportedWarp(opts.element)) return createNoopRuntime(opts.three);
-  return spawnWithStartDelay(opts, (delayed) => {
-    const runtime = withPixelShader(spawnBody(body, delayed), delayed);
+  const element = withShaderTexture(opts.element);
+  // An element has one pixel shader; the older kind is what's left without HLSL.
+  const withShader = hasHlslShader(element) ? withHlslShader : withPixelShader;
+  return spawnWithStartDelay({ ...opts, element }, (delayed) => {
+    const runtime = withShader(spawnBody(body, delayed), delayed);
     applyDrawOrder(runtime.root, opts.element);
     return runtime;
   });

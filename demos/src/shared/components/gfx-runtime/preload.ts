@@ -1,6 +1,7 @@
 import { ENGINE_PATH_PREFIXES } from '../gfx/util/resolveEnginePath';
 import { loadParticleTexture, resolveTexturePath } from './texture';
 import { shaderTextureFile } from './pixel-shader';
+import { hlslTextureFiles, withShaderTexture } from './hlsl-shader';
 import { createGfxLoader } from './loader';
 import { loadModel, type PreloadedModel } from './model/load';
 import type { PreloadedTexture } from './types';
@@ -78,7 +79,9 @@ export async function preloadGfxGraph(opts: PreloadOpts): Promise<PreloadResult>
           if (el.body.model_act_name) modelActions.get(mp)!.add(el.body.model_act_name);
         }
       }
-      for (const file of [el.tex_file, shaderTextureFile(el)]) {
+      for (const file of [
+        withShaderTexture(el).tex_file, shaderTextureFile(el), ...hlslTextureFiles(el),
+      ]) {
         const tp = file ? resolveTexturePath(file, opts.pkg) : null;
         if (tp) texPaths.add(tp);
       }

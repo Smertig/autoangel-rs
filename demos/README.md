@@ -65,7 +65,7 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | Blend modes | ✅ | |
 | Texture flipbook, tiling, scrolling, reversed and swapped UV | ✅ | |
 | Space warp | 🟡 | Particles, trails, 3D and 2D decals, 3D grid decals; not billboard decals |
-| Custom pixel shaders | 🟡 | Dissolve (`溶解`, `溶解边缘半透`, `溶解边缘颜色`) and flow (`流动`); elements with other shaders are drawn without them |
+| Custom pixel shaders | 🟡 | Dissolve (`溶解`, `溶解边缘半透`, `溶解边缘颜色`), flow (`流动`) and disturbance (`粒子扰动复杂`, without the bloom it adds to the screen); elements with other shaders are drawn without them |
 | `ZEnable: 0`, drawing order by `RenderLayer` | ✅ | |
 | Hiding elements by the detail level (`Priority`) | ❌ | Everything is drawn, as at the highest level |
 | Following another element (`BindEle`) | ✅ | |
