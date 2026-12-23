@@ -140,6 +140,12 @@
                                 <a class="variable" href="#EcmEvent.fx_file_path">fx_file_path</a>
                         </li>
                         <li>
+                                <a class="variable" href="#EcmEvent.gfx_alpha">gfx_alpha</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#EcmEvent.gfx_only_use_hook_pos">gfx_only_use_hook_pos</a>
+                        </li>
+                        <li>
                                 <a class="variable" href="#EcmEvent.gfx_scale">gfx_scale</a>
                         </li>
                         <li>
@@ -1004,6 +1010,9 @@
                                 <a class="variable" href="#GfxElement.dummy_ele">dummy_ele</a>
                         </li>
                         <li>
+                                <a class="variable" href="#GfxElement.hlsl_shader">hlsl_shader</a>
+                        </li>
+                        <li>
                                 <a class="variable" href="#GfxElement.is_dummy">is_dummy</a>
                         </li>
                         <li>
@@ -1065,6 +1074,72 @@
                         </li>
                         <li>
                                 <a class="variable" href="#GfxElement.z_enable">z_enable</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#GfxHlslParam">GfxHlslParam</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#GfxHlslParam.channels">channels</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxHlslParam.name">name</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxHlslParam.value_type">value_type</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#GfxHlslParamChannel">GfxHlslParamChannel</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#GfxHlslParamChannel.default_value">default_value</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxHlslParamChannel.keys">keys</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#GfxHlslParamKey">GfxHlslParamKey</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#GfxHlslParamKey.time">time</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxHlslParamKey.value">value</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#GfxHlslShader">GfxHlslShader</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#GfxHlslShader.params">params</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxHlslShader.path">path</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxHlslShader.textures">textures</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#GfxHlslTexture">GfxHlslTexture</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#GfxHlslTexture.path">path</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxHlslTexture.sampler">sampler</a>
                         </li>
                 </ul>
 
@@ -2396,7 +2471,7 @@ and <code><a href="#BoneScaleEntry.scale_type">scale_type</a></code> is <code>No
             <div class="docstring"><p>A visual/sound event triggered during animation or as persistent CoGfx.</p>
 
 <p><code><a href="#EcmEvent.event_type">event_type</a></code> determines which optional fields are populated:
-100 = GFX (<code><a href="#EcmEvent.gfx_scale">gfx_scale</a></code> / <code><a href="#EcmEvent.gfx_speed">gfx_speed</a></code>), 101 = Sound
+100 = GFX (<code>gfx_*</code>), 101 = Sound
 (<code><a href="#EcmEvent.volume">volume</a></code> / <code><a href="#EcmEvent.min_dist">min_dist</a></code> / <code><a href="#EcmEvent.max_dist">max_dist</a></code> / <code><a href="#EcmEvent.force_2d">force_2d</a></code> / <code><a href="#EcmEvent.is_loop">is_loop</a></code>).</p>
 </div>
 
@@ -2462,6 +2537,33 @@ and <code><a href="#BoneScaleEntry.scale_type">scale_type</a></code> is <code>No
     <a class="headerlink" href="#EcmEvent.fx_file_path"></a>
     
             <div class="docstring"><p>Engine-relative path to the GFX (event_type=100) or sound (101) file.</p>
+</div>
+
+
+                            </div>
+                            <div id="EcmEvent.gfx_alpha" class="classattr">
+                                <div class="attr variable">
+            <span class="name">gfx_alpha</span><span class="annotation">: float | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#EcmEvent.gfx_alpha"></a>
+    
+            <div class="docstring"><p>GFX events only: opacity of the effect; may be above 1.</p>
+</div>
+
+
+                            </div>
+                            <div id="EcmEvent.gfx_only_use_hook_pos" class="classattr">
+                                <div class="attr variable">
+            <span class="name">gfx_only_use_hook_pos</span><span class="annotation">: bool | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#EcmEvent.gfx_only_use_hook_pos"></a>
+    
+            <div class="docstring"><p>GFX events only: the effect follows the hook's position but not its rotation
+(a guess from the field name).</p>
 </div>
 
 
@@ -6010,6 +6112,19 @@ clones onto each of its particles; empty when there is none.</p>
 
 
                             </div>
+                            <div id="GfxElement.hlsl_shader" class="classattr">
+                                <div class="attr variable">
+            <span class="name">hlsl_shader</span><span class="annotation">: <a href="#GfxHlslShader">GfxHlslShader</a> | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxElement.hlsl_shader"></a>
+    
+            <div class="docstring"><p>HLSL shader of newer files, if set.</p>
+</div>
+
+
+                            </div>
                             <div id="GfxElement.is_dummy" class="classattr">
                                 <div class="attr variable">
             <span class="name">is_dummy</span><span class="annotation">: int</span>
@@ -6267,6 +6382,231 @@ the SpaceWarp graphics option is on.</p>
     <a class="headerlink" href="#GfxElement.z_enable"></a>
     
     
+
+                            </div>
+                </section>
+                <section id="GfxHlslParam">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">GfxHlslParam</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParam"></a>
+    
+            <div class="docstring"><p>A global variable of an HLSL shader, animated over time.</p>
+
+<p><code><a href="#GfxHlslParam.value_type">value_type</a></code> is <code>float</code> (one channel), <code>color</code> or <code>vector4</code> (four channels).</p>
+</div>
+
+
+                            <div id="GfxHlslParam.channels" class="classattr">
+                                <div class="attr variable">
+            <span class="name">channels</span><span class="annotation">: List[<a href="#GfxHlslParamChannel">GfxHlslParamChannel</a>]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParam.channels"></a>
+    
+            <div class="docstring"><p>One per component: 1 for <code>float</code>, 4 for the other types.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxHlslParam.name" class="classattr">
+                                <div class="attr variable">
+            <span class="name">name</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParam.name"></a>
+    
+            <div class="docstring"><p>Name of the variable, e.g. <code>g_AlphaPower</code>.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxHlslParam.value_type" class="classattr">
+                                <div class="attr variable">
+            <span class="name">value_type</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParam.value_type"></a>
+    
+            <div class="docstring"><p><code>float</code>, <code>color</code> or <code>vector4</code>.</p>
+</div>
+
+
+                            </div>
+                </section>
+                <section id="GfxHlslParamChannel">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">GfxHlslParamChannel</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParamChannel"></a>
+    
+            <div class="docstring"><p>One component of a <code><a href="#GfxHlslParam">GfxHlslParam</a></code>.</p>
+</div>
+
+
+                            <div id="GfxHlslParamChannel.default_value" class="classattr">
+                                <div class="attr variable">
+            <span class="name">default_value</span><span class="annotation">: float</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParamChannel.default_value"></a>
+    
+    
+
+                            </div>
+                            <div id="GfxHlslParamChannel.keys" class="classattr">
+                                <div class="attr variable">
+            <span class="name">keys</span><span class="annotation">: List[<a href="#GfxHlslParamKey">GfxHlslParamKey</a>]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParamChannel.keys"></a>
+    
+    
+
+                            </div>
+                </section>
+                <section id="GfxHlslParamKey">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">GfxHlslParamKey</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParamKey"></a>
+    
+            <div class="docstring"><p>Value of a shader parameter at <code><a href="#GfxHlslParamKey.time">time</a></code> ms.</p>
+</div>
+
+
+                            <div id="GfxHlslParamKey.time" class="classattr">
+                                <div class="attr variable">
+            <span class="name">time</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParamKey.time"></a>
+    
+            <div class="docstring"><p>Time in ms.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxHlslParamKey.value" class="classattr">
+                                <div class="attr variable">
+            <span class="name">value</span><span class="annotation">: float</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslParamKey.value"></a>
+    
+    
+
+                            </div>
+                </section>
+                <section id="GfxHlslShader">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">GfxHlslShader</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslShader"></a>
+    
+            <div class="docstring"><p>HLSL pixel shader of a GFX element, written by newer clients.</p>
+</div>
+
+
+                            <div id="GfxHlslShader.params" class="classattr">
+                                <div class="attr variable">
+            <span class="name">params</span><span class="annotation">: List[<a href="#GfxHlslParam">GfxHlslParam</a>]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslShader.params"></a>
+    
+    
+
+                            </div>
+                            <div id="GfxHlslShader.path" class="classattr">
+                                <div class="attr variable">
+            <span class="name">path</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslShader.path"></a>
+    
+            <div class="docstring"><p>Shader file with its full path, e.g.
+<code>shaders\2.2\hlsl\gfx2\粒子扰动复杂.hlslp</code>.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxHlslShader.textures" class="classattr">
+                                <div class="attr variable">
+            <span class="name">textures</span><span class="annotation">: List[<a href="#GfxHlslTexture">GfxHlslTexture</a>]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslShader.textures"></a>
+    
+    
+
+                            </div>
+                </section>
+                <section id="GfxHlslTexture">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">GfxHlslTexture</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslTexture"></a>
+    
+            <div class="docstring"><p>Texture bound to a sampler of an HLSL shader; <code><a href="#GfxHlslTexture.path">path</a></code> is a full path.</p>
+</div>
+
+
+                            <div id="GfxHlslTexture.path" class="classattr">
+                                <div class="attr variable">
+            <span class="name">path</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslTexture.path"></a>
+    
+            <div class="docstring"><p>Full path, unlike the other textures of an element, e.g.
+<code>gfx\textures\纹理\1.dds</code>.</p>
+</div>
+
+
+                            </div>
+                            <div id="GfxHlslTexture.sampler" class="classattr">
+                                <div class="attr variable">
+            <span class="name">sampler</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxHlslTexture.sampler"></a>
+    
+            <div class="docstring"><p>Name of the sampler in the shader, e.g. <code>sBase</code>.</p>
+</div>
+
 
                             </div>
                 </section>

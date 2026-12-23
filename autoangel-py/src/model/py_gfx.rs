@@ -16,6 +16,11 @@ pub fn init_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<gfx::GfxPixelShader>()?;
     m.add_class::<gfx::GfxShaderConst>()?;
     m.add_class::<gfx::GfxShaderConstTarget>()?;
+    m.add_class::<gfx::GfxHlslShader>()?;
+    m.add_class::<gfx::GfxHlslTexture>()?;
+    m.add_class::<gfx::GfxHlslParam>()?;
+    m.add_class::<gfx::GfxHlslParamChannel>()?;
+    m.add_class::<gfx::GfxHlslParamKey>()?;
     // Nested helper types exposed through body-variant getters.
     m.add_class::<gfx::Emitter>()?;
     m.add_class::<gfx::EmitterShape>()?;
