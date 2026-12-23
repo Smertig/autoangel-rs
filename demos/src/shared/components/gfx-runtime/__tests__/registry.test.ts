@@ -24,7 +24,7 @@ describe('spawnElementRuntime', () => {
   });
 
   it('routes unknown kinds to no-op', () => {
-    const body = { kind: 'ring' } as any;
+    const body = { kind: 'light' } as any;
     const r = spawnElementRuntime(body, minimalSpawnOpts(THREE));
     expect(r.root).toBeInstanceOf(THREE.Group);
     expect(r.root.children.length).toBe(0);
@@ -75,7 +75,7 @@ describe('elementSkipReason', () => {
   });
 
   it('returns the kind for unknown kinds', () => {
-    expect(elementSkipReason(el('ring'))).toBe('ring');
+    expect(elementSkipReason(el('light'))).toBe('light');
   });
 
   it.each(['lightning', 'lightning_ex', 'trail'] as const)('%s is renderable', (kind) => {
