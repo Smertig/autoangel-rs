@@ -77,7 +77,7 @@ export function createRibbonMesh(
       material.color.setRGB(
         ((color >>> 16) & 0xff) / 255, ((color >>> 8) & 0xff) / 255, (color & 0xff) / 255,
       );
-      material.opacity = ((color >>> 24) & 0xff) / 255 * alpha;
+      material.opacity = Math.min(1, ((color >>> 24) & 0xff) / 255 * alpha);
       texture.update(localMs);
     },
     dispose() {
