@@ -1,4 +1,4 @@
-import type { Material, Mesh, Texture } from 'three';
+import type { Material, Mesh, MeshBasicMaterial, ShaderMaterial, Texture } from 'three';
 import { createKeypointAnimator } from './keypoint-animator';
 import { appendToFragment, createRawTexture } from './shader-patch';
 import { resolvePreloadedTexture } from './texture';
@@ -8,36 +8,49 @@ import type { GfxElementRuntime, SpawnOpts } from './types';
 type ShaderConst = NonNullable<GfxElement['pixel_shader']>['consts'][number];
 type Vec4 = [number, number, number, number];
 
+/** Eats the picture away where the mask is below `uConst[0].r`; `edge` styles
+ *  what is `left` next to the hole. */
+const dissolve = (edge = '') => `
+  float left = texture2D(uShaderTex, uv).r - uConst[0].r;
+  if (left <= 0.0) return vec4(color.rgb, 0.0);${edge}
+  return color;`;
+
 /**
- * Pixel shaders of `shaders.pck` by file name, as edits of the color drawn
- * without them. `uConst[0].r` is the threshold that eats the picture away,
- * `mask` the red channel of the shader's own texture.
+ * Pixel shaders of `shaders.pck` by file name, as bodies of a GLSL function.
+ * `color` is what the element looks like without them, `uOwnTex` its own
+ * texture and `uShaderTex` the extra one, both as stored in the files.
  */
 const SHADERS: Readonly<Record<string, string>> = {
   // ps\dissolve.txt
-  '溶解.sdr': '',
+  '溶解.sdr': dissolve(),
   // ps\dissolve_edgealpha.txt: the edge, `uConst[1].r` wide, is translucent.
-  '溶解边缘半透.sdr': `
-    if (left <= uConst[1].r) color.a = min(left * 8.0, 1.0);`,
+  '溶解边缘半透.sdr': dissolve(`
+  if (left <= uConst[1].r) color.a = min(left * 8.0, 1.0);`),
   // ps\dissolve_edgecolor.txt: the edge is also painted with `uConst[2]`.
-  '溶解边缘颜色.sdr': `
-    if (left <= uConst[1].r) {
-      color.a = left * 8.0;
-      color = vec4(min(uConst[2].rgb * (1.0 + color.a), 1.0), min(color.a, 1.0));
-    }`,
+  '溶解边缘颜色.sdr': dissolve(`
+  if (left <= uConst[1].r) {
+    color.a = left * 8.0;
+    color = vec4(min(uConst[2].rgb * (1.0 + color.a), 1.0), min(color.a, 1.0));
+  }`),
+  // ps\fluid.txt: the element's texture tells where to read the other one, and
+  // `uConst[0]` moves that place. The element's color and opacity are ignored.
+  '流动.sdr': `
+  vec4 own = texture2D(uOwnTex, uv);
+  return mix(own, texture2D(uShaderTex, own.rg + uConst[0].rg), uConst[1].r);`,
 };
 
 /** Registers the shaders above read. */
 const CONST_COUNT = 3;
 
 const DECLARATIONS = /* glsl */ `
-uniform sampler2D uMask;
+uniform sampler2D uOwnTex;
+uniform sampler2D uShaderTex;
 uniform vec4 uConst[${CONST_COUNT}];
 `;
 
 type ShadedElement = Pick<GfxElement, 'pixel_shader' | 'warp' | 'body'>;
 
-function shaderEdit(element: ShadedElement): string | undefined {
+function shaderBody(element: ShadedElement): string | undefined {
   // Space warp is drawn by a shader of its own, and a container draws nothing
   // itself: its shader doesn't reach the elements inside.
   if (element.warp || element.body.kind === 'container') return undefined;
@@ -46,7 +59,7 @@ function shaderEdit(element: ShadedElement): string | undefined {
 
 /** The extra texture `element` is drawn with, if any. */
 export function shaderTextureFile(element: ShadedElement): string | undefined {
-  return shaderEdit(element) === undefined ? undefined : element.pixel_shader!.texture || undefined;
+  return shaderBody(element) === undefined ? undefined : element.pixel_shader!.texture || undefined;
 }
 
 /** Value of an animated constant `ms` after its element began (engine
@@ -102,23 +115,28 @@ export function withPixelShader(runtime: GfxElementRuntime, opts: SpawnOpts): Gf
   };
   update(0);
 
-  const edit = shaderEdit(element)!;
+  const body = shaderBody(element)!;
+  const textures = [mask];
   for (const material of materials) {
     const patch = material.onBeforeCompile;
     const key = material.customProgramCacheKey();
     // Our own particle shader and the built-in ones name their UV differently.
-    const uv = 'isShaderMaterial' in material ? 'vUv' : 'vMapUv';
+    const [map, uv]: [Texture, string] = 'isShaderMaterial' in material
+      ? [(material as ShaderMaterial).uniforms.uTex.value, 'vUv']
+      : [(material as MeshBasicMaterial).map!, 'vMapUv'];
+    // Never uploaded for the shaders that don't read it.
+    const ownTex = createRawTexture(map);
+    textures.push(ownTex);
     material.onBeforeCompile = (shader, renderer) => {
       patch.call(material, shader, renderer);
-      shader.uniforms.uMask = { value: mask };
+      shader.uniforms.uOwnTex = { value: ownTex };
+      shader.uniforms.uShaderTex = { value: mask };
       shader.uniforms.uConst = uConst;
-      appendToFragment(shader, `${DECLARATIONS}
-vec4 applyPixelShader(vec4 color, float mask) {
-  float left = mask - uConst[0].r;
-  if (left <= 0.0) return vec4(color.rgb, 0.0);${edit}
-  return color;
-}
-`, `gl_FragColor = applyPixelShader(gl_FragColor, texture2D(uMask, ${uv}).r);`);
+      appendToFragment(
+        shader,
+        `${DECLARATIONS}vec4 applyPixelShader(vec4 color, vec2 uv) {${body}\n}\n`,
+        `gl_FragColor = applyPixelShader(gl_FragColor, ${uv});`,
+      );
     };
     material.customProgramCacheKey = () => `pixel shader ${element.pixel_shader!.path} ${key}`;
   }
@@ -139,7 +157,7 @@ vec4 applyPixelShader(vec4 color, float mask) {
     },
     dispose() {
       runtime.dispose();
-      mask.dispose();
+      for (const texture of textures) texture.dispose();
     },
   };
 }
