@@ -14,10 +14,13 @@ function warpMesh() {
 
 function fakeRenderer() {
   const copies: number[] = [];
+  let unit = 3;
   const renderer = {
+    getContext: () => ({ TEXTURE0: 0 }),
+    state: { activeTexture: (next: number) => { unit = next; } },
     domElement: { width: 640, height: 480 },
     info: { render: { frame: 1 } },
-    copyFramebufferToTexture: () => { copies.push(renderer.info.render.frame); },
+    copyFramebufferToTexture: () => { expect(unit).toBe(0); copies.push(renderer.info.render.frame); },
   };
   return { renderer, copies };
 }
