@@ -44,22 +44,6 @@ jobs:
               - '.github/workflows/build.yml'
               - '.github/actions/**'
 
-  check:
-    name: Check
-    needs: changes
-    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.python == 'true' || needs.changes.outputs.wasm == 'true' || needs.changes.outputs.ci == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.94.1'
-
-      - uses: ./.github/actions/cargo-cache
-
-      - name: Run cargo check
-        run: cargo check
-
   test-rust:
     strategy:
       fail-fast: false
