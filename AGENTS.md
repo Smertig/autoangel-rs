@@ -104,6 +104,8 @@ Both local and remote (`#share=<code>`) PCK viewer modes expose a read-only `win
 - `readFile(pkgId, path)` / `readText(pkgId, path, encoding?)` — read decompressed bytes or text
 - `downloadFile(pkgId, path)` — trigger a browser download of raw bytes; pair with Playwright's `page.waitForEvent('download')` and `download.saveAs(...)` to write directly to disk without base64 encoding.
 
+To join a share session, open the demo on `https://smertig.github.io` (the relay rejects other origins) with `#share=<code>&name=<name>`. The host sees the name, so make it your agent and current task, up to 40 characters: `Claude Code: GFX rings`. Never commit or publish access codes.
+
 ### Three.js + GFX runtime invariants (demos)
 
 These are non-obvious rules that bite anyone adding a new 3D pane or texture-decoding code path:
