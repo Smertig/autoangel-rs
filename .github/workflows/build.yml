@@ -187,8 +187,10 @@ jobs:
       - name: Install dependencies
         run: cd demos && npm ci
 
+      # No --with-deps: the runner image already has the libraries Chromium needs,
+      # and apt mirrors sometimes take minutes.
       - name: Install Playwright browsers
-        run: cd demos && npx playwright install --with-deps chromium
+        run: cd demos && npx playwright install chromium
 
       - name: Build demos (production bundle)
         run: cd demos && npx vite build
