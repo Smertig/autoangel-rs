@@ -67,4 +67,18 @@ describe('spawnParticleRuntime', () => {
     expect(r.root.children[0].position.x).toBeCloseTo(5, 1);
     r.dispose();
   });
+
+  it.each([[undefined, 5], [true, 10]])('scales the keypoint position with ScaleNoOff %s', (scale_no_off, x) => {
+    const kps = { start_time: 0, keypoints: [{
+      time_span: -1, interpolate_mode: 0, color: 0xffffffff, position: [10, 0, 0], scale: 0.5,
+      direction: [0, 0, 0, 1], rad_2d: 0, controllers: [],
+    }] };
+    const element = { ...minimalParticleElement(), key_point_set: kps } as any;
+    const r = spawnParticleRuntime(
+      { ...minimalParticleBody(), scale_no_off } as any, minimalSpawnOpts(THREE, { element }),
+    );
+    r.tick(0.01);
+    expect(r.root.children[0].position.x).toBeCloseTo(x);
+    r.dispose();
+  });
 });
