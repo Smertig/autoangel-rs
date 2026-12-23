@@ -992,6 +992,9 @@
                                 <a class="variable" href="#GfxElement.affectors">affectors</a>
                         </li>
                         <li>
+                                <a class="variable" href="#GfxElement.bind_ele">bind_ele</a>
+                        </li>
+                        <li>
                                 <a class="variable" href="#GfxElement.body">body</a>
                         </li>
                         <li>
@@ -1014,6 +1017,9 @@
                         </li>
                         <li>
                                 <a class="variable" href="#GfxElement.priority">priority</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#GfxElement.render_layer">render_layer</a>
                         </li>
                         <li>
                                 <a class="variable" href="#GfxElement.repeat_count">repeat_count</a>
@@ -5951,6 +5957,20 @@ element types (the engine only emits <code>AffectorCount:</code> inside
 
 
                             </div>
+                            <div id="GfxElement.bind_ele" class="classattr">
+                                <div class="attr variable">
+            <span class="name">bind_ele</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxElement.bind_ele"></a>
+    
+            <div class="docstring"><p>Name of the element in the same file that this one follows; empty when
+there is none.</p>
+</div>
+
+
+                            </div>
                             <div id="GfxElement.body" class="classattr">
                                 <div class="attr variable">
             <span class="name">body</span><span class="annotation">: <a href="#ElementBody">ElementBody</a></span>
@@ -6052,6 +6072,21 @@ this field is <code>None</code>.</p>
     <a class="headerlink" href="#GfxElement.priority"></a>
     
     
+
+                            </div>
+                            <div id="GfxElement.render_layer" class="classattr">
+                                <div class="attr variable">
+            <span class="name">render_layer</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#GfxElement.render_layer"></a>
+    
+            <div class="docstring"><p>Drawing layer, shared by all effects on screen: 0 is normal, odd values
+1, 3, 5, 7 lie further and further behind it, even values 2, 4, 6, 8
+further and further in front.</p>
+</div>
+
 
                             </div>
                             <div id="GfxElement.repeat_count" class="classattr">
