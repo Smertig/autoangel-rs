@@ -5,13 +5,9 @@ import {
   elementSkipReason,
   allActiveFinished,
 } from '../gfx-runtime/registry';
-import { ENGINE_PATH_PREFIXES } from './util/resolveEnginePath';
-import { shaderTextureFile } from '../gfx-runtime/pixel-shader';
-import { loadParticleTexture } from '../gfx-runtime/texture';
-import { disposePreloadedTextures } from '../gfx-runtime/preload';
-import { createPackageView, type PackageView } from '@shared/package';
+import { disposePreloadedTextures, preloadGfxGraph } from '../gfx-runtime/preload';
 import type { GfxElement } from './types';
-import type { GfxElementRuntime, PreloadedTexture } from '../gfx-runtime/types';
+import type { GfxElementRuntime } from '../gfx-runtime/types';
 import type { HoverCanvasRenderArgs } from '../hover-preview/types';
 
 /**
@@ -32,47 +28,13 @@ export async function renderGfxHoverPreview(args: HoverCanvasRenderArgs): Promis
   const parsed = wasm.parseGfx(data);
   const elements: GfxElement[] = parsed.elements ?? [];
 
-  // Dedup tex_files first so a shared texture isn't decoded twice (the
-  // second decode would leak the first via map-key collision).
-  const texFiles = new Set<string>();
-  for (const el of elements) {
-    for (const file of [el.tex_file, shaderTextureFile(el)]) if (file) texFiles.add(file);
-  }
-  const preloadedTextures = new Map<string, PreloadedTexture>();
-  await Promise.all([...texFiles].map(async (texFile) => {
-    for (const prefix of ENGINE_PATH_PREFIXES.textures) {
-      const candidate = prefix + texFile;
-      try {
-        const buf = await pkg.read(candidate);
-        if (!buf || buf.byteLength === 0) continue;
-        const tex = await loadParticleTexture(wasm, buf, candidate);
-        if (!tex) return;
-        if (cancelled()) {
-          (tex as PreloadedTexture).dispose?.();
-          return;
-        }
-        preloadedTextures.set(candidate, tex as PreloadedTexture);
-        return;
-      } catch { /* try next prefix */ }
-    }
-  }));
+  const { preloadedTextures } = await preloadGfxGraph({
+    wasm, pkg, seeds: [], extraElements: elements, cancelled,
+  });
   if (cancelled()) {
     disposePreloadedTextures(preloadedTextures);
-    preloadedTextures.clear();
     return () => {};
   }
-
-  // localView only resolves the textures we just cached; spawners route
-  // every other read through it and silently miss.
-  const localView: PackageView = createPackageView({
-    getData: async (p) => {
-      const buf = await pkg.read(p);
-      if (!buf) throw new Error(`hover view: ${p} not preloaded`);
-      return buf;
-    },
-    resolve: (p) => preloadedTextures.has(p) ? p : null,
-    list: () => [],
-  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x101015);
@@ -98,7 +60,7 @@ export async function renderGfxHoverPreview(args: HoverCanvasRenderArgs): Promis
         gfxSpeed: parsed.play_speed ?? 1,
         alpha: { value: parsed.default_alpha ?? 1 },
         timeSpanSec: undefined,
-        pkg: localView,
+        pkg,
         element: el,
         preloadedGfx: new Map(),
         preloadedTextures,
@@ -138,7 +100,6 @@ export async function renderGfxHoverPreview(args: HoverCanvasRenderArgs): Promis
     for (const rt of runtimes) rt.dispose();
     runtimes.length = 0;
     disposePreloadedTextures(preloadedTextures);
-    preloadedTextures.clear();
     renderer.dispose();
   };
 }
