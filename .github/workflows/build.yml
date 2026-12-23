@@ -37,6 +37,7 @@ jobs:
               - 'demos/**'
             ci:
               - '.github/workflows/build.yml'
+              - '.github/actions/**'
 
   check:
     name: Check
@@ -48,6 +49,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.94.1'
+
+      - uses: ./.github/actions/cargo-cache
+
       - name: Run cargo check
         run: cargo check
 
@@ -78,6 +82,8 @@ jobs:
         with:
           toolchain: '1.94.1'
 
+      - uses: ./.github/actions/cargo-cache
+
       - name: Run Rust tests
         run: cargo test -p autoangel-core
 
@@ -107,6 +113,8 @@ jobs:
         with:
           toolchain: '1.94.1'
 
+      - uses: ./.github/actions/cargo-cache
+
       - name: Run Python tests
         run: cd autoangel-py && uv run pytest
 
@@ -124,6 +132,8 @@ jobs:
         with:
           toolchain: '1.94.1'
           targets: wasm32-unknown-unknown
+
+      - uses: ./.github/actions/cargo-cache
 
       - name: Check autoangel-core compiles for WASM
         run: cargo check -p autoangel-core --target wasm32-unknown-unknown --no-default-features
@@ -168,6 +178,8 @@ jobs:
           node-version: '20'
 
       - uses: astral-sh/setup-uv@v6
+
+      - uses: ./.github/actions/cargo-cache
 
       - name: Generate E2E fixtures
         run: cd autoangel-py && uv run python ../demos/e2e/generate-fixtures.py
@@ -220,6 +232,8 @@ jobs:
           toolchain: '1.94.1'
           components: clippy
 
+      - uses: ./.github/actions/cargo-cache
+
       - name: Run clippy
         run: cargo clippy --all-features -- -D warnings
 
@@ -240,6 +254,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.94.1'
+
+      - uses: ./.github/actions/cargo-cache
 
       - name: Build extension
         run: cd autoangel-py && uv run --with maturin maturin develop
