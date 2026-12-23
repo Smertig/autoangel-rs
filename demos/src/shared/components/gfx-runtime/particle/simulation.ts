@@ -94,6 +94,9 @@ export interface ParticleInstance {
   age: number;
   ttl: number;
   atlasFrame: number;
+  /** How far the particle has moved from the affectors' point of view: their
+   *  pivots move with it (engine `m_vAxisOff`). */
+  axisOff: [number, number, number];
   // Spawn-time baseline for affector evaluation. The affector loop resets
   // live channels to these before re-running the stack each frame, so the
   // N-frame integration result equals single-step `base + delta*age` for
@@ -206,18 +209,18 @@ export function tickSim(
     // Self-velocity along moveDir (trapezoidal integration).
     const selfVelEnd = p.selfVel + cfg.parAcc * dt;
     const selfDist = (p.selfVel + selfVelEnd) * 0.5 * dt;
-    p.px += p.dx * selfDist;
-    p.py += p.dy * selfDist;
-    p.pz += p.dz * selfDist;
     p.selfVel = selfVelEnd;
 
     // External acceleration along accDir (trapezoidal).
     const velAccEnd = p.velAlongAcc + cfg.acc * dt;
     const accDist = (p.velAlongAcc + velAccEnd) * 0.5 * dt;
-    p.px += cfg.accDir[0] * accDist;
-    p.py += cfg.accDir[1] * accDist;
-    p.pz += cfg.accDir[2] * accDist;
     p.velAlongAcc = velAccEnd;
+
+    const moveX = p.dx * selfDist + cfg.accDir[0] * accDist;
+    const moveY = p.dy * selfDist + cfg.accDir[1] * accDist;
+    const moveZ = p.dz * selfDist + cfg.accDir[2] * accDist;
+    p.px += moveX; p.py += moveY; p.pz += moveZ;
+    p.axisOff[0] += moveX; p.axisOff[1] += moveY; p.axisOff[2] += moveZ;
   }
 
   applyAffectors(state, cfg, dt);
@@ -261,15 +264,12 @@ function applyAffectors(state: SimState, cfg: SimConfig, dtSec: number): void {
     scratchCtrl.scaleNoise = 0;
     if (motion) {
       // Seed position/rad2d from current — motion affectors ADD to sim-
-      // integrated trajectory each frame. axisOff is a per-particle scratch
-      // accumulator for move → rotate pivot tracking.
+      // integrated trajectory each frame.
       scratchCtrl.position[0] = p.px;
       scratchCtrl.position[1] = p.py;
       scratchCtrl.position[2] = p.pz;
       scratchCtrl.rad2d = p.rot;
-      scratchCtrl.axisOff[0] = 0;
-      scratchCtrl.axisOff[1] = 0;
-      scratchCtrl.axisOff[2] = 0;
+      scratchCtrl.axisOff = p.axisOff; // updated in place
     }
 
     scratchCtx.localMs = ageMs;

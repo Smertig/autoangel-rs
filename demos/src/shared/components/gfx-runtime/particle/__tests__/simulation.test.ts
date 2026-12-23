@@ -378,4 +378,20 @@ describe('tickSim affectors', () => {
     // CentriMove with vel=1 pushes outward by 0.5 units over 0.5s.
     expect(state.alive[0].px).toBeCloseTo(3.5, 3);
   });
+
+  it('CentriMove keeps drawing particles together while they fly on', () => {
+    const affector: KpController = {
+      start_time: undefined, end_time: undefined,
+      body: { kind: 'centri_move', center: [0, 0, 0], vel: -1, acc: 0 },
+    } as KpController;
+    const cfg = makeCfg({ emissionRate: 0, quota: 1, ttl: 5, speed: 2, affectors: [affector] });
+    const state = spawnOne(cfg);
+    const p = state.alive[0];
+    p.px = 3; p.py = 0; p.pz = 0;
+    p.axisOff = [0, 0, 0];
+    for (let i = 0; i < 4; i++) tickSim(0.5, state, cfg, rng);
+    // The center has flown 4 units along +Z with the particle.
+    expect(p.px).toBeCloseTo(1, 3);
+    expect(p.pz).toBeCloseTo(4, 3);
+  });
 });
