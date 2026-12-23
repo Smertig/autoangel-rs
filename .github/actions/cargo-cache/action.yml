@@ -16,3 +16,10 @@ runs:
         save-if: ${{ github.ref == 'refs/heads/master' }}
         # Jobs install wasm-pack themselves, so keep ~/.cargo/bin out of the cache.
         cache-bin: false
+
+    # rust-cache deletes the files in target/criterion before saving but keeps
+    # the directories. Criterion takes an empty one for a saved baseline and
+    # prints an error in the middle of the benchmark result line.
+    - name: Remove leftovers of Criterion baselines
+      shell: bash
+      run: rm -rf target/criterion
