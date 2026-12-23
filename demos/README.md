@@ -66,6 +66,6 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | Blend modes | ✅ | |
 | Texture flipbook, tiling, scrolling, reversed and swapped UV | ✅ | |
 | Space warp | 🟡 | Particles, trails and 3D grid decals |
-| Custom pixel shaders | ❌ | Parsed |
+| Custom pixel shaders | 🟡 | Dissolve (`溶解`, `溶解边缘半透`, `溶解边缘颜色`); elements with other shaders are drawn without them |
 | `ZEnable: 0`, `Priority` | ❌ | |
 | Fading by distance (`FadeByDist`), camera shake | ❌ | |
