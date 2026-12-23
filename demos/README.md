@@ -16,7 +16,7 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | 110 | Trail | 🟡 | Trails fed by the game (weapon swings) are skipped; `PerturbMode`, `FaceCamera` and the one-position-per-keypoint mode are ignored |
 | 120, 121, 123, 124, 125 | Particles: point, box, ellipsoid, cylinder and curve emitters | ✅ | A few options are ignored, see [Particles](#particles) |
 | 122 | Particles: multi-plane emitter | 🟡 | Emitted from a point; the emitter's own fields are not parsed |
-| 130 | Light | ❌ | Parsed |
+| 130 | Light | ✅ | Shines on models, so the GFX viewer shows nothing; its weak ambient part is ignored |
 | 140 | Ring | ✅ | |
 | 150, 152 | Lightning, extended lightning | ✅ | Ends moved by the game |
 | 151 | Lightning bolt | ❌ | Parsed |
