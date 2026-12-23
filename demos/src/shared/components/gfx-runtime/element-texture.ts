@@ -42,9 +42,10 @@ export function createElementTexture(
   const update = (localMs: number) => {
     let u: number, v: number, uSize: number, vSize: number;
     if (tile_mode) {
-      // Whole repeats look the same; dropping them keeps shader precision.
-      u = (tex_speed[0] * localMs / 1000) % 1;
-      v = (tex_speed[1] * localMs / 1000) % 1;
+      // Growing without end, as in the engine: a shader may clamp these, and
+      // then the texture passes only once.
+      u = tex_speed[0] * localMs / 1000;
+      v = tex_speed[1] * localMs / 1000;
       uSize = cols;
       vSize = rows;
     } else {
