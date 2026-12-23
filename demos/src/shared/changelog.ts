@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-23-pck-bone-scale',
+    date: '2026-12-23',
+    scope: 'pck',
+    title: 'Models with scaled bones',
+    body: 'ECM models that scale their bones no longer fall apart when animated, and their effects sit where they do in the game.',
+  },
+  {
     id: '2026-12-23-pck-share-guest-names',
     date: '2026-12-23',
     scope: 'pck',
