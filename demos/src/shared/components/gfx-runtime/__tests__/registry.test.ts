@@ -17,7 +17,7 @@ describe('spawnElementRuntime', () => {
 
   it('skips space-warp elements of kinds that cannot distort', () => {
     const opts = minimalSpawnOpts(THREE);
-    const body = { kind: 'decal' } as any;
+    const body = { kind: 'lightning' } as any;
     const r = spawnElementRuntime(body, { ...opts, element: { ...opts.element, body, warp: 1 } });
     expect(r.root.children.length).toBe(0);
     r.dispose();
@@ -71,7 +71,8 @@ describe('elementSkipReason', () => {
   it('returns "space warp" only for kinds that cannot distort', () => {
     expect(elementSkipReason({ ...el('particle'), warp: 1 })).toBeNull();
     expect(elementSkipReason({ ...el('grid_decal_3d', 210), warp: 1 })).toBeNull();
-    expect(elementSkipReason({ ...el('decal', 100), warp: 1 })).toBe('space warp');
+    expect(elementSkipReason({ ...el('decal', 100), warp: 1 })).toBeNull();
+    expect(elementSkipReason({ ...el('decal', 102), warp: 1 })).toBe('space warp');
   });
 
   it('returns the kind for unknown kinds', () => {

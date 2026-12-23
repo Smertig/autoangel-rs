@@ -33,7 +33,7 @@ describe('computeElementDurationSec (registry dispatch)', () => {
   it('returns 0 for space-warp elements that are not previewed', () => {
     const body = { quota: 1, particle_width: 1, particle_height: 1,
       three_d_particle: false, facing: 0, emitter: {} };
-    const warp = withKps({ ...noKps('decal', {}), warp: 1 }, 0, [5000]);
+    const warp = withKps({ ...noKps('lightning', {}), warp: 1 }, 0, [5000]);
     const visible = withKps(noKps('particle', body), 0, [1000]);
     expect(computeElementDurationSec(warp, ctx())).toBe(0);
     expect(computeGfxDurationSec({ elements: [warp, visible] } as any, ctx())).toBe(1);

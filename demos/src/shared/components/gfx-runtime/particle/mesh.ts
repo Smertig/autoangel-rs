@@ -5,7 +5,7 @@
 // GFX runtime.
 
 import { createElementTexture } from '../element-texture';
-import { makeWarpSurface } from '../warp';
+import { makeWarpSurface, SCREEN_WARP_GLSL } from '../warp';
 import type { ElementBody, GfxElement } from '../../gfx/types';
 import type { BlendingProps } from '../decal/blend';
 import { drawnPosition, type SimConfig, type SimState } from './simulation';
@@ -234,7 +234,7 @@ varying vec3 vColor;
 varying float vAlpha;
 // How far a space warp shifts the picture, as a share of the screen.
 varying vec2 vWarp;
-
+${SCREEN_WARP_GLSL}
 void main() {
   vWarp = vec2(1.0);
 #ifdef QUAD_FLAT
@@ -264,10 +264,7 @@ void main() {
   vec4 mvPos = modelViewMatrix * vec4(instTranslate, 1.0);
   mvPos.xy += mat2(localX.x, localX.y, -localX.y, localX.x) * corner;
   gl_Position = projectionMatrix * mvPos;
-  // Space warp shifts by the half side on screen, less as the quad fills it.
-  vWarp = halfSize * vec2(projectionMatrix[0][0], projectionMatrix[1][1]) / gl_Position.w / 2.0;
-  float room = 1.0 - 4.0 * max(vWarp.x * vWarp.x, vWarp.y * vWarp.y);
-  vWarp = room < 0.1 ? vec2(0.0) : min(vWarp * room, 0.5);
+  vWarp = screenWarp(halfSize);
 #endif
 #endif
 
