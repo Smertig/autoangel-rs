@@ -28,3 +28,19 @@ export function normalizeInPlace(v: [number, number, number]): void {
   v[1] /= len;
   v[2] /= len;
 }
+
+export type Quat = [number, number, number, number];
+
+export function slerp(a: Readonly<Quat>, b: Readonly<Quat>, t: number): Quat {
+  let cos = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  const sign = cos < 0 ? -1 : 1;
+  cos *= sign;
+  let ka = 1 - t, kb = t;
+  if (cos < 0.9995) {
+    const angle = Math.acos(cos);
+    ka = Math.sin(ka * angle) / Math.sin(angle);
+    kb = Math.sin(kb * angle) / Math.sin(angle);
+  }
+  kb *= sign;
+  return [0, 1, 2, 3].map((i) => a[i] * ka + b[i] * kb) as Quat;
+}
