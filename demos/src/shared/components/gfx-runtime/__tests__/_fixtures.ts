@@ -12,7 +12,7 @@ export function minimalParticleBody() {
       shape: { shape: 'point' },
       par_ini_dir: [0, 0, 1], angle: 0, speed: 0,
       acc: 0, par_acc: 0, acc_dir: [0, 1, 0],
-      drag_pow: undefined,
+      is_bind: true, drag_pow: undefined,
       color_min: 0xffffffff, color_max: 0xffffffff,
       scale_min: 1, scale_max: 1, rot_min: 0, rot_max: 0,
       init_random_texture: false,

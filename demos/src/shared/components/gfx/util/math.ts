@@ -29,6 +29,19 @@ export function normalizeInPlace(v: [number, number, number]): void {
   v[2] /= len;
 }
 
+/** `v` turned by the unit quaternion `q`. */
+export function rotate(q: Readonly<Quat>, v: readonly [number, number, number]): [number, number, number] {
+  const [x, y, z, w] = q;
+  const tx = 2 * (y * v[2] - z * v[1]);
+  const ty = 2 * (z * v[0] - x * v[2]);
+  const tz = 2 * (x * v[1] - y * v[0]);
+  return [
+    v[0] + w * tx + y * tz - z * ty,
+    v[1] + w * ty + z * tx - x * tz,
+    v[2] + w * tz + x * ty - y * tx,
+  ];
+}
+
 export type Quat = [number, number, number, number];
 
 export function slerp(a: Readonly<Quat>, b: Readonly<Quat>, t: number): Quat {

@@ -1,9 +1,10 @@
+import type { Object3D, Quaternion, Vector3 } from 'three';
 import { argbChannels } from '../../gfx/util/argb';
 import { decalBlendingProps } from '../decal/blend';
 import { buildSimConfig } from './config';
 import { createParticleMesh, type ParticleMesh } from './mesh';
 import { createParticleDummies, findDummyElement, type ParticleDummies } from './dummies';
-import { createSimState, tickSim } from './simulation';
+import { createSimState, tickSim, type EmitterFrame } from './simulation';
 import { resolvePreloadedTexture } from '../texture';
 import { createAnimatedGroupPair } from '../animated-group';
 import { createNoopRuntime } from '../noop';
@@ -60,11 +61,27 @@ export function spawnParticleRuntime(
   const rng = Math.random;
 
   const element = opts.element;
+  // Particles stay behind an unbound emitter: their object must not inherit any
+  // transform, and the emitter's own is applied at birth.
+  const unbound = !body.emitter.is_bind;
+  const attach = (object: Object3D) => {
+    if (unbound) object.matrixWorldAutoUpdate = false;
+    (unbound ? outer : animated).add(object);
+  };
+  const emitterFrame = (): EmitterFrame => {
+    const pos: Vector3 = new THREE.Vector3();
+    const turn: Quaternion = new THREE.Quaternion();
+    const scale: Vector3 = new THREE.Vector3();
+    animated.updateWorldMatrix(true, false);
+    animated.matrixWorld.decompose(pos, turn, scale);
+    return { pos: pos.toArray(), turn: turn.toArray() as EmitterFrame['turn'], scale: Math.abs(scale.x) };
+  };
+
   let mesh: ParticleMesh | null = null;
   let dummies: ParticleDummies | null = null;
   if (dummy) {
     dummies = createParticleDummies(body, dummy, opts);
-    animated.add(dummies.object3D);
+    attach(dummies.object3D);
   } else {
     const preTex = resolvePreloadedTexture(element.tex_file, opts.pkg, opts.preloadedTextures, 'particle');
     if (!preTex) return createNoopRuntime(THREE);
@@ -72,7 +89,7 @@ export function spawnParticleRuntime(
       texture: preTex,
       blending: decalBlendingProps(element.src_blend, element.dest_blend, THREE),
     } as any, THREE);
-    animated.add(mesh.object3D);
+    attach(mesh.object3D);
   }
 
   let elapsed = 0;
@@ -88,15 +105,19 @@ export function spawnParticleRuntime(
       const sample = animator?.tickTo(elapsedMs, animated);
       // Particles, unlike other elements, scale the keypoint's position too.
       if (!body.scale_no_off) animated.position.multiplyScalar(animated.scale.x);
+      // An unbound object hangs on `outer`, which the animator doesn't hide.
+      const object = mesh?.object3D ?? dummies?.object3D;
+      if (object) object.visible = animated.visible;
       if (animated.visible) {
         if (animator && animator.pass() !== pass) {
           // Engine `ResumeLoop`: every repeat starts without particles.
           pass = animator.pass();
           state = createSimState(0);
         }
-        tickSim(scaled, state, cfg, rng);
+        tickSim(scaled, state, cfg, rng, unbound ? emitterFrame() : undefined);
         const gfxAlpha = opts.alpha?.value ?? 1;
-        mesh?.writeState(state, gfxAlpha, elapsedMs);
+        const gfxScale = unbound ? new THREE.Vector3().setFromMatrixScale(outer.matrixWorld).x : 1;
+        mesh?.writeState(state, gfxAlpha, elapsedMs, gfxScale);
         if (dummies) {
           const ownAlpha = sample ? argbChannels(sample.color)[3] : 1;
           dummies.update(state, dt, ownAlpha * gfxAlpha);

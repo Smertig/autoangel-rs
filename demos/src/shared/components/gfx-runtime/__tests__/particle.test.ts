@@ -81,4 +81,30 @@ describe('spawnParticleRuntime', () => {
     expect(r.root.children[0].position.x).toBeCloseTo(x);
     r.dispose();
   });
+
+  it('keeps particles in place when an unbound emitter moves away', () => {
+    const drawn = (is_bind: boolean) => {
+      const body = minimalParticleBody();
+      Object.assign(body.emitter, { is_bind, emission_rate: 10, ttl: 10 });
+      const parent = new THREE.Group();
+      const r = spawnParticleRuntime(body, minimalSpawnOpts(THREE, {
+        gfxScale: 2, element: { ...minimalParticleElement(), body },
+      }));
+      parent.add(r.root);
+      r.tick(0.11);
+      parent.position.x = 100;
+      r.tick(0.01);
+      parent.updateMatrixWorld();
+      let mesh!: THREE.InstancedMesh;
+      parent.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) mesh = o as THREE.InstancedMesh; });
+      const m = new THREE.Matrix4();
+      mesh.getMatrixAt(0, m);
+      m.premultiply(mesh.matrixWorld);
+      r.dispose();
+      return { x: m.elements[12], size: new THREE.Vector3().setFromMatrixScale(m).x };
+    };
+    expect(drawn(true).x).toBeCloseTo(100);
+    expect(drawn(false).x).toBeCloseTo(0);
+    expect(drawn(false).size).toBeCloseTo(drawn(true).size);
+  });
 });
