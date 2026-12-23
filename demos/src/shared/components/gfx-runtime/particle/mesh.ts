@@ -8,7 +8,7 @@ import { createElementTexture } from '../element-texture';
 import { makeWarpSurface } from '../warp';
 import type { ElementBody, GfxElement } from '../../gfx/types';
 import type { BlendingProps } from '../decal/blend';
-import type { SimConfig, SimState } from './simulation';
+import { drawnPosition, type SimConfig, type SimState } from './simulation';
 
 type ParticleBody = Extract<ElementBody, { kind: 'particle' }>;
 
@@ -27,8 +27,9 @@ export interface ParticleMeshInputs {
 export interface ParticleMesh {
   readonly object3D: any; // THREE.Object3D (specifically THREE.InstancedMesh)
   /** `alpha` multiplies the opacity of every particle, `localMs` drives the
-   *  texture animation the particles share. */
-  writeState(state: SimState, alpha?: number, localMs?: number): void;
+   *  texture animation the particles share. Particles in world space don't
+   *  inherit any size, `gfxScale` is the world scale of their GFX. */
+  writeState(state: SimState, alpha?: number, localMs?: number, gfxScale?: number): void;
   /** Leaves the source texture alone: the caller owns it. */
   dispose(): void;
 }
@@ -130,6 +131,7 @@ export function createParticleMesh(
   // Scratch objects reused every frame.
   const tmpMat = new THREE.Matrix4();
   const tmpQuat = new THREE.Quaternion();
+  const tmpTurn = new THREE.Quaternion();
   const tmpPos = new THREE.Vector3();
   const tmpScale = new THREE.Vector3();
   const tmpColor = new THREE.Color();
@@ -137,16 +139,22 @@ export function createParticleMesh(
   const xAxis = new THREE.Vector3(1, 0, 0);
   const zAxis = new THREE.Vector3(0, 0, 1);
 
-  function writeState(state: SimState, alpha = 1, localMs = 0): void {
+  function writeState(state: SimState, alpha = 1, localMs = 0, gfxScale = 1): void {
     material.uniforms.uAlpha.value = alpha;
     if (!ownFrames) texture?.update(localMs);
     const alive = state.alive;
     const count = alive.length;
+    // The scale of the keypoint doesn't affect flat particles in world space,
+    // and NoScale switches off all scales of a billboard.
+    const worldScale = !state.emitter ? 1 : mode === 'flat' ? gfxScale : state.emitter.scale;
+    const sizeX = body.particle_width * (mode === 'billboard' && noScaleX ? 1 : worldScale);
+    const sizeY = body.particle_height * (mode === 'billboard' && noScaleY ? 1 : worldScale);
 
     // Position is integrated every frame → matrix always needs a write.
     for (let i = 0; i < count; i++) {
       const p = alive[i];
-      tmpPos.set(p.px, p.py, p.pz);
+      if (cfg.dragPow === undefined) tmpPos.set(p.px, p.py, p.pz);
+      else tmpPos.fromArray(drawnPosition(p, state, cfg));
       if (mode === 'facing') {
         // Engine quirk: +X points back along the path, but along the emission
         // direction while the particle stands still.
@@ -155,10 +163,11 @@ export function createParticleMesh(
         tmpQuat.setFromUnitVectors(xAxis, tmpDir.normalize());
       } else {
         tmpQuat.setFromAxisAngle(zAxis, p.rot);
+        if (mode === 'flat' && p.turn) tmpQuat.premultiply(tmpTurn.fromArray(p.turn));
       }
       tmpScale.set(
-        body.particle_width * (noScaleX ? 1 : p.scale),
-        body.particle_height * (noScaleY ? 1 : p.scale),
+        sizeX * (noScaleX ? 1 : p.scale),
+        sizeY * (noScaleY ? 1 : p.scale),
         1,
       );
       tmpMat.compose(tmpPos, tmpQuat, tmpScale);

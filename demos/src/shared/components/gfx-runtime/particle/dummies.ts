@@ -50,6 +50,7 @@ export function createParticleDummies(
   const element: GfxElement = { ...dummy, is_dummy: 0, key_point_set: undefined };
 
   const zAxis = new THREE.Vector3(0, 0, 1);
+  const turn = new THREE.Quaternion();
   const dir = new THREE.Vector3();
   const sideX = new THREE.Vector3();
   const sideY = new THREE.Vector3();
@@ -100,18 +101,23 @@ export function createParticleDummies(
         remove(clone);
         clones.delete(p);
       }
-      // The parent group applies the emitter's keypoint scale and the GFX
-      // scale. Trails take both; containers ignore the first, and the second
-      // too unless they ask for it.
-      const parentScale = isTrail ? 1 :
-        (object3D.parent?.scale.x ?? 1) * (useGfxScale ? 1 : opts.gfxScale);
+      // Trails take the emitter's keypoint scale and the GFX scale; containers
+      // ignore the first, and the second too unless they ask for it. The
+      // parent group applies both, but not to particles in world space.
+      const { emitter } = state;
+      const factor = emitter
+        ? isTrail ? (body.facing ? emitter.scale : 1) : useGfxScale ? opts.gfxScale : 1
+        : isTrail ? 1 : 1 / ((object3D.parent?.scale.x ?? 1) * (useGfxScale ? 1 : opts.gfxScale) || 1);
       for (const p of state.alive) {
         let clone = clones.get(p);
         if (!clone) clones.set(p, clone = spawn(p));
         clone.mount.position.set(p.px, p.py, p.pz);
-        clone.mount.scale.setScalar(p.scale / (parentScale || 1));
+        clone.mount.scale.setScalar(p.scale * factor);
         if (body.facing) faceMovement(p, clone.mount);
-        else clone.mount.quaternion.setFromAxisAngle(zAxis, p.rot);
+        else {
+          clone.mount.quaternion.setFromAxisAngle(zAxis, p.rot);
+          if (p.turn) clone.mount.quaternion.premultiply(turn.fromArray(p.turn));
+        }
         clone.alpha.value = p.a * alpha;
         clone.particle.rgb = [p.r, p.g, p.b];
         clone.particle.scale = p.scale;

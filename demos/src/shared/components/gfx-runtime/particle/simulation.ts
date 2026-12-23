@@ -6,6 +6,7 @@ import type { CurvePath } from '../../gfx/util/curve';
 import { applyController, type ApplyContext, type CtrlState } from '../../gfx/util/controllers';
 import type { KpController } from '../../gfx/util/gfxTypes';
 import { argbChannels } from '../../gfx/util/argb';
+import { rotate, type Quat } from '../../gfx/util/math';
 
 export type ShapeCfg =
   | { kind: 'point' }
@@ -47,7 +48,11 @@ export interface SimConfig {
   parAcc: number;
   acc: number;
   accDir: [number, number, number];
+  /** Set if the emitter drags its particles along (`IsDrag`, world space
+   *  only): the power of the pull's fall-off over their life. */
   dragPow: number | undefined;
+  /** Pivot of the last affector that has one. */
+  pivot: [number, number, number];
   colorMin: number; // u32 ARGB
   colorMax: number;
   scaleMin: number;
@@ -82,6 +87,14 @@ export function hasMotionAffector(affectors: readonly KpController[]): boolean {
   return false;
 }
 
+/** Where an emitter with `IsBind: 0` is. Its particles live in world space. */
+export interface EmitterFrame {
+  pos: [number, number, number];
+  turn: Quat;
+  /** Applies to the emission area only. */
+  scale: number;
+}
+
 export interface ParticleInstance {
   px: number; py: number; pz: number;
   oldX: number; oldY: number; oldZ: number;  // position before the last tick
@@ -97,6 +110,9 @@ export interface ParticleInstance {
   /** How far the particle has moved from the affectors' point of view: their
    *  pivots move with it (engine `m_vAxisOff`). */
   axisOff: [number, number, number];
+  /** The emitter's orientation and position at birth, in world space only. */
+  turn?: Quat;
+  origin?: [number, number, number];
   // Spawn-time baseline for affector evaluation. The affector loop resets
   // live channels to these before re-running the stack each frame, so the
   // N-frame integration result equals single-step `base + delta*age` for
@@ -123,6 +139,8 @@ export interface SimState {
    * Shape spawners own its concrete type; the sim core treats it as unknown.
    */
   shapeState: unknown;
+  /** Emitter at the last tick, in world space only. */
+  emitter?: EmitterFrame;
   /** Noise curves of the affectors, shared by all particles. */
   noises: ApplyContext['noises'];
 }
@@ -159,6 +177,8 @@ export function resolvePoolSize(quota: number, rate: number, ttl: number): numbe
  * 2. accumulate + spawn new particles up to `emitLimit` and `quota`
  * 3. age the particles and integrate motion (trapezoidal, matching engine ApplyMotion math)
  *
+ * With `emitter` the particles are born at it and stay behind in world space.
+ *
  * Returns the new alive count so callers can update readouts cheaply.
  */
 export function tickSim(
@@ -166,6 +186,7 @@ export function tickSim(
   state: SimState,
   cfg: SimConfig,
   rng: () => number,
+  emitter?: EmitterFrame,
 ): number {
   state.dirtyIndices.length = 0;
 
@@ -190,9 +211,12 @@ export function tickSim(
   state.emitted += requested;
   for (let n = 0; n < requested && state.alive.length < cfg.quota; n++) {
     const p = spawnParticle(cfg, state, rng);
+    if (emitter) release(p, cfg, emitter, state.emitter, (n + 1) / requested);
     state.dirtyIndices.push(state.alive.length);
     state.alive.push(p);
   }
+
+  state.emitter = emitter;
 
   // Update.
   for (const p of state.alive) {
@@ -219,6 +243,47 @@ export function tickSim(
   applyAffectors(state, cfg, dt);
 
   return state.alive.length;
+}
+
+/** Moves a newborn particle from the emitter's space to the world. Those of
+ *  one tick spread along the emitter's way since `last`, `t` being 1 at its end.
+ *  Mirrors the branches without `m_bBind` of the engine's emitters. */
+function release(
+  p: ParticleInstance,
+  cfg: SimConfig,
+  emitter: EmitterFrame,
+  last: EmitterFrame | undefined,
+  t: number,
+): void {
+  const { pos, turn, scale } = emitter;
+  const from = last?.pos ?? pos;
+  const origin = [0, 1, 2].map((k) => lerp(from[k], pos[k], t)) as EmitterFrame['pos'];
+  // The emission area keeps the world's axes, only the direction turns.
+  p.px = origin[0] + p.px * scale;
+  p.py = origin[1] + p.py * scale;
+  p.pz = origin[2] + p.pz * scale;
+  const { shape } = cfg;
+  const inward = shape.kind === 'ellipsoid' && shape.isSurface && !shape.isAvgGen;
+  if (!inward) [p.dx, p.dy, p.dz] = rotate(turn, [p.dx, p.dy, p.dz]);
+  const pivot = rotate(turn, cfg.pivot);
+  p.axisOff = [0, 1, 2].map((k) => pos[k] + pivot[k] - cfg.pivot[k]) as EmitterFrame['pos'];
+  p.turn = turn;
+  p.origin = origin;
+}
+
+/** Where the particle is drawn: a dragging emitter pulls it along, less and
+ *  less towards the end of its life. */
+export function drawnPosition(
+  p: ParticleInstance, state: SimState, cfg: SimConfig,
+): [number, number, number] {
+  const { emitter } = state;
+  if (!emitter || !p.origin || cfg.dragPow === undefined) return [p.px, p.py, p.pz];
+  const pull = 1 - Math.min(1, p.age / p.ttl) ** cfg.dragPow;
+  return [
+    p.px + pull * (emitter.pos[0] - p.origin[0]),
+    p.py + pull * (emitter.pos[1] - p.origin[1]),
+    p.pz + pull * (emitter.pos[2] - p.origin[2]),
+  ];
 }
 
 const scratchCtrl: CtrlState = {

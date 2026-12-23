@@ -48,6 +48,15 @@ function buildShapeCfg(emitter: ParticleBody['emitter']): ShapeCfg {
   }
 }
 
+function findPivot(affectors: readonly KpController[]): SimConfig['pivot'] {
+  let pivot: SimConfig['pivot'] = [0, 0, 0];
+  for (const { body } of affectors) {
+    if (body.kind === 'rot_axis' || body.kind === 'revol') pivot = body.pos;
+    else if (body.kind === 'centri_move') pivot = body.center;
+  }
+  return pivot;
+}
+
 export function buildSimConfig(
   body: ParticleBody,
   atlasRows: number,
@@ -65,7 +74,8 @@ export function buildSimConfig(
     parAcc: e.par_acc ?? 0,
     acc: e.acc,
     accDir: e.acc_dir,
-    dragPow: e.drag_pow,
+    dragPow: e.is_drag && !e.is_bind ? e.drag_pow ?? 1 : undefined,
+    pivot: findPivot(affectors),
     colorMin: e.color_min,
     colorMax: e.color_max,
     scaleMin: e.scale_min,

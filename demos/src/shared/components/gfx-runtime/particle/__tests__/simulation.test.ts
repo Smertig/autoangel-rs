@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   createSimState,
+  drawnPosition,
   hasMotionAffector,
   tickSim,
+  type EmitterFrame,
   type SimConfig,
 } from '../simulation';
 import type { KpController } from '../../../gfx/util/gfxTypes';
@@ -18,7 +20,7 @@ function makeCfg(overrides: Partial<SimConfig> = {}): SimConfig {
     parAcc: 0,
     acc: 0,
     accDir: [0, 1, 0],
-    dragPow: undefined,
+    dragPow: undefined, pivot: [0, 0, 0],
     colorMin: 0xffffffff,
     colorMax: 0xffffffff,
     scaleMin: 1,
@@ -390,5 +392,51 @@ describe('tickSim affectors', () => {
     // The center has flown 4 units along +Z with the particle.
     expect(p.px).toBeCloseTo(1, 3);
     expect(p.pz).toBeCloseTo(4, 3);
+  });
+});
+
+describe('tickSim in world space', () => {
+  const quarter = Math.SQRT1_2;
+  const at = (x: number, turn: EmitterFrame['turn'] = [0, 0, 0, 1], scale = 1): EmitterFrame =>
+    ({ pos: [x, 0, 0], turn, scale });
+
+  it('leaves particles behind and spreads those of one tick along the way', () => {
+    const state = createSimState(0);
+    const cfg = makeCfg({ emissionRate: 4, speed: 0 });
+    tickSim(0.25, state, cfg, rng, at(0));
+    tickSim(0.5, state, cfg, rng, at(10));
+    expect(state.alive.map((p) => p.px)).toEqual([0, 5, 10]);
+  });
+
+  it('turns the direction but not the emission area, and scales the area only', () => {
+    const state = createSimState(1);
+    const cfg = makeCfg({
+      emissionRate: 0, speed: 2,
+      shape: { kind: 'cylinder', areaSize: [1, 1, 0], isSurface: true, isAvgGen: false, alphaSeg: 1, betaSeg: 1 },
+    });
+    // rng 0.5 puts the particle at -X; the turn takes +Z to +X.
+    tickSim(1, state, cfg, rng, at(10, [0, quarter, 0, quarter], 3));
+    expect(state.alive[0].px).toBeCloseTo(10 - 3 + 2);
+    expect(state.alive[0].pz).toBeCloseTo(0);
+  });
+
+  it('puts the pivots of affectors at the emitter', () => {
+    const pull = {
+      body: { kind: 'centri_move', center: [0, 0, 1], vel: -100, acc: 0 },
+    } as unknown as KpController;
+    const cfg = makeCfg({ emissionRate: 0, speed: 0, affectors: [pull], pivot: [0, 0, 1] });
+    const state = createSimState(1);
+    tickSim(1, state, cfg, rng, at(10, [0, quarter, 0, quarter]));
+    expect(state.alive[0].px).toBeCloseTo(11);
+    expect(state.alive[0].pz).toBeCloseTo(0);
+  });
+
+  it('drags particles along, less with age', () => {
+    const state = createSimState(1);
+    const cfg = makeCfg({ emissionRate: 0, speed: 0, ttl: 1, dragPow: 1 });
+    tickSim(0.25, state, cfg, rng, at(0));
+    tickSim(0.25, state, cfg, rng, at(10));
+    expect(drawnPosition(state.alive[0], state, cfg)[0]).toBeCloseTo(5);
+    expect(state.alive[0].px).toBe(0);
   });
 });

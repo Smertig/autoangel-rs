@@ -8,7 +8,7 @@ function minimalCfg(quota: number): SimConfig {
   return {
     quota, emissionRate: 0, ttl: 1,
     angle: 0, speed: 0, parAcc: 0, acc: 0,
-    accDir: [0, 1, 0], dragPow: undefined,
+    accDir: [0, 1, 0], dragPow: undefined, pivot: [0, 0, 0],
     colorMin: 0xffffffff, colorMax: 0xffffffff,
     scaleMin: 1, scaleMax: 1, rotMin: 0, rotMax: 0,
     atlasRows: 1, atlasCols: 1, atlasFrames: 1,

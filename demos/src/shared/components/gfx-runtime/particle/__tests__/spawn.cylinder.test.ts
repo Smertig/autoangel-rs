@@ -15,7 +15,7 @@ function makeCfg(
     parAcc: 0,
     acc: 0,
     accDir: [0, 1, 0],
-    dragPow: undefined,
+    dragPow: undefined, pivot: [0, 0, 0],
     colorMin: 0xffffffff,
     colorMax: 0xffffffff,
     scaleMin: 1,
