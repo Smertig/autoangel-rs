@@ -86,6 +86,8 @@ export function spawnParticleRuntime(
       elapsed += dt;
       elapsedMs += scaled * 1000;
       const sample = animator?.tickTo(elapsedMs, animated);
+      // Particles, unlike other elements, scale the keypoint's position too.
+      if (!body.scale_no_off) animated.position.multiplyScalar(animated.scale.x);
       if (animated.visible) {
         if (animator && animator.pass() !== pass) {
           // Engine `ResumeLoop`: every repeat starts without particles.
