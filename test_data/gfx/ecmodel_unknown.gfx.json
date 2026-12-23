@@ -18,7 +18,6 @@
       "body": {
         "kind": "unknown",
         "lines": [
-          "CanDoFadeOut: 1",
           "ECMPath: grasses\\flyers\\翅膀\\汐族光翼\\汐族光翼8.ecm",
           "ECMActName: 飞行悬停",
           "LDType: 0",
@@ -37,6 +36,7 @@
       },
       "dest_blend": 6,
       "dummy_ele": "",
+      "hlsl_shader": null,
       "is_dummy": 0,
       "key_point_set": null,
       "name": "Unnamed28",

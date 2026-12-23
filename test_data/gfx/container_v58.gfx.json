@@ -25,6 +25,7 @@
       },
       "dest_blend": 2,
       "dummy_ele": "",
+      "hlsl_shader": null,
       "is_dummy": 1,
       "key_point_set": {
         "keypoints": [
@@ -140,6 +141,7 @@
       },
       "dest_blend": 2,
       "dummy_ele": "Unnamed1",
+      "hlsl_shader": null,
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -255,6 +257,7 @@
       },
       "dest_blend": 2,
       "dummy_ele": "Unnamed1",
+      "hlsl_shader": null,
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -370,6 +373,7 @@
       },
       "dest_blend": 2,
       "dummy_ele": "Unnamed1",
+      "hlsl_shader": null,
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [
@@ -485,6 +489,7 @@
       },
       "dest_blend": 2,
       "dummy_ele": "Unnamed1",
+      "hlsl_shader": null,
       "is_dummy": 0,
       "key_point_set": {
         "keypoints": [

@@ -1417,6 +1417,46 @@ class GfxPixelShader:
 
 
 @final
+class GfxHlslParamKey:
+    """Value of a shader parameter at ``time`` ms."""
+    time: int
+    value: float
+
+
+@final
+class GfxHlslParamChannel:
+    """One component of a ``GfxHlslParam``."""
+    default_value: float
+    keys: List[GfxHlslParamKey]
+
+
+@final
+class GfxHlslParam:
+    """A global variable of an HLSL shader, animated over time.
+
+    ``value_type`` is ``float`` (one channel), ``color`` or ``vector4`` (four channels).
+    """
+    name: str
+    value_type: str
+    channels: List[GfxHlslParamChannel]
+
+
+@final
+class GfxHlslTexture:
+    """Texture bound to a sampler of an HLSL shader; ``path`` is a full path."""
+    sampler: str
+    path: str
+
+
+@final
+class GfxHlslShader:
+    """HLSL pixel shader of a GFX element, written by newer clients."""
+    path: str
+    textures: List[GfxHlslTexture]
+    params: List[GfxHlslParam]
+
+
+@final
 class GfxElement:
     """A single visual effect element within a GFX file."""
     type_id: int
@@ -1442,6 +1482,7 @@ class GfxElement:
     warp: int
     priority: int
     pixel_shader: Optional[GfxPixelShader]
+    hlsl_shader: Optional[GfxHlslShader]
     body: ElementBody
     affectors: List[KpController]
     key_point_set: Optional[KeyPointSet]

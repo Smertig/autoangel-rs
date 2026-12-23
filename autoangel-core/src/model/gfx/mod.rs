@@ -4,8 +4,13 @@ use crate::model::text_reader::{LineValue, Lines};
 use eyre::{Result, eyre};
 use macro_rules_attribute::apply;
 
+mod hlsl_shader;
 mod keypoint;
 mod pixel_shader;
+use hlsl_shader::parse_hlsl_shader;
+pub use hlsl_shader::{
+    GfxHlslParam, GfxHlslParamChannel, GfxHlslParamKey, GfxHlslShader, GfxHlslTexture,
+};
 pub use keypoint::{KeyPoint, KeyPointSet, KpController, KpCtrlBody};
 use keypoint::{parse_affector_list, parse_key_point, parse_key_point_set};
 use pixel_shader::parse_pixel_shader;
@@ -155,6 +160,8 @@ pub struct GfxElement {
     pub priority: i32,
     /// Custom pixel shader and its constants, if the file sets any.
     pub pixel_shader: Option<GfxPixelShader>,
+    /// HLSL shader of newer files, if set.
+    pub hlsl_shader: Option<GfxHlslShader>,
     /// Typed element-specific body; unparsed types keep their raw lines in
     /// `ElementBody::Unknown`.
     pub body: ElementBody,
@@ -1517,6 +1524,7 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
     }
 
     let pixel_shader = parse_pixel_shader(r, version)?;
+    let hlsl_shader = parse_hlsl_shader(r)?;
 
     let body = parse_body(r, version, &element_type)?;
 
@@ -1571,6 +1579,7 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         warp,
         priority,
         pixel_shader,
+        hlsl_shader,
         body,
         affectors,
         key_point_set,
@@ -1734,6 +1743,31 @@ mod tests {
 
         assert_eq!(effect.elements[0].bind_ele, "core");
         assert_eq!(effect.elements[0].render_layer, 3);
+    }
+
+    #[test]
+    fn hlsl_shader_is_read_before_the_body() {
+        let shader = concat!(
+            "CanDoFadeOut: 1\r\nSoftEdge: 0\r\nUseInnerLight: 0\r\n",
+            "gfxEleHLSLInfo version: 1\r\nHLPixelShader version: 2\r\n",
+            "shaderFile: a.hlsl\r\nsamplerCount: 0\r\n",
+            "AnimationTrack version: 1\r\nanimatableCount: 0\r\n",
+            "AnimationTrack version: 1\r\nanimatableCount: 0\r\n",
+            "ECMPath: a.ecm\r\n",
+        );
+        let mut input = make_gfx_v58_header(2);
+        input.push_str(&make_element_v58(230, "with", shader));
+        input.push_str(&make_element_v58(230, "without", "ECMPath: a.ecm\r\n"));
+
+        let effect = GfxEffect::parse(input.as_bytes()).unwrap();
+        let path = |i: usize| effect.elements[i].hlsl_shader.as_ref().map(|s| &s.path[..]);
+        assert_eq!((path(0), path(1)), (Some("a.hlsl"), None));
+        for element in &effect.elements {
+            let ElementBody::Unknown { lines } = &element.body else {
+                panic!("expected an unknown body");
+            };
+            assert_eq!(lines, &["ECMPath: a.ecm"]);
+        }
     }
 
     #[test]
