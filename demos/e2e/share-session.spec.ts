@@ -150,6 +150,7 @@ test('host and guest share a session through the relay', async ({ context }) => 
   await host.mouse.move(0, 0);
   await expect(host.getByTestId('share-summary')).toHaveText(/^\d+ req · just now$/);
   await expect(host.getByTestId('share-toggle')).toHaveScreenshot('host-toggle-live.png', SHOT);
+  await expect(host).toHaveTitle('(1) just now · PCK Viewer');
 
   // Host opens another package: the guest is told and the new chip lights up.
   await openPackage(host, RIGHT_PCK);

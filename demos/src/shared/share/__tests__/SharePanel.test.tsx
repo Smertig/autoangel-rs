@@ -231,6 +231,30 @@ describe('SharePanel', () => {
     expect(rows).toEqual(['Guest A0 requests · 0 B', 'Guest B0 requests · 0 B']);
   });
 
+  it('shows the session in the tab title only while sharing', () => {
+    vi.useFakeTimers();
+    try {
+      document.title = 'PCK Viewer';
+      const stats = { startedAt: Date.now(), requests: 0, bytesSent: 0, lastRequestAt: null, byGuest: new Map() };
+      const { rerender, unmount } = render(<SharePanel share={makeShare()} />);
+      const title = (overrides: Partial<ShareHostState>) => {
+        rerender(<SharePanel share={makeShare(overrides)} />);
+        return document.title;
+      };
+      expect(document.title).toBe('PCK Viewer');
+      expect(title({ status: 'active', stats })).toBe('no requests yet · PCK Viewer');
+      const used = { ...stats, requests: 12, lastRequestAt: Date.now() - 12_000 };
+      expect(title({ status: 'active', stats: used, guests: ['g1', 'g2'] })).toBe('(2) 12s ago · PCK Viewer');
+      expect(title({ status: 'reconnecting', stats: used })).toBe('reconnecting… · PCK Viewer');
+      expect(title({ status: 'idle' })).toBe('PCK Viewer');
+      title({ status: 'starting' });
+      unmount();
+      expect(document.title).toBe('PCK Viewer');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the plain live status when the relay does not report guests', () => {
     render(<SharePanel share={makeShare({ status: 'active', shareUrl: 'https://x/#share=A' })} />);
     expect(screen.queryByTestId('share-guest-count')).toBeNull();

@@ -76,15 +76,14 @@ function statusText(share: ShareHostState, now: number): string {
   }
 }
 
-/** Second line of the toggle while sharing. */
-function toggleSummary(share: ShareHostState, now: number): string {
+/** Connection state, or how long ago the last request was. */
+function shortStatus(share: ShareHostState, now: number): string {
   if (share.status === 'starting') return 'connecting…';
   if (share.status === 'reconnecting') return 'reconnecting…';
-  if (!share.stats || share.stats.lastRequestAt === null) return 'no requests yet';
-  const { requests, lastRequestAt } = share.stats;
+  const lastRequestAt = share.stats?.lastRequestAt ?? null;
+  if (lastRequestAt === null) return 'no requests yet';
   const secs = Math.floor((now - lastRequestAt) / 1000);
-  const ago = secs >= 5 && secs < 60 ? `${secs}s ago` : relativeTime(lastRequestAt, now);
-  return `${requests.toLocaleString()} req · ${ago}`;
+  return secs >= 5 && secs < 60 ? `${secs}s ago` : relativeTime(lastRequestAt, now);
 }
 
 /** Name and label, e.g. `Claude Code (Guest A)`: the name is whatever the guest typed. */
@@ -170,6 +169,23 @@ export function SharePanel({
   const isReconnecting = share.status === 'reconnecting';
   const now = useNow(isActive);
   const guestCount = share.status === 'active' ? (share.guests?.length ?? 0) : 0;
+
+  const status = shortStatus(share, now);
+  const summary =
+    share.status === 'active' && share.stats?.requests
+      ? `${share.stats.requests.toLocaleString()} req · ${status}`
+      : status;
+
+  // Show the session in the browser tab title, visible while the tab is in the background.
+  const tabStatus = isActive ? `${guestCount > 0 ? `(${guestCount}) ` : ''}${status}` : null;
+  useEffect(() => {
+    if (tabStatus === null) return;
+    const pageTitle = document.title;
+    document.title = `${tabStatus} · ${pageTitle}`;
+    return () => {
+      document.title = pageTitle;
+    };
+  }, [tabStatus]);
 
   // Announce guests joining or leaving; entries are newest-first with increasing ids.
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
@@ -288,7 +304,7 @@ export function SharePanel({
         )}
         {isActive && (
           <span className={styles.summary} data-testid="share-summary">
-            {toggleSummary(share, now)}
+            {summary}
           </span>
         )}
       </button>
