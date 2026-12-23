@@ -43,6 +43,9 @@ function copyScene(renderer: WebGLRenderer, user: Material, THREE: typeof ThreeM
   }
   if (copy.frame !== renderer.info.render.frame) {
     copy.frame = renderer.info.render.frame;
+    // three binds the copy to unit 0 but doesn't switch to the unit if the copy
+    // is there already, and would overwrite the texture of the active one.
+    renderer.state.activeTexture(renderer.getContext().TEXTURE0);
     renderer.copyFramebufferToTexture(copy.texture);
   }
   return copy.texture;
