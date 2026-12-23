@@ -14,11 +14,10 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 |---|---|---|---|
 | 100, 101, 102 | Decal (3D, 2D, billboard) | ✅ | Ground projection, `ScreenSpace` |
 | 110 | Trail | 🟡 | Trails fed by the game (weapon swings) are skipped; `PerturbMode`, `FaceCamera` and the one-position-per-keypoint mode are ignored |
-| 120, 123, 124, 125 | Particles: point, ellipsoid, cylinder and curve emitters | ✅ | A few options are ignored, see [Particles](#particles) |
-| 121 | Particles: box emitter | 🟡 | Emitted from a point |
+| 120, 121, 123, 124, 125 | Particles: point, box, ellipsoid, cylinder and curve emitters | ✅ | A few options are ignored, see [Particles](#particles) |
 | 122 | Particles: multi-plane emitter | 🟡 | Emitted from a point; the emitter's own fields are not parsed |
 | 130 | Light | ❌ | Parsed |
-| 140 | Ring | ❌ | Parsed |
+| 140 | Ring | ✅ | |
 | 150, 152 | Lightning, extended lightning | ✅ | Ends moved by the game |
 | 151 | Lightning bolt | ❌ | Parsed |
 | 160 | Model | ❌ | Parsed |
@@ -65,7 +64,8 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | Default scale, opacity and play speed of a file | ✅ | |
 | Blend modes | ✅ | |
 | Texture flipbook, tiling, scrolling, reversed and swapped UV | ✅ | |
-| Space warp | 🟡 | Particles, trails and 3D grid decals |
+| Space warp | 🟡 | Particles, trails, 3D and 2D decals, 3D grid decals; not billboard decals |
 | Custom pixel shaders | 🟡 | Dissolve (`溶解`, `溶解边缘半透`, `溶解边缘颜色`) and flow (`流动`); elements with other shaders are drawn without them |
 | `ZEnable: 0`, `Priority` | ❌ | |
+| Following another element (`BindEle`), standing on the ground (`MatchGrnd`) | ❌ | |
 | Fading by distance (`FadeByDist`), camera shake | ❌ | |

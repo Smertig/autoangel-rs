@@ -26,8 +26,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     id: '2026-12-23-pck-gfx-motion',
     date: '2026-12-23',
     scope: 'pck',
-    title: 'GFX motion along curves and particle bursts',
-    body: 'Trails and emitters follow the curves in their files, particles stay behind moving emitters, and one-time bursts no longer repeat.',
+    title: 'Rings, box emitters and curve motion in GFX',
+    body: 'Rings are drawn, particles start inside areas of the right size, decals distort the picture behind them, trails and emitters follow curves, and one-time bursts no longer repeat.',
   },
   {
     id: '2026-12-22-pck-gfx-lightning',
