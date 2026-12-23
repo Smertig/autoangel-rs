@@ -1204,7 +1204,7 @@ class ElementBody:
 
     @final
     class GridDecal3D:
-        """Body of a GridDecal3D element (type 210) — freeform ``w × h`` vertex-grid decal."""
+        """Body of a GridDecal3D (type 210) or GridDecal2D (type 211) element — freeform ``w × h`` vertex-grid decal."""
         w_number: int
         h_number: int
         vertices: List[GridVertex]
