@@ -1,7 +1,9 @@
 import { ENGINE_PATH_PREFIXES } from '../gfx/util/resolveEnginePath';
 import { loadParticleTexture, resolveTexturePath } from './texture';
+import { shaderTextureFile } from './pixel-shader';
 import { createGfxLoader } from './loader';
 import type { PreloadedTexture } from './types';
+import type { GfxElement } from '../gfx/types';
 import type { AutoangelModule } from '../../../types/autoangel';
 import type { PackageView } from '@shared/package';
 
@@ -12,10 +14,10 @@ export interface PreloadOpts {
   pkg: PackageView;
   /** Resolved (canonical-cased) GFX paths to seed the BFS load. */
   seeds: string[];
-  /** Top-level elements whose `tex_file`s should also be collected. Use
+  /** Top-level elements whose textures should also be collected. Use
    *  when the "parent" GFX isn't itself in the preloadedGfx map (e.g. the
    *  GFX viewer's currently-open file). */
-  extraElements?: { tex_file?: string }[];
+  extraElements?: GfxElement[];
   /** Optional cancel signal. Textures decoded after this returns true are
    *  disposed instead of stored. */
   cancelled?: () => boolean;
@@ -63,10 +65,10 @@ export async function preloadGfxGraph(opts: PreloadOpts): Promise<PreloadResult>
   }
 
   const texPaths = new Set<string>();
-  const collectTextures = (elements: { tex_file?: string }[] | undefined) => {
+  const collectTextures = (elements: GfxElement[] | undefined) => {
     for (const el of elements ?? []) {
-      if (el?.tex_file) {
-        const tp = resolveTexturePath(el.tex_file, opts.pkg);
+      for (const file of [el.tex_file, shaderTextureFile(el)]) {
+        const tp = file ? resolveTexturePath(file, opts.pkg) : null;
         if (tp) texPaths.add(tp);
       }
     }
