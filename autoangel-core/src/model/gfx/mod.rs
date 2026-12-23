@@ -284,7 +284,8 @@ pub enum ElementBody {
         z_offset: Option<f32>,
         emitter: Emitter,
     },
-    /// Freeform w×h vertex grid with per-vertex colors (type 210).
+    /// Freeform w×h vertex grid with per-vertex colors: in 3D (type 210) or
+    /// parallel to the screen (type 211).
     #[serde(rename = "grid_decal_3d")]
     GridDecal3D {
         w_number: i32,
@@ -742,7 +743,7 @@ fn parse_body(
             skip_to_body_start(r, &["Quota"])?;
             parse_particle_body(r, version, element_type)
         }
-        GridDecal3D => {
+        GridDecal3D | GridDecal2D => {
             skip_to_body_start(r, &["wNumber"])?;
             parse_grid_decal_body(r, version)
         }
@@ -1896,6 +1897,38 @@ mod tests {
         assert_eq!(*surface_use_parent_dir, None);
         assert_eq!(*yaw_effect, None);
         assert_eq!(*screen_space, None);
+    }
+
+    #[test]
+    fn grid_decals_of_both_types_share_a_body() {
+        let grid = concat!(
+            "wNumber: 2\r\nhNumber: 2\r\n",
+            "-1.0 -1.0 0.0\r\ndwColor: ffffffff\r\n",
+            "1.0 -1.0 0.0\r\ndwColor: 80ff0000\r\n",
+            "-1.0 1.0 0.0\r\ndwColor: ffffffff\r\n",
+            "1.0 1.0 0.0\r\ndwColor: ffffffff\r\n",
+            "fGridSize: 2.0\r\n",
+        );
+        for type_id in [210, 211] {
+            let mut input = make_gfx_v58_header(2);
+            input.push_str(&make_element_v58(type_id, "grid", grid));
+            input.push_str(&make_element_v58(230, "next", ""));
+
+            let effect = GfxEffect::parse(input.as_bytes()).unwrap();
+
+            assert_eq!(effect.elements.len(), 2);
+            assert_eq!(effect.elements[0].type_id, type_id);
+            let ElementBody::GridDecal3D {
+                w_number, vertices, ..
+            } = &effect.elements[0].body
+            else {
+                panic!("expected a grid body for type {type_id}");
+            };
+            assert_eq!(*w_number, 2);
+            assert_eq!(vertices.len(), 4);
+            assert_eq!(vertices[1].pos, [1.0, -1.0, 0.0]);
+            assert_eq!(vertices[1].color, 0x80ff0000);
+        }
     }
 
     #[test]
