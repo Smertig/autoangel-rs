@@ -1,0 +1,18 @@
+name: Cargo cache
+description: Restore compiled dependencies; only master saves them. Run after the Rust toolchain is set up.
+
+runs:
+  using: composite
+  steps:
+    # Cargo.lock is not committed. Resolve it before computing the cache key,
+    # otherwise the key would not change when new dependency versions come out
+    # and the saved cache would go stale.
+    - name: Resolve dependency versions
+      shell: bash
+      run: cargo generate-lockfile
+
+    - uses: Swatinem/rust-cache@v2
+      with:
+        save-if: ${{ github.ref == 'refs/heads/master' }}
+        # Jobs install wasm-pack themselves, so keep ~/.cargo/bin out of the cache.
+        cache-bin: false

@@ -21,6 +21,8 @@ jobs:
         with:
           toolchain: '1.94.1'
 
+      - uses: ./.github/actions/cargo-cache
+
       - name: Build documentation
         run: uv run --locked scripts/rebuild_docs.py
 

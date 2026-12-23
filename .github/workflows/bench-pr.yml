@@ -25,6 +25,8 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - uses: ./.github/actions/cargo-cache
+
       - name: Run time benchmarks
         run: set -o pipefail && cd autoangel-core && cargo bench --bench elements --bench pck -- --output-format bencher --sample-size 10 --measurement-time 3 | tee time_output.txt
 
