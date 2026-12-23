@@ -135,6 +135,10 @@ The script compares the merge base with `origin/master` to the working tree (`--
 - GitHub accepts images up to 10 MB: use `--crop` or fewer `--frames` for larger ones.
 - Don't commit the GIFs or the game files they were made from.
 
+### GFX support table
+
+`demos/README.md` lists which GFX elements, controllers and other features the PCK viewer draws. When a change adds, extends or drops support for one of them, update its status and notes in the same pull request.
+
 ### Demo changelog
 
 User-visible changes surface inside each demo via the sparkle button in `NavBar`, backed by `demos/src/shared/changelog.ts`. The `CHANGELOG` array is hand-edited; first-time visitors get a silent localStorage init so they don't see a dot for historical entries.
