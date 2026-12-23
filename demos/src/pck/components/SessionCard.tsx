@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { formatSize } from '@shared/util/files';
+import { relativeTime } from '@shared/util/time';
 import type { Session } from '../history/types';
 import styles from './SessionCard.module.css';
 
@@ -8,19 +9,6 @@ interface SessionCardProps {
   session: Session;
   onOpen: (session: Session) => void;
   onRemove: (id: string) => void;
-}
-
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-function relativeTime(then: number, now: number): string {
-  const delta = now - then;
-  if (delta < MINUTE) return 'just now';
-  if (delta < HOUR) return `${Math.floor(delta / MINUTE)}m ago`;
-  if (delta < DAY) return `${Math.floor(delta / HOUR)}h ago`;
-  if (delta < 7 * DAY) return `${Math.floor(delta / DAY)}d ago`;
-  return new Date(then).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 function totalSize(session: Session): number {
