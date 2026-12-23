@@ -13,6 +13,8 @@ function buildShapeCfg(emitter: ParticleBody['emitter']): ShapeCfg {
   switch (s.shape) {
     case 'point':
       return { kind: 'point' };
+    case 'box':
+      return { kind: 'box', halfSize: halve(s.area_size), isSurface: emitter.is_surface ?? false };
     case 'ellipsoid':
       return {
         kind: 'ellipsoid',
