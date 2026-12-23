@@ -38,10 +38,13 @@ export function offsetDepth(material: any, uZOffset: { value: number }): void {
     shader.vertexShader = `uniform float uZOffset;\n${shader.vertexShader}`.replace(
       '#include <logdepthbuf_vertex>',
       /* glsl */ `
-      // Past the near plane the engine clamps the depth, so stay in front.
-      float shiftedZ = min(mvPosition.z + uZOffset * length(modelMatrix[2].xyz), -1e-4);
-      vec4 shifted = projectionMatrix * vec4(0.0, 0.0, shiftedZ, 1.0);
-      gl_Position.z = clamp(shifted.z / shifted.w, -1.0, 1.0) * gl_Position.w;
+      // The engine doesn't draw a plane that is out of the depth range by itself.
+      if (abs(gl_Position.z) < gl_Position.w) {
+        // Past the near plane the engine clamps the depth, so stay in front.
+        float shiftedZ = min(mvPosition.z + uZOffset * length(modelMatrix[2].xyz), -1e-4);
+        vec4 shifted = projectionMatrix * vec4(0.0, 0.0, shiftedZ, 1.0);
+        gl_Position.z = clamp(shifted.z / shifted.w, -1.0, 1.0) * gl_Position.w;
+      }
       #include <logdepthbuf_vertex>`,
     );
   };
