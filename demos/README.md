@@ -44,7 +44,6 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | 106, 111 | Scale change, scale transition | ✅ | |
 | 107, 109 | Color noise, scale noise | ✅ | |
 | 110 | Move along a curve | ✅ | |
-| 112 | Base noise | ❌ | |
 
 ### Particles
 
