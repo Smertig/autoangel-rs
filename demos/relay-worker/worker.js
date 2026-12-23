@@ -4,11 +4,14 @@
  *
  * Zero SQLite storage writes, zero custom chunking or binary multiplexing:
  *   - Guest: GET  /room/:code/r/:op?...       -> streamed HTTP response from host
- *            GET  /room/:code/events?g=<id>   -> SSE stream ("manifest", "host_offline");
- *                                                `g` identifies the guest tab for presence
+ *            GET  /room/:code/events?g=<id>&n=<name>
+ *                                             -> SSE stream ("manifest", "host_offline");
+ *                                                `g` identifies the guest tab for presence,
+ *                                                `n` is an optional self-chosen display name
  *   - Host:  GET  /room/:code/host (WS)       -> receives {"t":"req","id","op","query"}
  *                                                and {"t":"cancel","id"}; sends {"t":"manifest_changed"};
- *                                                receives {"t":"guests","ids"} on connect and on change
+ *                                                receives {"t":"guests","ids","names"} on connect and
+ *                                                on change; `names` maps ids to names, if given
  *            POST /room/:code/reply/:id       -> streams response body (Header: X-Host-Token);
  *                                                its Content-Length reaches the guest as X-Share-Size
  *
@@ -22,6 +25,8 @@ const ROOM_CODE_RE = /^[A-Za-z0-9_-]{8,32}$/;
 const OP_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const REQ_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const GUEST_ID_RE = /^[A-Za-z0-9_-]{4,32}$/;
+// Only bounds the message size; the host cleans names before showing them.
+const MAX_GUEST_NAME_LENGTH = 120;
 const MAX_INFLIGHT_REQUESTS = 32;
 const MAX_SSE_CLIENTS = 16;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -167,7 +172,7 @@ export class ShareRoom extends DurableObject {
     this.inflight = new Map();
     /**
      * Coalescing SSE clients: at most one write in flight per client.
-     * @type {Set<{ writer: WritableStreamDefaultWriter<Uint8Array>, guest: string, busy: boolean, dirty: boolean, closed: boolean }>}
+     * @type {Set<{ writer: WritableStreamDefaultWriter<Uint8Array>, guest: string, name: string, busy: boolean, dirty: boolean, closed: boolean }>}
      */
     this.sseClients = new Set();
   }
@@ -241,10 +246,13 @@ export class ShareRoom extends DurableObject {
   /** Distinct guest tabs with an open event stream; a tab may briefly hold two while reconnecting. */
   guestsMessage() {
     const ids = new Set();
+    const names = {};
     for (const client of this.sseClients) {
-      if (!client.closed) ids.add(client.guest);
+      if (client.closed) continue;
+      ids.add(client.guest);
+      if (client.name) names[client.guest] = client.name;
     }
-    return JSON.stringify({ t: 'guests', ids: [...ids] });
+    return JSON.stringify({ t: 'guests', ids: [...ids], names });
   }
 
   notifyGuests() {
@@ -280,12 +288,14 @@ export class ShareRoom extends DurableObject {
       return jsonError(429, 'Too many event listeners');
     }
 
-    const guestParam = new URL(request.url).searchParams.get('g');
+    const { searchParams } = new URL(request.url);
+    const guestParam = searchParams.get('g');
     const { readable, writable } = new TransformStream();
     const client = {
       writer: writable.getWriter(),
       // Clients that send no id (older builds) are counted as separate anonymous guests.
       guest: guestParam && GUEST_ID_RE.test(guestParam) ? guestParam : `anon-${randomHex(4)}`,
+      name: (searchParams.get('n') ?? '').slice(0, MAX_GUEST_NAME_LENGTH),
       busy: true,
       dirty: false,
       closed: false,

@@ -97,6 +97,8 @@ export interface UseRemotePackageSlotsResult {
 export function useRemotePackageSlots(
   roomCode: string,
   relayUrl: string | undefined,
+  /** Name shown to the host, if the guest gave one. */
+  guestName: string | null = null,
 ): UseRemotePackageSlotsResult {
   const [packages, setPackages] = useState<RemoteSlotMeta[]>([]);
   // By pkgId. The ref is the source of truth, readable by downloads between renders.
@@ -358,7 +360,7 @@ export function useRemotePackageSlots(
         lastErrorProbeAt = now;
         void loadManifest();
       },
-    }, { guestId });
+    }, { guestId, guestName });
     unsubscribeRef.current = unsubscribe;
 
     return () => {
@@ -369,7 +371,7 @@ export function useRemotePackageSlots(
       abortRef.current = null;
       stopEvents();
     };
-  }, [roomCode, relayUrl, attempt, clearRetryTimer, guestId, trackList, updateLists]);
+  }, [roomCode, relayUrl, attempt, clearRetryTimer, guestId, guestName, trackList, updateLists]);
 
   const getFile = useCallback(
     async (pkgId: number, path: string): Promise<Uint8Array> => {

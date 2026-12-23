@@ -290,6 +290,8 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
 }
 
 .guestRow {
@@ -299,12 +301,35 @@
   gap: 8px;
 }
 
-.guestName {
+.guest {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.guestRow .guest {
   color: var(--text);
   font-weight: 500;
 }
 
+/* Only the name shrinks: the label next to it must stay readable. */
+.guest bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guest span {
+  flex-shrink: 0;
+}
+
+.guest bdi + span {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
 .guestStats {
+  flex-shrink: 0;
   color: var(--text-muted);
   font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
   font-size: 11px;
@@ -370,7 +395,7 @@
 .logGuest {
   color: var(--accent);
   flex-shrink: 0;
-  white-space: nowrap;
+  max-width: 40%;
 }
 
 /* One line per row. */

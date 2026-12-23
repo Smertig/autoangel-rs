@@ -25,7 +25,7 @@ export class MockRelay {
   private held: Array<() => void> = [];
   private holdPattern: RegExp | null = null;
   /** Open event streams with the guest each belongs to. */
-  private streams = new Map<ServerResponse, string>();
+  private streams = new Map<ServerResponse, { id: string; name: string }>();
   private halfPattern: RegExp | null = null;
   /** Started once on first use; concurrent replies share the same start. */
   private streamServer: Promise<Server> | null = null;
@@ -93,7 +93,11 @@ export class MockRelay {
     this.streamServer ??= new Promise<Server>((resolve) => {
       const server = createServer((req, res) => {
         if (req.url?.startsWith('/events/')) {
-          this.openEvents(res, req.url.slice('/events/'.length));
+          const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+          this.openEvents(res, {
+            id: pathname.slice('/events/'.length),
+            name: searchParams.get('n') ?? '',
+          });
           return;
         }
         const entry = this.halfBodies.get(req.url ?? '');
@@ -113,7 +117,7 @@ export class MockRelay {
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
 
-  private openEvents(res: ServerResponse, guest: string): void {
+  private openEvents(res: ServerResponse, guest: { id: string; name: string }): void {
     this.streams.set(res, guest);
     this.sendGuests();
     res.on('close', () => {
@@ -140,7 +144,10 @@ export class MockRelay {
   }
 
   private sendGuests(): void {
-    this.host?.send(JSON.stringify({ t: 'guests', ids: [...new Set(this.streams.values())] }));
+    const guests = [...this.streams.values()];
+    const ids = [...new Set(guests.map((g) => g.id))];
+    const names = Object.fromEntries(guests.filter((g) => g.name).map((g) => [g.id, g.name]));
+    this.host?.send(JSON.stringify({ t: 'guests', ids, names }));
   }
 
   private emit(event: 'manifest' | 'host_offline'): void {
@@ -155,7 +162,8 @@ export class MockRelay {
       if (!this.host) return route.fulfill({ status: 410, headers: { 'X-Share-Error': 'Host is offline' } });
       if (this.heldEvents) await new Promise<void>((open) => this.heldEvents!.push(open));
       const guest = url.searchParams.get('g') ?? 'anon';
-      return route.continue({ url: `${await this.streamServerUrl()}/events/${guest}` });
+      const name = encodeURIComponent(url.searchParams.get('n') ?? '');
+      return route.continue({ url: `${await this.streamServerUrl()}/events/${guest}?n=${name}` });
     }
 
     if (sub.startsWith('r/')) {

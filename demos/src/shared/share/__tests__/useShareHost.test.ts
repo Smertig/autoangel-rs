@@ -214,11 +214,28 @@ describe('useShareHost reconnect', () => {
       hosts[0].opts.onActivity?.({ id: 3, at: at + 2, action: 'manifest_changed' });
     });
     act(() => result.current.clearActivity());
-    expect(result.current.stats).toMatchObject({ requests: 2, bytesSent: 100, lastRequestAt: at + 1 });
+    expect(result.current.stats).toMatchObject({
+      requests: 2,
+      bytesSent: 100,
+      lastRequestAt: at + 1,
+      byGuest: new Map([['g9', { requests: 1, bytesSent: 100 }]]),
+    });
     expect(result.current.guestLabels).toEqual({ g9: 'Guest A' });
 
     act(() => result.current.stop());
     expect(result.current.stats).toBeNull();
+  });
+
+  it('keeps names of guests that left and follows a renamed guest', async () => {
+    succeed();
+    const { result } = render();
+    await act(() => result.current.start());
+    act(() => hosts[0].opts.onGuests?.(['g1', 'g2'], new Map([['g1', 'Old'], ['g2', 'Other']])));
+    act(() => hosts[0].opts.onGuests?.(['g1'], new Map([['g1', 'New']])));
+    expect(result.current.guestNames).toEqual(new Map([['g1', 'New'], ['g2', 'Other']]));
+    act(() => hosts[0].opts.onGuests?.(['g1'], new Map()));
+    expect(result.current.guestNames).toEqual(new Map([['g2', 'Other']]));
+    expect(result.current.guestLabels).toEqual({ g1: 'Guest A', g2: 'Guest B' });
   });
 
   it('keeps guest labels across sessions so earlier log rows stay labelled', async () => {

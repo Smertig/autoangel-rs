@@ -15,6 +15,7 @@ function makeShare(overrides: Partial<ShareHostState> = {}): ShareHostState {
     stats: null,
     guests: null,
     guestLabels: {},
+    guestNames: new Map(),
     start: vi.fn(async () => {}),
     stop: vi.fn(),
     clearActivity: vi.fn(),
@@ -110,6 +111,7 @@ describe('SharePanel', () => {
         requests: 148,
         bytesSent: 3 * 1024 * 1024,
         lastRequestAt: Date.now(),
+        byGuest: new Map(),
       },
       guests: ['g1', 'g2'],
       guestLabels: { g1: 'Guest A', g2: 'Guest B' },
@@ -143,7 +145,7 @@ describe('SharePanel', () => {
   it('summarizes requests on the collapsed button and keeps their age current', () => {
     vi.useFakeTimers();
     try {
-      const stats = { startedAt: Date.now(), requests: 0, bytesSent: 0, lastRequestAt: null };
+      const stats = { startedAt: Date.now(), requests: 0, bytesSent: 0, lastRequestAt: null, byGuest: new Map() };
       const { rerender } = render(<SharePanel share={makeShare()} />);
       expect(screen.queryByTestId('share-summary')).toBeNull();
       const show = (overrides: Partial<ShareHostState>) => {
@@ -165,6 +167,68 @@ describe('SharePanel', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('shows guest names with labels and traffic, and shortens them in the log', () => {
+    const at = Date.now();
+    const share = makeShare({
+      status: 'active',
+      stats: {
+        startedAt: at,
+        requests: 3,
+        bytesSent: 2048,
+        lastRequestAt: at,
+        byGuest: new Map([
+          ['g1', { requests: 2, bytesSent: 2048 }],
+          ['g2', { requests: 1, bytesSent: 0 }],
+        ]),
+      },
+      guests: ['g1', 'g2', 'g3', 'g4'],
+      guestLabels: { g1: 'Guest A', g2: 'Guest B', g3: 'Guest C', g4: 'Guest D' },
+      guestNames: new Map([
+        ['g1', 'Агент: GFX'],
+        ['g2', 'Guest A'],
+        ['g3', 'Same'],
+        ['g4', 'Same'],
+      ]),
+      activity: [
+        { id: 4, at, action: 'request', guest: 'g3', target: 'c' },
+        { id: 3, at, action: 'request', guest: 'g2', target: 'b' },
+        { id: 2, at, action: 'request', guest: 'g1', target: 'a' },
+        { id: 1, at, action: 'guest_joined', guest: 'g1' },
+      ],
+    });
+    render(<SharePanel share={share} />);
+    expect(screen.getByTestId('toast').textContent).toContain('Агент: GFX (Guest A) connected');
+
+    fireEvent.click(screen.getByTestId('share-toggle'));
+    const rows = Array.from(screen.getByTestId('share-guests').children, (r) => r.textContent);
+    expect(rows[0]).toMatch(/^Агент: GFXGuest A2 requests · 2(\.0)? KB$/);
+    expect(rows[1]).toMatch(/^Guest AGuest B1 request · /);
+    expect(rows[2]).toMatch(/^SameGuest C0 requests · /);
+
+    fireEvent.click(screen.getByText(/Activity log/));
+    const log = Array.from(screen.getByTestId('share-activity-log').children, (r) =>
+      r.textContent!.replace(/^[\d:]+/, ''),
+    );
+    // A shared name, or one posing as a label, keeps the label.
+    expect(log).toEqual(['SameGuest Cc', 'Guest AGuest Bb', 'Агент: GFXa', 'Агент: GFXconnected']);
+  });
+
+  it('shows guests whose ids are names of object members', () => {
+    const ids = ['__proto__', 'toString'];
+    const share = makeShare({
+      status: 'active',
+      stats: { startedAt: 0, requests: 0, bytesSent: 0, lastRequestAt: null, byGuest: new Map() },
+      guests: ids,
+      guestLabels: Object.fromEntries(ids.map((id, i) => [id, `Guest ${'AB'[i]}`])),
+      activity: [{ id: 1, at: 0, action: 'guest_joined', guest: '__proto__' }],
+    });
+    render(<SharePanel share={share} />);
+    expect(screen.getByTestId('toast').textContent).toContain('Guest A connected');
+    fireEvent.click(screen.getByTestId('share-toggle'));
+    const rows = Array.from(screen.getByTestId('share-guests').children, (r) => r.textContent);
+    expect(rows).toEqual(['Guest A0 requests · 0 B', 'Guest B0 requests · 0 B']);
   });
 
   it('keeps the plain live status when the relay does not report guests', () => {

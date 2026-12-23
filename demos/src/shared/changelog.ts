@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-23-pck-share-guest-names',
+    date: '2026-12-23',
+    scope: 'pck',
+    title: 'Guest names and traffic in shared sessions',
+    body: 'Add &name=... to a share link to join under a name, and the host sees who is connected and how much each guest has loaded.',
+  },
+  {
     id: '2026-12-23-pck-share-button-summary',
     date: '2026-12-23',
     scope: 'pck',

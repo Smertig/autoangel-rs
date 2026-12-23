@@ -56,6 +56,29 @@ export function generateGuestId(): string {
   return randomCode(GUEST_ID_LENGTH);
 }
 
+const MAX_GUEST_NAME_LENGTH = 40;
+
+/** Make a name sent by a guest safe to show on one line; empty if nothing visible is left. */
+export function cleanGuestName(raw: string): string {
+  const visible = raw
+    // Invisible characters, including the ones that reorder text around them.
+    .replace(/[\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}]/gu, '')
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim();
+  return Array.from(visible).slice(0, MAX_GUEST_NAME_LENGTH).join('').trimEnd();
+}
+
+/** Usable names from a `guests` message, by guest id; relays without name support send none. */
+function parseGuestNames(raw: unknown): Map<string, string> {
+  const names = new Map<string, string>();
+  if (typeof raw !== 'object' || raw === null) return names;
+  for (const [id, value] of Object.entries(raw)) {
+    const name = typeof value === 'string' ? cleanGuestName(value) : '';
+    if (name) names.set(id, name);
+  }
+  return names;
+}
+
 export class RelayError extends Error {
   constructor(
     public readonly status: number,
@@ -118,8 +141,11 @@ export interface StartRelayHostOptions {
   roomCode?: string;
   handler: ShareHostHandler;
   onActivity?: (entry: ShareActivityEntry) => void;
-  /** Tab ids of guests with an open event stream; sent by relays that support presence. */
-  onGuests?: (ids: string[]) => void;
+  /**
+   * Tab ids of guests with an open event stream, and names of those that gave one;
+   * sent by relays that support presence.
+   */
+  onGuests?: (ids: string[], names?: ReadonlyMap<string, string>) => void;
   onError?: (err: Error) => void;
   onClose?: () => void;
   signal?: AbortSignal;
@@ -321,14 +347,17 @@ export async function startRelayHost(opts: StartRelayHostOptions): Promise<Share
 
   ws.addEventListener('message', (ev) => {
     if (closed || typeof ev.data !== 'string') return;
-    let msg: { t?: unknown; id?: unknown; op?: unknown; query?: unknown; ids?: unknown };
+    let msg: { t?: unknown; id?: unknown; op?: unknown; query?: unknown; ids?: unknown; names?: unknown };
     try {
       msg = JSON.parse(ev.data) as typeof msg;
     } catch {
       return;
     }
     if (msg.t === 'guests' && Array.isArray(msg.ids)) {
-      opts.onGuests?.(msg.ids.filter((g): g is string => typeof g === 'string'));
+      opts.onGuests?.(
+        msg.ids.filter((g): g is string => typeof g === 'string'),
+        parseGuestNames(msg.names),
+      );
       return;
     }
     if (msg.t === 'cancel' && typeof msg.id === 'string') {
@@ -427,11 +456,18 @@ export function subscribeRelayEvents(
   relayUrl: string,
   roomCode: string,
   handlers: RelayEventHandlers,
-  opts: { guestId?: string; EventSourceImpl?: typeof EventSource } = {},
+  opts: {
+    guestId?: string;
+    guestName?: string | null;
+    EventSourceImpl?: typeof EventSource;
+  } = {},
 ): () => void {
-  const { guestId, EventSourceImpl = EventSource } = opts;
+  const { guestId, guestName, EventSourceImpl = EventSource } = opts;
   const { httpBase } = normalizeRelayUrl(relayUrl);
-  const qs = guestId ? `?g=${encodeURIComponent(guestId)}` : '';
+  const params = new URLSearchParams();
+  if (guestId) params.set('g', guestId);
+  if (guestName) params.set('n', guestName);
+  const qs = params.size > 0 ? `?${params.toString()}` : '';
   const es = new EventSourceImpl(`${httpBase}/room/${encodeURIComponent(roomCode)}/events${qs}`);
   es.addEventListener('open', () => handlers.onOpen?.());
   es.addEventListener('manifest', () => handlers.onManifestChanged?.());
