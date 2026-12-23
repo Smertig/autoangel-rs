@@ -14,7 +14,7 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 |---|---|---|---|
 | 100, 101, 102 | Decal (3D, 2D, billboard) | ✅ | Ground projection, `ScreenSpace` |
 | 110 | Trail | 🟡 | Trails fed by the game (weapon swings) are skipped; `PerturbMode`, `FaceCamera` and the one-position-per-keypoint mode are ignored |
-| 120, 123, 124, 125 | Particles: point, ellipsoid, cylinder and curve emitters | ✅ | `IsBind: 0` and a few others, see [Particles](#particles) |
+| 120, 123, 124, 125 | Particles: point, ellipsoid, cylinder and curve emitters | ✅ | A few options are ignored, see [Particles](#particles) |
 | 121 | Particles: box emitter | 🟡 | Emitted from a point |
 | 122 | Particles: multi-plane emitter | 🟡 | Emitted from a point; the emitter's own fields are not parsed |
 | 130 | Light | ❌ | Parsed |
@@ -44,7 +44,7 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | 105, 108 | Color change, color transition | ✅ | |
 | 106, 111 | Scale change, scale transition | ✅ | |
 | 107, 109 | Color noise, scale noise | ✅ | |
-| 110 | Move along a curve | 🟡 | Only as the path of lightning and curve emitters |
+| 110 | Move along a curve | ✅ | |
 | 112 | Base noise | ❌ | |
 
 ### Particles
@@ -54,7 +54,7 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | Billboard, flat and movement-facing quads | ✅ | |
 | Affectors | ✅ | Same as the keypoint controllers above |
 | Nested GFX and trails carried by particles | 🟡 | Don't turn with the particle |
-| Particles that stay behind a moving emitter (`IsBind: 0`) | ❌ | Always move with the emitter; visible when the emitter or its bone moves |
+| Particles that stay behind a moving emitter (`IsBind: 0`), dragging emitters (`IsDrag`) | ✅ | |
 | Start on the ground, initial direction, HSV color interpolation, `StopEmitWhenFade` | ❌ | |
 
 ### Common features

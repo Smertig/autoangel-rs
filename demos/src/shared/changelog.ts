@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-23-pck-gfx-motion',
+    date: '2026-12-23',
+    scope: 'pck',
+    title: 'GFX motion along curves and particle bursts',
+    body: 'Trails and emitters follow the curves in their files, particles stay behind moving emitters, and one-time bursts no longer repeat.',
+  },
+  {
     id: '2026-12-22-pck-gfx-lightning',
     date: '2026-12-22',
     scope: 'pck',
