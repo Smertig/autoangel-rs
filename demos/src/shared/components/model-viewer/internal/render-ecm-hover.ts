@@ -17,7 +17,7 @@ import {
 import { buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
 import { buildAnimEventMap, readCoGfxEvents, EVENT_GFX, type AnimEvent } from './event-map';
 import { setupHoverScene } from './hover-scene';
-import { disposePreloadedTextures, preloadGfxGraph } from '../../gfx-runtime/preload';
+import { disposePreloaded, preloadGfxGraph } from '../../gfx-runtime/preload';
 import { createGfxEventScheduler } from '../../gfx-runtime/scheduler';
 import { isRenderableKind } from '../../gfx-runtime/registry';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
@@ -120,15 +120,13 @@ export async function renderEcmHoverPreview(
   const gfxSeeds = animEvents
     .map((e) => pkg.resolveEngine(e.filePath, ENGINE_PATH_PREFIXES.gfx))
     .filter((p): p is string => p != null);
-  const gfxPromise = gfxSeeds.length > 0
-    ? preloadGfxGraph({ wasm, pkg, seeds: gfxSeeds })
-    : Promise.resolve({ preloadedGfx: new Map(), preloadedTextures: new Map() });
+  const gfxPromise = preloadGfxGraph({ wasm, pkg, seeds: gfxSeeds });
 
-  // Disposes the GFX texture map once it settles — the in-flight bytes from
+  // Disposes the GFX assets once they settle — the in-flight bytes from
   // `stckPromise` GC themselves once their promise resolves.
   const cancelDisposePending = (): (() => void) => {
     gfxPromise
-      .then((g) => disposePreloadedTextures(g.preloadedTextures as Map<string, PreloadedTexture>))
+      .then(disposePreloaded)
       .catch(() => { /* preloadGfxGraph swallows internally today; defensive */ });
     return () => {};
   };
@@ -155,11 +153,9 @@ export async function renderEcmHoverPreview(
   // Skins, STCK, and GFX preload are independent — slowest single read
   // bounds time-to-first-paint.
   const [perSkin, stckData, gfx] = await Promise.all([skinsPromise, stckPromise, gfxPromise]);
-  const preloadedGfx = gfx.preloadedGfx as Map<string, GfxLike>;
-  const preloadedTextures = gfx.preloadedTextures as Map<string, PreloadedTexture>;
   if (cancelled()) {
     for (const ms of perSkin) disposeSkinMeshes(ms);
-    disposePreloadedTextures(preloadedTextures);
+    disposePreloaded(gfx);
     return () => {};
   }
 
@@ -187,7 +183,7 @@ export async function renderEcmHoverPreview(
     mixer?.stopAllAction();
     renderer?.dispose();
     for (const ms of perSkin) disposeSkinMeshes(ms);
-    disposePreloadedTextures(preloadedTextures);
+    disposePreloaded(gfx);
   };
 
   try {
@@ -235,13 +231,12 @@ export async function renderEcmHoverPreview(
           skel,
           sceneRoot: gfxRoot,
           camera,
-          preloadedGfx,
-          preloadedTextures,
+          preloaded: gfx,
           isRenderable: (kind) => isRenderableKind(kind),
           kindFilter: () => true,
           lookupEffect: (ev) => {
             const resolved = resolveGfxPath(ev.filePath);
-            const fx = resolved ? preloadedGfx.get(resolved) : null;
+            const fx = resolved ? gfx.preloadedGfx.get(resolved) : null;
             return fx && resolved ? { fx, resolved } : null;
           },
           attachRuntime: (rt) => localScheduler.attachRuntime(rt),

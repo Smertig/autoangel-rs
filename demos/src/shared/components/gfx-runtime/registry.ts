@@ -5,6 +5,7 @@ import { spawnGridDecalRuntime, computeGridDecalDurationSec } from './grid-decal
 import { spawnLightningRuntime, computeLightningDurationSec } from './lightning/runtime';
 import { spawnTrailRuntime, computeTrailDurationSec, isTrailFedByGame } from './trail/runtime';
 import { spawnRingRuntime, computeRingDurationSec } from './ring/runtime';
+import { spawnModelRuntime, computeModelDurationSec } from './model/runtime';
 import { createNoopRuntime } from './noop';
 import { isUnsupportedWarp } from './warp';
 import { withPixelShader } from './pixel-shader';
@@ -18,6 +19,7 @@ import type { GfxElementRuntime, SpawnOpts } from './types';
  *  in `spawnBody`. */
 export const RENDERABLE_KINDS: ReadonlySet<ElementBodyKind> = new Set([
   'particle', 'container', 'decal', 'grid_decal_3d', 'lightning', 'lightning_ex', 'trail', 'ring',
+  'model',
 ]);
 
 export function isRenderableKind(kind: ElementBodyKind): boolean {
@@ -56,6 +58,8 @@ function spawnBody(body: ElementBody, opts: SpawnOpts): GfxElementRuntime {
       return spawnTrailRuntime(body, opts);
     case 'ring':
       return spawnRingRuntime(body, opts);
+    case 'model':
+      return spawnModelRuntime(body, opts);
     default:
       return createNoopRuntime(opts.three);
   }
@@ -78,6 +82,7 @@ export function computeElementDurationSec(
     case 'lightning_ex': return computeLightningDurationSec(el, ctx);
     case 'trail': return computeTrailDurationSec(el, ctx);
     case 'ring': return computeRingDurationSec(el, ctx);
+    case 'model': return computeModelDurationSec(el, ctx);
     default: return 0;
   }
 }
@@ -133,6 +138,7 @@ export function elementSkipReason(element: GfxElement): string | null {
     case 'lightning':
     case 'lightning_ex':
     case 'ring':
+    case 'model':
       return null;
     case 'trail':
       return isTrailFedByGame(body) ? 'trail (drawn by weapon swings)' : null;

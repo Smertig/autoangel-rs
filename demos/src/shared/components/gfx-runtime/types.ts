@@ -1,5 +1,6 @@
 import type { ElementBody, GfxElement } from '../gfx/types';
 import type { PackageView } from '@shared/package';
+import type { PreloadedModel } from './model/load';
 
 export interface GfxElementRuntime {
   readonly root: any; // THREE.Object3D
@@ -45,6 +46,8 @@ export interface SpawnOpts {
   /** Pre-decoded textures keyed by resolved texture path. The cache outlives
    *  every runtime; meshes do not dispose these. */
   preloadedTextures?: Map<string, PreloadedTexture>;
+  /** Pre-loaded models keyed by resolved SMD path, shared like the textures. */
+  preloadedModels?: Map<string, PreloadedModel>;
   /** Camera for view-aligned rendering (rot_from_view). Optional —
    *  spawners that don't need it ignore it; grid-decal silently falls back to
    *  default local-space mode when null. */

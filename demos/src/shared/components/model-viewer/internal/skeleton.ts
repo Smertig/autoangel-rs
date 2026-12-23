@@ -153,6 +153,9 @@ export function buildSkeleton(wasm: AutoangelModule, bonData: Uint8Array): {
    *  without a hook. Starts out matching the bind pose; call
    *  `resetModelRoot` once a clip drives the bones. */
   modelRoot: any;
+  /** Puts the bones where the engine rests them (`mat_relative`): bones of
+   *  models without an action stay there. */
+  poseAtRest: () => void;
   /** BON v<6 stashes the whole timeline in the skeleton; SMD actions slice it
    *  per-clip. Undefined for modern BONs (v>=6) that delegate to external STCKs. */
   embedded_animation: Animation | undefined;
@@ -250,6 +253,13 @@ export function buildSkeleton(wasm: AutoangelModule, bonData: Uint8Array): {
   for (const b of bones) bonesByName.set(b.name, b);
   return {
     skeleton, bones, boneNames, tmpRoot, hooksByName, bonesByName, modelRoot,
+    poseAtRest: () => {
+      skel.bones.forEach(({ mat_relative }, i) => {
+        new THREE.Matrix4().fromArray(mat_relative)
+          .decompose(bones[i].position, bones[i].quaternion, bones[i].scale);
+      });
+      resetModelRoot(modelRoot);
+    },
     embedded_animation: skel.embedded_animation,
   };
 }

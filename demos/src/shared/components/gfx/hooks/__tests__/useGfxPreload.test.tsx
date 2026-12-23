@@ -23,6 +23,6 @@ describe('useGfxPreload', () => {
     render(<Probe parsed={parsed} context={context} onResult={(r: any) => { captured = r; }} />);
     await waitFor(() => { expect(captured).not.toBeNull(); });
     expect(captured.ready).toBe(true);
-    expect(captured.preloadedGfx.size).toBe(0);
+    expect(captured.preloaded.preloadedGfx.size).toBe(0);
   });
 });

@@ -4,11 +4,11 @@ import type { AutoangelModule } from '../../../../types/autoangel';
 import type { AnimEvent } from './event-map';
 import type { SkeletonBuildResult } from './animated-assets';
 import { atSpeed, type GfxLike, type IsRenderable } from '../../gfx-runtime/duration';
-import type { GfxElementRuntime, PreloadedTexture } from '../../gfx-runtime/types';
+import type { GfxElementRuntime } from '../../gfx-runtime/types';
 import type { ElementBody } from '../../gfx/types';
 import { spawnElementRuntime, computeElementDurationSec, isRenderableKind } from '../../gfx-runtime/registry';
 import { createGfxEventScheduler } from '../../gfx-runtime/scheduler';
-import { disposePreloadedTextures, preloadGfxGraph } from '../../gfx-runtime/preload';
+import { disposePreloaded, preloadGfxGraph, type PreloadResult } from '../../gfx-runtime/preload';
 import { createNoopRuntime } from '../../gfx-runtime/noop';
 import { attachToHook } from '../../gfx-runtime/hook';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
@@ -20,8 +20,7 @@ export interface SpawnFromPreloadedOptions {
   skel: Pick<SkeletonBuildResult, 'hooksByName' | 'bonesByName'> | null;
   sceneRoot: any;
   camera: any;
-  preloadedGfx: Map<string, GfxLike>;
-  preloadedTextures: Map<string, PreloadedTexture>;
+  preloaded: PreloadResult;
   isRenderable: IsRenderable;
   kindFilter: (kind: ElementBody['kind']) => boolean;
   /** Resolve `event → { fx, resolved }`. ECM hover does
@@ -38,7 +37,7 @@ export function createSpawnFromPreloaded(
   opts: SpawnFromPreloadedOptions,
 ): (ev: AnimEvent) => GfxElementRuntime {
   const {
-    three: THREE, pkg, skel, sceneRoot, camera, preloadedGfx, preloadedTextures,
+    three: THREE, pkg, skel, sceneRoot, camera, preloaded,
     isRenderable, kindFilter, lookupEffect, attachRuntime,
   } = opts;
 
@@ -54,7 +53,7 @@ export function createSpawnFromPreloaded(
     const { fx, resolved } = lookup;
     const visiting = new Set<string>([resolved]);
     const durCtx = {
-      resolve: (p: string) => preloadedGfx.get(resolveGfxPath(p) ?? '') ?? null,
+      resolve: (p: string) => preloaded.preloadedGfx.get(resolveGfxPath(p) ?? '') ?? null,
       visiting,
       isRenderable,
     };
@@ -73,8 +72,7 @@ export function createSpawnFromPreloaded(
         siblings: fx.elements,
         visiting,
         kindFilter,
-        preloadedGfx,
-        preloadedTextures,
+        ...preloaded,
         camera,
       });
       attachToHook(rt.root, {
@@ -101,7 +99,7 @@ export interface PersistentGfx {
   eventsFired(): number;
   /** Diagnostics: snapshot of live runtimes. */
   activeRuntimes(): readonly GfxElementRuntime[];
-  /** Remove every runtime from the scene and free preloaded textures. */
+  /** Remove every runtime from the scene and free preloaded assets. */
   dispose(): void;
 }
 
@@ -127,22 +125,19 @@ export async function startPersistentGfx(opts: StartPersistentGfxOptions): Promi
   const seeds = events
     .map((ev) => resolveGfxPath(ev.filePath))
     .filter((p): p is string => p != null);
-  const { preloadedGfx, preloadedTextures } = await preloadGfxGraph({ wasm, pkg, seeds }) as {
-    preloadedGfx: Map<string, GfxLike>;
-    preloadedTextures: Map<string, PreloadedTexture>;
-  };
+  const preloaded = await preloadGfxGraph({ wasm, pkg, seeds });
 
   const scheduler = createGfxEventScheduler({
     events,
     bones: [],
     sceneRoot,
     spawn: createSpawnFromPreloaded({
-      three, pkg, skel, sceneRoot, camera, preloadedGfx, preloadedTextures,
+      three, pkg, skel, sceneRoot, camera, preloaded,
       isRenderable: (kind) => kindFilter(kind) && isRenderableKind(kind),
       kindFilter,
       lookupEffect: (ev) => {
         const resolved = resolveGfxPath(ev.filePath);
-        const fx = resolved ? preloadedGfx.get(resolved) : null;
+        const fx = resolved ? preloaded.preloadedGfx.get(resolved) : null;
         return fx && resolved ? { fx, resolved } : null;
       },
       attachRuntime: (rt) => scheduler.attachRuntime(rt),
@@ -157,7 +152,7 @@ export async function startPersistentGfx(opts: StartPersistentGfxOptions): Promi
     activeRuntimes: () => scheduler._activeRuntimes(),
     dispose: () => {
       scheduler.disposeAll();
-      disposePreloadedTextures(preloadedTextures);
+      disposePreloaded(preloaded);
     },
   };
 }
