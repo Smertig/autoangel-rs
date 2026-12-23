@@ -20,7 +20,7 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | 140 | Ring | ✅ | |
 | 150, 152 | Lightning, extended lightning | ✅ | Ends moved by the game |
 | 151 | Lightning bolt | ❌ | Parsed |
-| 160 | Model | ❌ | Parsed |
+| 160 | Model | ✅ | Lighting, `FacingDir`, `Use3DCam` |
 | 170 | Sound | ❌ | Parsed, not played |
 | 180 | Lightning trail | ❌ | Not parsed |
 | 190 | Paraboloid | ❌ | Not parsed |
@@ -66,6 +66,7 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | Texture flipbook, tiling, scrolling, reversed and swapped UV | ✅ | |
 | Space warp | 🟡 | Particles, trails, 3D and 2D decals, 3D grid decals; not billboard decals |
 | Custom pixel shaders | 🟡 | Dissolve (`溶解`, `溶解边缘半透`, `溶解边缘颜色`) and flow (`流动`); elements with other shaders are drawn without them |
-| `ZEnable: 0`, `Priority` | ❌ | |
+| `ZEnable: 0`, drawing order by `RenderLayer` | ❌ | |
+| Hiding elements by the detail level (`Priority`) | ❌ | Everything is drawn, as at the highest level |
 | Following another element (`BindEle`), standing on the ground (`MatchGrnd`) | ❌ | |
 | Fading by distance (`FadeByDist`), camera shake | ❌ | |

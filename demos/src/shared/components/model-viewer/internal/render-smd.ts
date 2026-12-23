@@ -15,7 +15,7 @@ import {
   buildSkeleton,
 } from './skeleton';
 import { ClipCache, buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
-import { pickDefaultClip } from './animated-assets';
+import { pickDefaultClip, PREFERRED_ANIM_HINT } from './animated-assets';
 import { type AnimEvent, buildAnimEventMap, readCoGfxEvents, EVENT_GFX, EVENT_SOUND } from './event-map';
 import { getViewer } from './viewer';
 import { MISSING_REFLECT_MAP_WARNING, mountScene, type LoopMode, type ModelWarning } from './scene';
@@ -26,16 +26,12 @@ import {
   computeGfxDurationSec,
 } from '../../gfx-runtime/registry';
 import { createGfxLoader } from '../../gfx-runtime/loader';
-import { disposePreloadedTextures, preloadGfxGraph } from '../../gfx-runtime/preload';
+import { disposePreloaded, preloadGfxGraph, type PreloadedAssets, type PreloadResult } from '../../gfx-runtime/preload';
 import { atSpeed, type DurationContext, type GfxLike, type IsRenderable } from '../../gfx-runtime/duration';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
 import { createSpawnFromPreloaded, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
 import { ALL_ELEMENT_BODY_KINDS } from '../../gfx/util/kindLabel';
 import type { ElementBodyKind } from '../../gfx/types';
-import type { PreloadedTexture } from '../../gfx-runtime/types';
-
-// "站立" (standing) — preferred default animation clip
-export const PREFERRED_ANIM_HINT = '\u7AD9\u7ACB';
 
 /**
  * Find an "idle" clip the viewer can fall through to after a one-shot clip
@@ -313,13 +309,13 @@ export async function renderFromSmd(
 
   let setTotalDur: (t: number) => void = () => {};
 
-  // Owner of every decoded texture preloaded for the active clip; disposed
+  // Owner of every texture and model preloaded for the active clip; disposed
   // before each rebuild and on viewer teardown.
-  let currentTextures: Map<string, PreloadedTexture> | null = null;
-  function disposeCurrentTextures() {
-    if (!currentTextures) return;
-    disposePreloadedTextures(currentTextures);
-    currentTextures = null;
+  let currentAssets: PreloadedAssets | null = null;
+  function disposeCurrentAssets() {
+    if (!currentAssets) return;
+    disposePreloaded(currentAssets);
+    currentAssets = null;
   }
 
   /** One pre-resolved GFX event for the active clip. */
@@ -334,20 +330,17 @@ export async function renderFromSmd(
   const buildEffectList = async (
     gfxEvents: AnimEvent[],
     isRenderable: IsRenderable,
-  ): Promise<{
-    effects: ScheduledEffect[];
-    preloadedGfx: Map<string, GfxLike>;
-    preloadedTextures: Map<string, PreloadedTexture>;
-  }> => {
+  ): Promise<{ effects: ScheduledEffect[]; preloaded: PreloadResult }> => {
     const resolveGfxPath = (p: string) =>
       pkg.resolveEngine(p, ENGINE_PATH_PREFIXES.gfx);
     const resolvedPaths = gfxEvents.map((ev) => resolveGfxPath(ev.filePath));
 
-    const { preloadedGfx, preloadedTextures } = await preloadGfxGraph({
+    const preloaded = await preloadGfxGraph({
       wasm,
       pkg,
       seeds: resolvedPaths.filter((p): p is string => p != null),
-    }) as { preloadedGfx: Map<string, GfxLike>; preloadedTextures: Map<string, PreloadedTexture> };
+    });
+    const { preloadedGfx } = preloaded;
 
     const resolveDur = (p: string) => preloadedGfx.get(resolveGfxPath(p) ?? '') ?? null;
     const effects: ScheduledEffect[] = gfxEvents.map((ev, i) => {
@@ -369,7 +362,7 @@ export async function renderFromSmd(
       }
       return { ev, startSec, durationSec, gfx, resolved };
     });
-    return { effects, preloadedGfx, preloadedTextures };
+    return { effects, preloaded };
   };
 
   const rebuildSchedulerForClip = async (clipName: string) => {
@@ -390,11 +383,11 @@ export async function renderFromSmd(
     const gfxEvents = events.filter((e) => e.type === EVENT_GFX);
     if (gfxEvents.length === 0) { finishWithoutTail(); return; }
 
-    const { effects, preloadedGfx, preloadedTextures } = await buildEffectList(gfxEvents, isRenderable);
-    // Hand texture-cache ownership to the new scheduler scope; the previous
-    // scope's textures (if any) get freed below before the new map takes over.
-    disposeCurrentTextures();
-    currentTextures = preloadedTextures;
+    const { effects, preloaded } = await buildEffectList(gfxEvents, isRenderable);
+    // Hand ownership of the assets to the new scheduler scope; the previous
+    // scope's ones (if any) get freed below before the new ones take over.
+    disposeCurrentAssets();
+    currentAssets = preloaded;
 
     // Hold-forever elements yield Infinity from keyPointsDurationSec; treat
     // them as a no-loop signal — the engine doesn't restart persistent GFX.
@@ -426,8 +419,7 @@ export async function renderFromSmd(
         skel: skelData,
         sceneRoot: gfxRoot,
         camera: v.camera,
-        preloadedGfx,
-        preloadedTextures,
+        preloaded,
         isRenderable,
         kindFilter: (kind) => gfxKinds.has(kind),
         lookupEffect: (ev) => {
@@ -632,7 +624,7 @@ export async function renderFromSmd(
   v.dispose = () => {
     scheduler?.disposeAll();
     scheduler = null;
-    disposeCurrentTextures();
+    disposeCurrentAssets();
     coGfxGeneration++;
     coGfx?.dispose();
     coGfx = null;

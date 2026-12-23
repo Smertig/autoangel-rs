@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { getThree } from '../model-viewer/internal/three';
 import { getViewer, type Viewer } from '../model-viewer/internal/viewer';
 import { spawnElementRuntime, allActiveFinished } from '../gfx-runtime/registry';
-import type { GfxElementRuntime, PreloadedTexture } from '../gfx-runtime/types';
+import type { PreloadResult } from '../gfx-runtime/preload';
+import type { GfxElementRuntime } from '../gfx-runtime/types';
 import type { GfxElement } from './types';
 import type { PackageView } from '@shared/package';
 import styles from './GfxScene.module.css';
@@ -17,8 +18,7 @@ export interface GfxSceneProps {
   enabled: Set<string>;
   /** Path-key of soloed element, or null. */
   solo: string | null;
-  preloadedGfx: Map<string, unknown>;
-  preloadedTextures: Map<string, PreloadedTexture>;
+  preloaded: PreloadResult;
   pkg: PackageView;
   /** True if this element should get a runtime. False rows still appear in
    *  the parent's sidebar, but no runtime is spawned. */
@@ -30,7 +30,7 @@ export interface GfxSceneProps {
 
 type LiveProps = Pick<GfxSceneProps,
   'playing' | 'speed' | 'parsed' | 'enabled' | 'solo' | 'onLoop'
-  | 'shouldSpawn' | 'preloadedGfx' | 'preloadedTextures' | 'pkg'>;
+  | 'shouldSpawn' | 'preloaded' | 'pkg'>;
 
 export function GfxScene(props: GfxSceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -80,8 +80,7 @@ export function GfxScene(props: GfxSceneProps) {
           pkg: live.pkg,
           element: el,
           siblings: live.parsed.elements,
-          preloadedGfx: live.preloadedGfx,
-          preloadedTextures: live.preloadedTextures,
+          ...live.preloaded,
           camera,
         });
         if (!rt) continue;

@@ -100,7 +100,11 @@ export function sampleShaderConst(
 export function withPixelShader(runtime: GfxElementRuntime, opts: SpawnOpts): GfxElementRuntime {
   const { element } = opts;
   const materials = new Set<Material>();
-  runtime.root.traverse((o: Mesh) => { if (o.material) materials.add(o.material as Material); });
+  runtime.root.traverse((o: Mesh) => {
+    const material = o.material as MeshBasicMaterial | undefined;
+    // Meshes of models may have no texture, and then no UV to draw with.
+    if (material && ('isShaderMaterial' in material || material.map)) materials.add(material);
+  });
   const file = shaderTextureFile(element);
   const source = file && materials.size > 0
     ? resolvePreloadedTexture(file, opts.pkg, opts.preloadedTextures, 'pixel shader') : null;

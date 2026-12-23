@@ -5,18 +5,18 @@ import {
   elementSkipReason,
   allActiveFinished,
 } from '../gfx-runtime/registry';
-import { disposePreloadedTextures, preloadGfxGraph } from '../gfx-runtime/preload';
+import { disposePreloaded, preloadGfxGraph } from '../gfx-runtime/preload';
 import type { GfxElement } from './types';
 import type { GfxElementRuntime } from '../gfx-runtime/types';
 import type { HoverCanvasRenderArgs } from '../hover-preview/types';
 
 /**
  * Animated GFX preview for the hover popover. Strips the full viewer down
- * to: parse, preload textures, spawn runtimes, animate. No sidebar / no
+ * to: parse, preload textures and models, spawn runtimes, animate. No sidebar / no
  * controls / no transport bar / nested containers skipped.
  *
  * Returns a cleanup function the caller invokes on unmount; cleanup
- * cancels the rAF loop, disposes runtimes + textures, and disposes the
+ * cancels the rAF loop, disposes runtimes + preloaded assets, and disposes the
  * renderer.
  */
 export async function renderGfxHoverPreview(args: HoverCanvasRenderArgs): Promise<() => void> {
@@ -28,11 +28,11 @@ export async function renderGfxHoverPreview(args: HoverCanvasRenderArgs): Promis
   const parsed = wasm.parseGfx(data);
   const elements: GfxElement[] = parsed.elements ?? [];
 
-  const { preloadedTextures } = await preloadGfxGraph({
+  const preloaded = await preloadGfxGraph({
     wasm, pkg, seeds: [], extraElements: elements, cancelled,
   });
   if (cancelled()) {
-    disposePreloadedTextures(preloadedTextures);
+    disposePreloaded(preloaded);
     return () => {};
   }
 
@@ -62,8 +62,7 @@ export async function renderGfxHoverPreview(args: HoverCanvasRenderArgs): Promis
         timeSpanSec: undefined,
         pkg,
         element: el,
-        preloadedGfx: new Map(),
-        preloadedTextures,
+        ...preloaded,
         camera,
       });
       if (!rt) continue;
@@ -99,7 +98,7 @@ export async function renderGfxHoverPreview(args: HoverCanvasRenderArgs): Promis
     cancelAnimationFrame(rafId);
     for (const rt of runtimes) rt.dispose();
     runtimes.length = 0;
-    disposePreloadedTextures(preloadedTextures);
+    disposePreloaded(preloaded);
     renderer.dispose();
   };
 }

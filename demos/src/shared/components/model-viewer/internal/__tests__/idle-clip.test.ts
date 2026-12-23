@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { findIdleClipName, PREFERRED_ANIM_HINT } from '../render-smd';
+import { findIdleClipName } from '../render-smd';
+import { PREFERRED_ANIM_HINT } from '../animated-assets';
 
 describe('findIdleClipName', () => {
   const STAND = PREFERRED_ANIM_HINT;            // '站立'

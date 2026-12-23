@@ -6,11 +6,13 @@ import {
   collectSkinPaths, discoverStckPaths, resolvePath, tryFallbackSkiPath,
 } from '@shared/util/model-dependencies';
 import { buildSkeleton } from './skeleton';
-import { PREFERRED_ANIM_HINT } from './render-smd';
 
 export type SkeletonBuildResult = ReturnType<typeof buildSkeleton>;
 
-export type HoverLogTag = '[smd-hover]' | '[ecm-hover]';
+/** Substring of the action a model stands still in ("standing"). */
+export const PREFERRED_ANIM_HINT = '\u7AD9\u7ACB';
+
+export type SkeletonLogTag = '[smd-hover]' | '[ecm-hover]' | '[gfx-runtime]';
 
 /** Returns `null` when the BON is absent or fails to parse so callers can
  *  fall through to a static render — broken BONs are common enough in the
@@ -20,7 +22,7 @@ export async function loadBonSkeleton(
   pkg: PackageView,
   bonRelPath: string,
   ownerPath: string,
-  logTag: HoverLogTag,
+  logTag: SkeletonLogTag,
 ): Promise<SkeletonBuildResult | null> {
   if (!bonRelPath) return null;
   const bonData = await pkg.read(resolvePath(bonRelPath, ownerPath));

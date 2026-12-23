@@ -36,18 +36,18 @@ export function GfxViewer({ data, context }: GfxViewerProps) {
 }
 
 function GfxViewerInner({ parsed, context }: { parsed: any; context: ViewerCtx }) {
-  const { preloadedGfx, preloadedTextures, ready } = useGfxPreload(parsed, context);
+  const { preloaded, ready } = useGfxPreload(parsed, context);
 
   const tree = useMemo<TreeRow[]>(() => {
     if (!ready) return [];
     return buildTree(parsed, {
       resolve: (p: string) => {
         const r = context.pkg.resolveEngine(p, ENGINE_PATH_PREFIXES.gfx);
-        return r ? ((preloadedGfx.get(r) as { elements: GfxElement[] } | undefined) ?? null) : null;
+        return r ? ((preloaded.preloadedGfx.get(r) as { elements: GfxElement[] } | undefined) ?? null) : null;
       },
       visiting: new Set(),
     });
-  }, [parsed, preloadedGfx, ready, context.pkg]);
+  }, [parsed, preloaded, ready, context.pkg]);
 
   const elementByKey = useMemo(() => flattenTree(tree), [tree]);
 
@@ -93,13 +93,13 @@ function GfxViewerInner({ parsed, context }: { parsed: any; context: ViewerCtx }
     const d = computeGfxDurationSec(parsed, {
       resolve: (p: string) => {
         const r = context.pkg.resolveEngine(p, ENGINE_PATH_PREFIXES.gfx);
-        return r ? ((preloadedGfx.get(r) as any) ?? null) : null;
+        return r ? ((preloaded.preloadedGfx.get(r) as any) ?? null) : null;
       },
       visiting: new Set(),
       isRenderable: (k: ElementBodyKind) => RENDERABLE_KINDS.has(k),
     });
     return d > 0 ? d : Infinity;
-  }, [parsed, preloadedGfx, ready, context.pkg]);
+  }, [parsed, preloaded, ready, context.pkg]);
 
   const isSupported = useCallback((kind: ElementBodyKind) => RENDERABLE_KINDS.has(kind), []);
 
@@ -168,8 +168,7 @@ function GfxViewerInner({ parsed, context }: { parsed: any; context: ViewerCtx }
                 speed={speed}
                 enabled={enabled}
                 solo={solo}
-                preloadedGfx={preloadedGfx}
-                preloadedTextures={preloadedTextures}
+                preloaded={preloaded}
                 pkg={context.pkg}
                 shouldSpawn={shouldSpawn}
                 onLoop={onLoop}

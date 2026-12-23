@@ -11,7 +11,7 @@ function spawnEffect(fx: GfxLike, event: Partial<AnimEvent>): GfxElementRuntime[
   const runtimes: GfxElementRuntime[] = [];
   const spawn = createSpawnFromPreloaded({
     three: THREE, pkg, skel: null, sceneRoot: new THREE.Group(), camera: null,
-    preloadedGfx: new Map(), preloadedTextures,
+    preloaded: { preloadedGfx: new Map(), preloadedTextures, preloadedModels: new Map() },
     isRenderable: () => true, kindFilter: () => true,
     lookupEffect: () => ({ fx, resolved: 'gfx/a.gfx' }),
     attachRuntime: (rt) => runtimes.push(rt),
