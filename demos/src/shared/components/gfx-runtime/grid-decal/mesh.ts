@@ -1,8 +1,8 @@
-import type { BufferAttribute, Mesh, Texture } from 'three';
+import type { BufferAttribute, Material, Mesh, Texture } from 'three';
 import type { Sample } from '../../gfx/util/keypointApply';
 import { decalBlendingProps } from '../decal/blend';
 import { createElementTexture, type ElementTexture } from '../element-texture';
-import { writeStoredColors } from '../shader-patch';
+import { offsetDepth, writeStoredColors } from '../shader-patch';
 import { makeWarpSurface } from '../warp';
 import { argbChannels, argbLerp } from '../../gfx/util/argb';
 import { lerp } from '../../gfx/util/math';
@@ -26,6 +26,27 @@ function decodeArgbInto(c: number, out: Float32Array, off: number): void {
   out[off + 3] = a;
 }
 
+/**
+ * Engine Fill_Verts_2D: draws the grid's XY parallel to the screen around the
+ * origin of the mesh, whatever its direction, turned clockwise by `uRoll`.
+ */
+function faceScreen(material: Material, uRoll: { value: number }): void {
+  const patch = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    patch.call(material, shader, renderer);
+    shader.uniforms.uRoll = uRoll;
+    shader.vertexShader = `uniform float uRoll;\n${shader.vertexShader}`.replace(
+      '#include <project_vertex>',
+      /* glsl */ `
+      float rollCos = cos(uRoll), rollSin = sin(uRoll);
+      vec2 onScreen = transformed.xy * vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz));
+      vec4 mvPosition = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      mvPosition.xy += mat2(rollCos, -rollSin, rollSin, rollCos) * onScreen;
+      gl_Position = projectionMatrix * mvPosition;`,
+    );
+  };
+}
+
 export function createGridDecalMesh(
   body: GridDecalBody,
   element: GfxElement,
@@ -37,6 +58,8 @@ export function createGridDecalMesh(
   const THREE = three;
   const w = body.w_number, h = body.h_number;
   const degenerate = w < 2 || h < 2;
+  const onScreen = element.type_id === 211;
+  const uRoll = { value: 0 };
 
   const animKeys = body.animation_keys ?? [];
   const lastKeyMs = animKeys.length > 0 ? animKeys[animKeys.length - 1].time_ms : 0;
@@ -53,6 +76,12 @@ export function createGridDecalMesh(
     ...decalBlendingProps(element.src_blend, element.dest_blend, THREE),
   });
   writeStoredColors(material);
+  if (onScreen) {
+    faceScreen(material, uRoll);
+    if (body.z_offset) offsetDepth(material, { value: body.z_offset });
+    const key = `grid on screen ${!!body.z_offset}`;
+    material.customProgramCacheKey = () => key;
+  }
   if (degenerate) material.visible = false;
 
   const geometry = new THREE.BufferGeometry();
@@ -115,6 +144,8 @@ export function createGridDecalMesh(
     geometry.setAttribute('color', colorAttr);
   }
   const object3D: Mesh = new THREE.Mesh(geometry, material);
+  // The vertex shader moves the grid out of the bounds of its geometry.
+  if (onScreen) object3D.frustumCulled = false;
   if (element.warp) {
     makeWarpSurface(object3D, material, 'texture2D(map, vMapUv)', 'vec2(0.5 * opacity * vColor.a)', THREE);
   }
@@ -147,7 +178,8 @@ export function createGridDecalMesh(
       posDirty = true;
     }
 
-    if (body.rot_from_view && camera) {
+    uRoll.value = s.rad2d;
+    if (body.rot_from_view && camera && !onScreen) {
       // Engine: m_vView = m_vPos - cam.pos; vDir from parent dir (we use +Z
       // basis); vUp = cross(vView, vDir); vView = cross(vDir, vUp); normalize.
       object3D.getWorldPosition(sElemPos!);

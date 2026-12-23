@@ -24,6 +24,29 @@ export function writeStoredColors(material: Material): void {
   };
 }
 
+/**
+ * Engine `m_fZOffset`: depth-test a plane parallel to the screen as if it
+ * were this much closer to the camera, without moving or resizing it on screen.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function offsetDepth(material: any, uZOffset: { value: number }): void {
+  const patch = material.onBeforeCompile;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  material.onBeforeCompile = (shader: any, renderer: any) => {
+    patch.call(material, shader, renderer);
+    shader.uniforms.uZOffset = uZOffset;
+    shader.vertexShader = `uniform float uZOffset;\n${shader.vertexShader}`.replace(
+      '#include <logdepthbuf_vertex>',
+      /* glsl */ `
+      // Past the near plane the engine clamps the depth, so stay in front.
+      float shiftedZ = min(mvPosition.z + uZOffset * length(modelMatrix[2].xyz), -1e-4);
+      vec4 shifted = projectionMatrix * vec4(0.0, 0.0, shiftedZ, 1.0);
+      gl_Position.z = clamp(shifted.z / shifted.w, -1.0, 1.0) * gl_Position.w;
+      #include <logdepthbuf_vertex>`,
+    );
+  };
+}
+
 /** Materials of `runtime` that draw a texture. Meshes of models may have none,
  *  and then no UV to draw with. */
 export function texturedMaterials(runtime: GfxElementRuntime): Material[] {

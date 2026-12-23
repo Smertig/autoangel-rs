@@ -30,5 +30,6 @@ export function formatKindBadge(element: GfxElement): string {
       case 102: return 'DECAL BB';
     }
   }
+  if (element.type_id === 211) return 'GRID DECAL 2D';
   return BASE_LABELS[element.body.kind];
 }
