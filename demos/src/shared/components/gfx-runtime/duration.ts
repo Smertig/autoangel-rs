@@ -1,7 +1,7 @@
 import type { GfxElement } from '../../../types/autoangel';
 import type { ElementBodyKind } from '../gfx/types';
 
-export type DurationElement = Pick<GfxElement, 'body' | 'key_point_set' | 'warp'>
+export type DurationElement = Pick<GfxElement, 'body' | 'key_point_set' | 'warp' | 'type_id'>
   & Partial<Pick<GfxElement, 'is_dummy' | 'repeat_count' | 'repeat_delay'>>;
 export type GfxLike = {
   elements: ReadonlyArray<GfxElement>;

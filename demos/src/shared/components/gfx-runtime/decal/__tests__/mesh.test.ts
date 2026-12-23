@@ -212,3 +212,24 @@ describe('createDecalMesh — type 101', () => {
     m.dispose();
   });
 });
+
+describe('createDecalMesh — space warp', () => {
+  const sample = (alpha: number) => ({
+    color: (alpha << 24) >>> 0, position: [0, 0, 0], scale: 1, direction: [0, 0, 0, 1], rad2d: 0,
+  }) as any;
+
+  it.each([[100, 0], [101, 0], [101, 1]] as const)('redraws the scene, type %i, z_offset %i', (type, z_offset) => {
+    const m = createDecalMesh(decalBody({ z_offset }), decalElement(type, { warp: 1 }), THREE);
+    const material = (m.object3D as THREE.Mesh).material as THREE.Material;
+    const lib = type === 101 ? THREE.ShaderLib.sprite : THREE.ShaderLib.basic;
+    const shader = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any;
+    material.onBeforeCompile(shader, null as any);
+    expect(shader.fragmentShader).toContain('gl_FragColor = warpScene(');
+    expect(shader.vertexShader.includes('vWarp = screenWarp(')).toBe(type === 101);
+    expect(shader.vertexShader.includes('uZOffset')).toBe(z_offset === 1);
+    // Faint warps are drawn, unlike faint decals.
+    m.writeFrame(sample(2), 0);
+    expect(material.visible).toBe(true);
+    m.dispose();
+  });
+});

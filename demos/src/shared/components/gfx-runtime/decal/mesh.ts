@@ -1,7 +1,8 @@
-import type { Object3D, Texture } from 'three';
+import type { Object3D, Texture, Vector2 } from 'three';
 import type { Sample } from '../../gfx/util/keypointApply';
 import { decalBlendingProps } from './blend';
 import { createElementTexture, type ElementTexture } from '../element-texture';
+import { makeWarpSurface, SCREEN_WARP_GLSL } from '../warp';
 import type { ElementBody, GfxElement } from '../../gfx/types';
 
 type DecalBody = Extract<ElementBody, { kind: 'decal' }>;
@@ -42,6 +43,27 @@ function offsetSpriteDepth(material: any, uZOffset: { value: number }): void {
       #include <logdepthbuf_vertex>`,
     );
   };
+}
+
+/** Passes the strength of the sprite's space warp to its fragment shader. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function addWarpStrength(material: any, halfSize: Vector2): void {
+  const patch = material.onBeforeCompile;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  material.onBeforeCompile = (shader: any, renderer: any) => {
+    patch.call(material, shader, renderer);
+    shader.uniforms.uHalfSize = { value: halfSize };
+    shader.vertexShader = `uniform vec2 uHalfSize;\nvarying vec2 vWarp;\n${
+      shader.vertexShader.replace('void main() {', `${SCREEN_WARP_GLSL}void main() {`).replace(
+        '#include <fog_vertex>',
+        `#include <fog_vertex>
+        vWarp = screenWarp(uHalfSize * vec2(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz)));`,
+      )}`;
+    shader.fragmentShader = `varying vec2 vWarp;\n${shader.fragmentShader}`;
+  };
+  // The default key is the source of the patch, the same with and without a depth offset.
+  const depthKey = patch.toString();
+  material.customProgramCacheKey = () => `warp strength ${depthKey}`;
 }
 
 export function createDecalMesh(
@@ -105,9 +127,17 @@ export function createDecalMesh(
     sprite.geometry = buildQuad(); // the default one is shared by all sprites
     object3D = sprite;
     if (zOffset) offsetSpriteDepth(material, uZOffset);
+    if (element.warp) {
+      addWarpStrength(material, new THREE.Vector2(quadW / 2, quadH / 2));
+      makeWarpSurface(sprite, material, 'texture2D(map, vMapUv)', 'vWarp * opacity', THREE);
+    }
   } else {
     // Engine Fill_Verts_3D default → flat XY quad with org_pt offset.
-    object3D = new THREE.Mesh(buildQuad(), material);
+    const mesh = new THREE.Mesh(buildQuad(), material);
+    if (element.warp) {
+      makeWarpSurface(mesh, material, 'texture2D(map, vMapUv)', 'vec2(0.5 * opacity)', THREE);
+    }
+    object3D = mesh;
   }
 
   let texture: ElementTexture | null = null;
@@ -178,8 +208,9 @@ export function createDecalMesh(
       const b = (sample.color & 0xff) / 255;
       material.color.setRGB(r, g, b);
       material.opacity = a;
-      // Engine Update_Billboard / Update_3D bail when alpha < 5 (out of 255).
-      material.visible = a * 255 >= 5;
+      // Engine Update_Billboard / Update_3D bail when alpha < 5 (out of 255),
+      // but space warp takes another path.
+      material.visible = !!element.warp || a * 255 >= 5;
 
       // The parent group carries the keypoint scale; undo it where the engine
       // doesn't apply it.
