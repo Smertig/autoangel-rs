@@ -8,6 +8,7 @@ import { spawnRingRuntime, computeRingDurationSec } from './ring/runtime';
 import { spawnModelRuntime, computeModelDurationSec } from './model/runtime';
 import { createNoopRuntime } from './noop';
 import { isUnsupportedWarp } from './warp';
+import { applyDrawOrder } from './draw-order';
 import { withPixelShader } from './pixel-shader';
 import { spawnWithStartDelay } from './start-delay';
 import { atSpeed, type DurationContext, type DurationElement, type GfxLike } from './duration';
@@ -38,7 +39,11 @@ export function spawnElementRuntime(
     return createNoopRuntime(opts.three);
   }
   if (isUnsupportedWarp(opts.element)) return createNoopRuntime(opts.three);
-  return spawnWithStartDelay(opts, (delayed) => withPixelShader(spawnBody(body, delayed), delayed));
+  return spawnWithStartDelay(opts, (delayed) => {
+    const runtime = withPixelShader(spawnBody(body, delayed), delayed);
+    applyDrawOrder(runtime.root, opts.element);
+    return runtime;
+  });
 }
 
 function spawnBody(body: ElementBody, opts: SpawnOpts): GfxElementRuntime {
