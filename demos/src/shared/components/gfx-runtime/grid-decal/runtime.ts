@@ -42,9 +42,7 @@ export function spawnGridDecalRuntime(
   );
   if (!preTex) return createNoopRuntime(opts.three);
 
-  const { outer, animated, animator } = createAnimatedGroupPair(
-    opts.three, opts.element, opts.gfxScale,
-  );
+  const { outer, animated, animator } = createAnimatedGroupPair(opts);
   const mesh = createGridDecalMesh(
     body, opts.element, opts.three, opts.camera ?? null,
   );

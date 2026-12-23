@@ -47,7 +47,7 @@ export function spawnLightningRuntime(
   );
   if (!texture) return createNoopRuntime(THREE);
 
-  const { outer, animated, animator } = createAnimatedGroupPair(THREE, element, opts.gfxScale);
+  const { outer, animated, animator } = createAnimatedGroupPair(opts);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ribbon = createRibbonMesh(path.points.length, element, texture as any, THREE);
   // A curve already holds its final positions: keypoint transforms don't move it.

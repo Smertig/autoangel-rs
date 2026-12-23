@@ -42,7 +42,7 @@ export function spawnTrailRuntime(body: TrailBody, opts: SpawnOpts): GfxElementR
   );
   if (!texture) return createNoopRuntime(THREE);
 
-  const { outer, animated, animator } = createAnimatedGroupPair(THREE, element, opts.gfxScale);
+  const { outer, animated, animator } = createAnimatedGroupPair(opts);
   const smooth = body.spline === 1;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ribbon = createRibbonMesh(MAX_LINE_KEYS, element, texture as any, THREE);

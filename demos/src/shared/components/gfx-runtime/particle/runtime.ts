@@ -42,9 +42,7 @@ export function spawnParticleRuntime(
   if (!dummy && !opts.element.tex_file) return createNoopRuntime(opts.three);
 
   const THREE = opts.three;
-  const { outer, animated, animator } = createAnimatedGroupPair(
-    THREE, opts.element, opts.gfxScale,
-  );
+  const { outer, animated, animator } = createAnimatedGroupPair(opts);
   let elapsedMs = 0;
 
   const cfg = buildSimConfig(
