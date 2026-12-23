@@ -6,6 +6,7 @@ import { spawnLightningRuntime, computeLightningDurationSec } from './lightning/
 import { spawnTrailRuntime, computeTrailDurationSec, isTrailFedByGame } from './trail/runtime';
 import { createNoopRuntime } from './noop';
 import { isUnsupportedWarp } from './warp';
+import { withPixelShader } from './pixel-shader';
 import { spawnWithStartDelay } from './start-delay';
 import { atSpeed, type DurationContext, type DurationElement, type GfxLike } from './duration';
 import type { ElementBody, ElementBodyKind } from '../gfx/types';
@@ -34,7 +35,7 @@ export function spawnElementRuntime(
     return createNoopRuntime(opts.three);
   }
   if (isUnsupportedWarp(opts.element)) return createNoopRuntime(opts.three);
-  return spawnWithStartDelay(opts, (delayed) => spawnBody(body, delayed));
+  return spawnWithStartDelay(opts, (delayed) => withPixelShader(spawnBody(body, delayed), delayed));
 }
 
 function spawnBody(body: ElementBody, opts: SpawnOpts): GfxElementRuntime {

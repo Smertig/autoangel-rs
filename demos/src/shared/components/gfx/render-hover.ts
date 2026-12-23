@@ -6,6 +6,7 @@ import {
   allActiveFinished,
 } from '../gfx-runtime/registry';
 import { ENGINE_PATH_PREFIXES } from './util/resolveEnginePath';
+import { shaderTextureFile } from '../gfx-runtime/pixel-shader';
 import { loadParticleTexture } from '../gfx-runtime/texture';
 import { disposePreloadedTextures } from '../gfx-runtime/preload';
 import { createPackageView, type PackageView } from '@shared/package';
@@ -35,7 +36,7 @@ export async function renderGfxHoverPreview(args: HoverCanvasRenderArgs): Promis
   // second decode would leak the first via map-key collision).
   const texFiles = new Set<string>();
   for (const el of elements) {
-    if (el.tex_file) texFiles.add(el.tex_file);
+    for (const file of [el.tex_file, shaderTextureFile(el)]) if (file) texFiles.add(file);
   }
   const preloadedTextures = new Map<string, PreloadedTexture>();
   await Promise.all([...texFiles].map(async (texFile) => {
