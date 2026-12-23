@@ -1,7 +1,7 @@
 import type { ElementBody } from '../../gfx/types';
 import type { KpController } from '../../gfx/util/gfxTypes';
 import { hasMotionAffector, resolvePoolSize, type ShapeCfg, type SimConfig } from './simulation';
-import { buildCurvePath } from './spawn/curve';
+import { buildCurvePath } from '../../gfx/util/curve';
 
 type ParticleBody = Extract<ElementBody, { kind: 'particle' }>;
 

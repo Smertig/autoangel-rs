@@ -1,6 +1,8 @@
 // Pure spawn math for the Point emitter. Factored out of the simulation
 // loop so it's independently testable in jsdom (three.js isn't).
 
+import { cross, normalizeInPlace } from '../../../gfx/util/math';
+
 /**
  * Axis of the emission cone in emitter space (engine `GenDirection` uses
  * `_unit_z`). `ParIniDir` is the particle's own orientation, not this axis.
@@ -45,22 +47,4 @@ export function sampleConeDirection(
     x[1] * ax + y[1] * ay + axis[1] * az,
     x[2] * ax + y[2] * ay + axis[2] * az,
   ];
-}
-
-export function cross(
-  a: [number, number, number],
-  b: [number, number, number],
-): [number, number, number] {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
-}
-
-export function normalizeInPlace(v: [number, number, number]): void {
-  const len = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1;
-  v[0] /= len;
-  v[1] /= len;
-  v[2] /= len;
 }

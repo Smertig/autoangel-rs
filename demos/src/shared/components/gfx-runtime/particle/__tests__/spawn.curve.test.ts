@@ -3,7 +3,7 @@ import golden from '../../../../../../../test_data/gfx/particle_curve_v103.gfx.j
 import { buildSimConfig } from '../config';
 import { createSimState } from '../simulation';
 import { spawnParticle } from '../spawn';
-import { buildCurvePath } from '../spawn/curve';
+import { buildCurvePath } from '../../../gfx/util/curve';
 
 type Vec3 = [number, number, number];
 

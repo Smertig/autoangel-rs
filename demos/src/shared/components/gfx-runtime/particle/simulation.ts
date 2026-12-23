@@ -2,7 +2,7 @@
 // three.js-specific writeback into InstancedMesh happens in the hook.
 
 import { spawnParticle } from './spawn';
-import type { CurvePath } from './spawn/curve';
+import type { CurvePath } from '../../gfx/util/curve';
 import { applyController, type ApplyContext, type CtrlState } from '../../gfx/util/controllers';
 import type { KpController } from '../../gfx/util/gfxTypes';
 import { argbChannels } from '../../gfx/util/argb';

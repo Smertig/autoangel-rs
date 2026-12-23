@@ -1,6 +1,6 @@
-import { buildCurvePath, samplePath, samplePerpendicular } from '../particle/spawn/curve';
-import { normalizeInPlace } from '../particle/spawn/cone';
-import { lerp } from '../../gfx/util/math';
+import { samplePerpendicular } from '../particle/spawn/curve';
+import { buildCurvePath, samplePath } from '../../gfx/util/curve';
+import { lerp, normalizeInPlace } from '../../gfx/util/math';
 import type { Noise } from '../../gfx/util/noise';
 import type { Vec3 } from '../ribbon';
 import type { ElementBody, GfxElement } from '../../gfx/types';
