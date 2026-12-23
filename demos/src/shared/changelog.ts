@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-23-pck-share-button-summary',
+    date: '2026-12-23',
+    scope: 'pck',
+    title: 'Request count and last request time on the Share button',
+    body: 'While you share, the button shows how many requests guests made and how long ago the last one was.',
+  },
+  {
     id: '2026-12-23-pck-gfx-motion',
     date: '2026-12-23',
     scope: 'pck',
