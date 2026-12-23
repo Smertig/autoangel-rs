@@ -661,7 +661,7 @@ class EcmEvent:
     """A visual/sound event triggered during animation or as persistent CoGfx.
 
     ``event_type`` determines which optional fields are populated:
-    100 = GFX (``gfx_scale`` / ``gfx_speed``), 101 = Sound
+    100 = GFX (``gfx_*``), 101 = Sound
     (``volume`` / ``min_dist`` / ``max_dist`` / ``force_2d`` / ``is_loop``).
     """
     event_type: int
@@ -694,6 +694,11 @@ class EcmEvent:
     """GFX events only: scale multiplier for the spawned effect."""
     gfx_speed: Optional[float]
     """GFX events only: playback-rate multiplier."""
+    gfx_alpha: Optional[float]
+    """GFX events only: opacity of the effect; may be above 1."""
+    gfx_only_use_hook_pos: Optional[bool]
+    """GFX events only: the effect follows the hook's position but not its rotation
+    (a guess from the field name)."""
     volume: Optional[int]
     """Sound events only: playback volume."""
     min_dist: Optional[float]

@@ -43,6 +43,11 @@ pub struct EcmEvent {
     // EventType 100 (GFX) only:
     pub gfx_scale: Option<f32>,
     pub gfx_speed: Option<f32>,
+    /// Opacity of the effect; may be above 1.
+    pub gfx_alpha: Option<f32>,
+    /// The effect follows the position of the hook but not its rotation: a
+    /// guess from the field name (v>=72), missing in the engine sources.
+    pub gfx_only_use_hook_pos: Option<bool>,
     // EventType 101 (Sound) only:
     pub volume: Option<i32>,
     pub min_dist: Option<f32>,
@@ -185,6 +190,8 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
 
     let mut gfx_scale = None;
     let mut gfx_speed = None;
+    let mut gfx_alpha = None;
+    let mut gfx_only_use_hook_pos = None;
     let mut volume = None;
     let mut min_dist = None;
     let mut max_dist = None;
@@ -194,9 +201,7 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
     if event_type == 100 {
         // GFX_INFO fields
         gfx_scale = Some(r.read::<f32>("GfxScale")?);
-        if version >= 22 {
-            r.read::<f32>("GfxAlpha")?; // skip, not stored
-        }
+        gfx_alpha = Some(r.read_if(version >= 22, "GfxAlpha")?.unwrap_or(1.0));
         gfx_speed = Some(r.read::<f32>("GfxSpeed")?);
         // v<=14: FadeOut appears here (in GFX_INFO section) instead of in FX_BASE
         if version <= 14 {
@@ -217,6 +222,10 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
         if version >= 71 {
             r.next_line()?; // GfxUseFixedPoint
         }
+        gfx_only_use_hook_pos = Some(
+            r.read_if(version >= 72, "GfxOnlyUseHookPos")?
+                .unwrap_or(false),
+        );
         let gfx_param_count = r.read::<i32>("GfxParamCount")? as usize;
         for _ in 0..gfx_param_count {
             // Each param: ParamEleName, ParamId, ParamDataType, ParamDataIsCmd, ParamDataHook
@@ -270,6 +279,8 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
         use_model_alpha,
         gfx_scale,
         gfx_speed,
+        gfx_alpha,
+        gfx_only_use_hook_pos,
         volume,
         min_dist,
         max_dist,
@@ -636,6 +647,21 @@ mod tests {
         assert!((ev.hook_rot + 1.500983).abs() < 1e-5);
         assert!(ev.bind_parent);
         assert_eq!(ev.gfx_scale, Some(1.5));
+        assert_eq!(ev.gfx_alpha, Some(1.0));
+        assert_eq!(ev.gfx_only_use_hook_pos, Some(false));
+    }
+
+    #[test]
+    fn parse_v72_gfx_event() {
+        let v71 = include_test_data_bytes!("models/co_gfx/co_gfx_v71.ecm");
+        let v72 = String::from_utf8(v71.to_vec())
+            .unwrap()
+            .replace("MOXTVersion: 71", "MOXTVersion: 72")
+            .replace("GfxAlpha: 1.000000", "GfxAlpha: 0.500000")
+            .replace("GfxParamCount", "GfxOnlyUseHookPos: 1\r\nGfxParamCount");
+        let ecm = EcmModel::parse(v72.as_bytes()).unwrap();
+        assert_eq!(ecm.co_gfx[0].gfx_alpha, Some(0.5));
+        assert_eq!(ecm.co_gfx[0].gfx_only_use_hook_pos, Some(true));
     }
 
     #[test]
