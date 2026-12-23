@@ -2,6 +2,14 @@ name: Check Documentation
 
 on:
   push:
+    paths:
+      - 'autoangel-core/**'
+      - 'autoangel-py/**'
+      - 'docs/**'
+      - 'scripts/rebuild_docs.py*'
+      - 'Cargo.toml'
+      - '.github/workflows/check_docs.yml'
+      - '.github/actions/**'
 
 jobs:
   check-docs:
