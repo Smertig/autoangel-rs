@@ -27,7 +27,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-23',
     scope: 'pck',
     title: 'Models and effects of the newest clients',
-    body: 'Models saved by the newest clients open, effects of models have the opacity set for them, elements that follow others move along with them, and textures of new weapons and wings ripple.',
+    body: 'Models saved by the newest clients open, effects of models have the opacity set for them, elements that follow others move along with them, textures of new weapons and wings ripple, and 2D grid decals (type 211) are drawn.',
   },
   {
     id: '2026-12-23-pck-bone-scale',

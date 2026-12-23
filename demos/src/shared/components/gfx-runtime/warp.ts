@@ -8,7 +8,7 @@ const WARP_KINDS: ReadonlySet<string> = new Set(['particle', 'decal', 'grid_deca
 
 /** A space-warp element the preview can't draw. */
 export function isUnsupportedWarp(element: Pick<GfxElement, 'warp' | 'body' | 'type_id'>): boolean {
-  return !!element.warp && (!WARP_KINDS.has(element.body.kind) || element.type_id === 102);
+  return !!element.warp && (!WARP_KINDS.has(element.body.kind) || element.type_id === 102 || element.type_id === 211);
 }
 
 /** The canvas as it was before the first warp element of a frame. */

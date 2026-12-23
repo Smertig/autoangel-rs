@@ -26,10 +26,10 @@ export function computeGridDecalDurationSec(
 }
 
 /**
- * Runtime for grid_decal_3d (engine type 210). Mirrors A3DGridDecalEx::Update_3D
- * + Fill_Verts_3D — vertex grid is rebuilt every tick from GridAnimation lerp
- * + (optionally) view-basis projection, then KP color is composed per vertex
- * and KP alpha drives material.opacity.
+ * Runtime for grid_decal_3d. Mirrors A3DGridDecalEx::Fill_Verts_3D (type 210)
+ * and Fill_Verts_2D (type 211) — vertex grid is rebuilt every tick from
+ * GridAnimation lerp + (optionally) view-basis projection, then KP color is
+ * composed per vertex and KP alpha drives material.opacity.
  */
 export function spawnGridDecalRuntime(
   body: GridDecalBody,
@@ -62,10 +62,11 @@ export function spawnGridDecalRuntime(
       elapsedMs += scaled * 1000;
       const sample = animator?.tickTo(elapsedMs, animated);
       if (sample) {
-        // aff_by_scl=false: cancel the keypoint scale that tickTo wrote onto
-        // animated. Must run *after* tickTo (which set the scale) and *before*
-        // writeFrame (so this frame's mesh isn't drawn at the wrong scale).
-        if (!body.aff_by_scl) animated.scale.setScalar(1);
+        // aff_by_scl=false, or a 2D grid, which ignores the flag: cancel the
+        // keypoint scale that tickTo wrote onto animated. Must run *after*
+        // tickTo (which set the scale) and *before* writeFrame (so this
+        // frame's mesh isn't drawn at the wrong scale).
+        if (!body.aff_by_scl || opts.element.type_id === 211) animated.scale.setScalar(1);
         mesh.writeFrame(sample, elapsedMs, opts.alpha?.value);
       }
       if (opts.timeSpanSec !== undefined && elapsed >= opts.timeSpanSec) finished = true;

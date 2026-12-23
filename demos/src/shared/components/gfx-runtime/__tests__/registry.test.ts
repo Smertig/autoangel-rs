@@ -71,6 +71,7 @@ describe('elementSkipReason', () => {
   it('returns "space warp" only for kinds that cannot distort', () => {
     expect(elementSkipReason({ ...el('particle'), warp: 1 })).toBeNull();
     expect(elementSkipReason({ ...el('grid_decal_3d', 210), warp: 1 })).toBeNull();
+    expect(elementSkipReason({ ...el('grid_decal_3d', 211), warp: 1 })).toBe('space warp');
     expect(elementSkipReason({ ...el('decal', 100), warp: 1 })).toBeNull();
     expect(elementSkipReason({ ...el('decal', 102), warp: 1 })).toBe('space warp');
   });

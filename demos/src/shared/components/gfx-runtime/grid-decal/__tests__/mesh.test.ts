@@ -317,3 +317,47 @@ describe('createGridDecalMesh — space warp', () => {
     expect(visible(1)).toBe(true);
   });
 });
+
+describe('createGridDecalMesh — 2D grid (type 211)', () => {
+  function compile(z_offset: number) {
+    const body = gridDecalBody({ z_offset, rot_from_view: true });
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(5, 3, 1);
+    const m = createGridDecalMesh(body, gridDecalElement({ type_id: 211 }), THREE, camera);
+    const shader: any = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.basic.vertexShader,
+      fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+    };
+    const material = (m.object3D as any).material;
+    material.onBeforeCompile(shader, null);
+    return { m, material, shader };
+  }
+
+  it('is placed by the vertex shader and turned by rad2d', () => {
+    const { m, shader } = compile(0);
+    expect(shader.vertexShader).not.toContain('#include <project_vertex>');
+    expect(shader.uniforms.uZOffset).toBeUndefined();
+    m.writeFrame(sample({ rad2d: 0.5 }), 0);
+    expect(shader.uniforms.uRoll.value).toBe(0.5);
+    expect(m.object3D.frustumCulled).toBe(false);
+    m.dispose();
+  });
+
+  it('keeps its vertices with rot_from_view', () => {
+    const { m } = compile(0);
+    m.writeFrame(sample(), 0);
+    const pos = (m.object3D as any).geometry.attributes.position;
+    expect([pos.getX(5), pos.getY(5), pos.getZ(5)]).toEqual([0.5, 0.5, 0]);
+    m.dispose();
+  });
+
+  it('shifts its depth by z_offset, in a program of its own', () => {
+    const plain = compile(0);
+    const shifted = compile(0.1);
+    expect(shifted.shader.uniforms.uZOffset.value).toBe(0.1);
+    expect(shifted.material.customProgramCacheKey()).not.toBe(plain.material.customProgramCacheKey());
+    plain.m.dispose();
+    shifted.m.dispose();
+  });
+});

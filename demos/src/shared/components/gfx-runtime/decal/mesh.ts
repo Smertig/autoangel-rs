@@ -2,7 +2,7 @@ import type { Object3D, Texture, Vector2 } from 'three';
 import type { Sample } from '../../gfx/util/keypointApply';
 import { decalBlendingProps } from './blend';
 import { createElementTexture, type ElementTexture } from '../element-texture';
-import { writeStoredColors } from '../shader-patch';
+import { offsetDepth, writeStoredColors } from '../shader-patch';
 import { makeWarpSurface, SCREEN_WARP_GLSL } from '../warp';
 import type { ElementBody, GfxElement } from '../../gfx/types';
 
@@ -23,29 +23,6 @@ export interface DecalMesh {
    *  rad_2d roll. Call every tick — the camera moves without keypoints. */
   orient(rad2d: number): void;
   dispose(): void;
-}
-
-/**
- * Engine `m_fZOffset`: depth-test the sprite as if it were this much closer to
- * the camera, without moving or resizing it on screen.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function offsetSpriteDepth(material: any, uZOffset: { value: number }): void {
-  const patch = material.onBeforeCompile;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  material.onBeforeCompile = (shader: any, renderer: any) => {
-    patch.call(material, shader, renderer);
-    shader.uniforms.uZOffset = uZOffset;
-    shader.vertexShader = `uniform float uZOffset;\n${shader.vertexShader}`.replace(
-      '#include <logdepthbuf_vertex>',
-      /* glsl */ `
-      // Past the near plane the engine clamps the depth, so stay in front.
-      float shiftedZ = min(mvPosition.z + uZOffset * length(modelMatrix[2].xyz), -1e-4);
-      vec4 shifted = projectionMatrix * vec4(0.0, 0.0, shiftedZ, 1.0);
-      gl_Position.z = clamp(shifted.z / shifted.w, -1.0, 1.0) * gl_Position.w;
-      #include <logdepthbuf_vertex>`,
-    );
-  };
 }
 
 /** Passes the strength of the sprite's space warp to its fragment shader. */
@@ -130,7 +107,7 @@ export function createDecalMesh(
     const sprite = new THREE.Sprite(material);
     sprite.geometry = buildQuad(); // the default one is shared by all sprites
     object3D = sprite;
-    if (zOffset) offsetSpriteDepth(material, uZOffset);
+    if (zOffset) offsetDepth(material, uZOffset);
     if (element.warp) {
       addWarpStrength(material, new THREE.Vector2(quadW / 2, quadH / 2));
       makeWarpSurface(sprite, material, 'texture2D(map, vMapUv)', 'vWarp * opacity', THREE);

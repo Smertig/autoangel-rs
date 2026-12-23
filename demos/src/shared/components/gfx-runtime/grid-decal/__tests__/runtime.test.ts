@@ -121,6 +121,16 @@ describe('spawnGridDecalRuntime', () => {
     rt.dispose();
   });
 
+  it('a 2D grid (type 211) ignores the keypoint scale even with aff_by_scl', () => {
+    const rt = spawnGridDecalRuntime(gridDecalBody({ aff_by_scl: true }), {
+      ...minimalSpawnOpts(THREE),
+      element: gridDecalElement({ type_id: 211, key_point_set: makeKps(3) }),
+    });
+    rt.tick(0.5);
+    expect((rt.root as any).children[0].scale.x).toBeCloseTo(1);
+    rt.dispose();
+  });
+
   it('timeSpanSec finishes the runtime', () => {
     const rt = spawnGridDecalRuntime(gridDecalBody(), {
       ...minimalSpawnOpts(THREE),
