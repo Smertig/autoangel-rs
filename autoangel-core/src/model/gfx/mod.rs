@@ -1439,6 +1439,10 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
     if version >= 8 {
         z_enable = r.read::<i32>("ZEnable")?;
     }
+    // The engine ignores the flag in files saved before version 76.
+    if version < 76 {
+        z_enable = 1;
+    }
 
     if version >= 22 {
         r.read::<i32>("MatchGrnd")?;
@@ -1730,6 +1734,16 @@ mod tests {
 
         assert_eq!(effect.elements[0].bind_ele, "core");
         assert_eq!(effect.elements[0].render_layer, 3);
+    }
+
+    #[test]
+    fn parse_z_enable_ignored_before_v76() {
+        let mut input = make_gfx_v58_header(1);
+        input.push_str(&make_element_v58(230, "glow", "").replace("ZEnable: 1", "ZEnable: 0"));
+
+        let effect = GfxEffect::parse(input.as_bytes()).unwrap();
+
+        assert_eq!(effect.elements[0].z_enable, 1);
     }
 
     #[test]
