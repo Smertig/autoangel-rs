@@ -76,7 +76,7 @@ const keypoint = (time_span: number) => ({
 describe('elements with a pixel shader', () => {
   it('reads the shader texture as repeating raw data and frees only its own copy', () => {
     const { runtime, shader, noise } = spawn(dissolve());
-    const mask = shader.uniforms.uMask.value;
+    const mask = shader.uniforms.uShaderTex.value;
     expect(mask.colorSpace).toBe(THREE.NoColorSpace);
     expect(mask.wrapS).toBe(THREE.RepeatWrapping);
     let freed = 0;
@@ -116,7 +116,7 @@ describe('elements with a pixel shader', () => {
       type_id: 101, body: { kind: 'decal', width: 1, height: 1, z_offset: 1 },
     });
     expect(shader.uniforms).toHaveProperty('uZOffset');
-    expect(shader.uniforms).toHaveProperty('uMask');
+    expect(shader.uniforms).toHaveProperty('uShaderTex');
   });
 
   it('draws the element as usual with an unknown shader', () => {
@@ -126,6 +126,29 @@ describe('elements with a pixel shader', () => {
   it('draws the element as usual without the shader texture', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(spawn(dissolve({ texture: 'missing.dds' })).shader.uniforms).toEqual({});
+  });
+});
+
+describe('flowing elements', () => {
+  it('read the shader texture where their own one tells, moved over time', () => {
+    const { runtime, material, shader } = spawn({
+      path: '流动.sdr', texture: 'noise.dds',
+      consts: [
+        { index: 0, init_value: [1, 1, 1, 0], loop_count: -1, targets: [{ interval: 3000, value: [0, 0, 0, 0] }] },
+        { index: 1, init_value: [1, 0, 0, 0], loop_count: 1, targets: [] },
+      ],
+    });
+    runtime.tick(4.5);
+    expect(shader.uniforms.uConst.value[0].toArray()).toEqual([0.5, 0.5, 0.5, 0]);
+    expect(shader.uniforms.uConst.value[1].x).toBe(1);
+    // Coordinates must not be decoded as colors, not even before filtering.
+    const own = shader.uniforms.uOwnTex.value;
+    expect(own.colorSpace).toBe(THREE.NoColorSpace);
+    expect(own.source).toBe(material.map.source);
+    let freed = false;
+    own.addEventListener('dispose', () => { freed = true; });
+    runtime.dispose();
+    expect(freed).toBe(true);
   });
 });
 
