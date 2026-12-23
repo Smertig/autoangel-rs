@@ -1,5 +1,6 @@
 import { argbChannels } from '../../../gfx/util/argb';
 import { lerp, type ParticleInstance, type SimConfig, type SimState } from '../simulation';
+import { spawnBox } from './box';
 import { spawnCurve } from './curve';
 import { spawnCylinder } from './cylinder';
 import { spawnEllipsoid } from './ellipsoid';
@@ -63,6 +64,8 @@ export function spawnParticle(
   switch (cfg.shape.kind) {
     case 'point':
       return spawnPoint(cfg, rng);
+    case 'box':
+      return spawnBox(cfg, rng);
     case 'ellipsoid':
       return spawnEllipsoid(cfg, state, rng);
     case 'cylinder':

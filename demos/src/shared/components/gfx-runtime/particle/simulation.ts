@@ -11,6 +11,11 @@ import { rotate, type Quat } from '../../gfx/util/math';
 export type ShapeCfg =
   | { kind: 'point' }
   | {
+      kind: 'box';
+      halfSize: [number, number, number];
+      isSurface: boolean;
+    }
+  | {
       kind: 'ellipsoid';
       halfSize: [number, number, number];
       isSurface: boolean;
