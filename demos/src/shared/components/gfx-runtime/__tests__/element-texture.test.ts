@@ -27,12 +27,12 @@ describe('createElementTexture', () => {
     expect(t.map.wrapT).toBe(THREE.RepeatWrapping);
   });
 
-  it('scrolls a tiled texture by tex_speed, wrapping whole repeats', () => {
+  it('scrolls a tiled texture by tex_speed past its end', () => {
     const t = createElementTexture(source(), element({ tile_mode: 1, tex_speed: [0.5, -0.25] }), THREE);
     t.update(1000);
     expect(at(t.map, 0, 0)).toEqual([0.5, -0.25]);
     t.update(9000);
-    expect(at(t.map, 0, 0)).toEqual([0.5, -0.25]);
+    expect(at(t.map, 0, 0)).toEqual([4.5, -2.25]);
   });
 
   it('ignores tex_speed without tile_mode', () => {
