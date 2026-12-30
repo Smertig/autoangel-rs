@@ -57,6 +57,9 @@ pub struct LeafCards {
     /// Corners go around the card: offsets from the center to the right and up on the screen.
     pub corners: Vec<[[f32; 2]; 4]>,
     pub uvs: Vec<[[f32; 2]; 4]>,
+    /// Cards of a group turn in the wind together: the index of the picture multiplied by 2,
+    /// plus 1 if it is mirrored.
+    pub groups: Vec<u16>,
 }
 
 impl SpeedTree {
@@ -400,7 +403,7 @@ impl Grower<'_> {
         {
             return;
         }
-        // Group of leaves that sway together, and the color; the game uses neither.
+        // A further group of leaves that turn together, and the color; the game uses neither.
         random.uniform(0.0, 1.0);
         random.uniform(0.0, 1.0);
 
@@ -450,6 +453,9 @@ impl Grower<'_> {
             .corners
             .push([[left, top], [right, top], [right, bottom], [left, bottom]]);
         self.leaves.uvs.push(uvs);
+        self.leaves
+            .groups
+            .push((index * 2 + usize::from(mirrored)) as u16);
     }
 
     /// Leave out what the game doesn't show even close up, and join the rest.
