@@ -2,17 +2,19 @@ use super::{read_u16, read_u32, read_vec3, read_version};
 use crate::model::bindable;
 use crate::model::common::{detect_moxb_offset, read_astring, read_count};
 use crate::util::data_source::{DataReader, DataSource};
-use eyre::{Result, WrapErr};
+use eyre::{Result, WrapErr, eyre};
 use macro_rules_attribute::apply;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const SCENE_HEADER_SIZE: u64 = 116;
 /// `ECBSDFILEORNAMENT`: 3 × vec3 + 2 bools, padded to 4 bytes.
 const ORNAMENT_SIZE: u64 = 40;
 /// `ECWDFILEDATAREF`: export ID + offset in the `.ecbsd` file.
 const DATA_REF_SIZE: u64 = 8;
+/// `ECBSDFILEHEADER`, followed by the names of sub-terrain data files.
+const SHARED_HEADER_SIZE: u64 = 72;
 
-/// Buildings of a map and the scene blocks they belong to
+/// Buildings and water of a map and the scene blocks they belong to
 /// (`.ecwld` with its `.ecbsd`).
 #[apply(bindable)]
 pub struct MapScene {
@@ -26,6 +28,18 @@ pub struct MapScene {
     pub blocks: Vec<SceneBlock>,
     /// Each building once, even if several blocks refer to it.
     pub buildings: Vec<Building>,
+    /// Each water area once. Scenes before version 7 kept water in the `.ecbsd` itself,
+    /// which is not supported: the list is empty.
+    pub waters: Vec<WaterRef>,
+}
+
+/// Where a water area is stored; `WaterAreas` reads it.
+#[apply(bindable)]
+#[derive(PartialEq)]
+pub struct WaterRef {
+    /// Path relative to the map's folder, e.g. `BSData\1.dat`.
+    pub file: String,
+    pub index: usize,
 }
 
 #[apply(bindable)]
@@ -58,6 +72,16 @@ impl MapScene {
         let shared_header = ecbsd.get(detect_moxb_offset(ecbsd).await?..)?;
         let shared_version = read_version(&shared_header, "ecbsd", *b"BSDF", 4..=12).await?;
 
+        let mut data_files = Vec::new();
+        if shared_version >= 7 {
+            let mut offset = SHARED_HEADER_SIZE;
+            for _ in 0..read_count(&shared_header, 8).await? {
+                let (name, size) = read_astring(&shared_header.get(offset..)?).await?;
+                data_files.push(name);
+                offset += size;
+            }
+        }
+
         let num_blocks = read_count(ecwld, 24).await?;
         let made_by_editor = read_u32(ecwld, 52).await? == 0;
         let tree_size = if version < 5 { 12 } else { 16 };
@@ -65,6 +89,8 @@ impl MapScene {
         let mut blocks = Vec::new();
         let mut buildings = Vec::new();
         let mut index_by_id = HashMap::new();
+        let mut waters = Vec::new();
+        let mut water_ids = HashSet::new();
         for i in 0..num_blocks as u64 {
             let block = read_u32(ecwld, SCENE_HEADER_SIZE + i * 4).await? as u64;
             let num_trees = read_count(ecwld, block + 4).await? as u64;
@@ -76,11 +102,25 @@ impl MapScene {
                 7..9 => 40,
                 _ => 44,
             };
-            let refs = block + info_size + num_trees * tree_size + num_waters * DATA_REF_SIZE;
+            let water_refs = block + info_size + num_trees * tree_size;
+            if shared_version >= 7 {
+                for j in 0..num_waters {
+                    let reference = water_refs + j * DATA_REF_SIZE;
+                    let export_id = read_u32(ecwld, reference).await?;
+                    if water_ids.insert(export_id) {
+                        let offset = read_u32(ecwld, reference + 4).await? as u64;
+                        let water = read_water_ref(ecbsd, offset, &data_files)
+                            .await
+                            .wrap_err_with(|| format!("Water {export_id}"))?;
+                        waters.push(water);
+                    }
+                }
+            }
 
+            let building_refs = water_refs + num_waters * DATA_REF_SIZE;
             let mut block_buildings = Vec::new();
             for j in 0..num_buildings {
-                let reference = refs + j * DATA_REF_SIZE;
+                let reference = building_refs + j * DATA_REF_SIZE;
                 let export_id = read_u32(ecwld, reference).await?;
                 let index = match index_by_id.get(&export_id) {
                     Some(&index) => index,
@@ -115,8 +155,24 @@ impl MapScene {
             block_cols: read_count(ecwld, 32).await?,
             blocks,
             buildings,
+            waters,
         })
     }
+}
+
+async fn read_water_ref<R: DataReader>(
+    ecbsd: &DataSource<R>,
+    offset: u64,
+    data_files: &[String],
+) -> Result<WaterRef> {
+    let file = read_count(ecbsd, offset).await?;
+    Ok(WaterRef {
+        file: data_files
+            .get(file)
+            .ok_or_else(|| eyre!("No data file {file}"))?
+            .clone(),
+        index: read_count(ecbsd, offset + 4).await?,
+    })
 }
 
 async fn read_building<R: DataReader>(
@@ -160,7 +216,8 @@ mod tests {
         buf
     }
 
-    /// Two blocks: the first has a tree, a water and building 7, the second 7 and 8.
+    /// Two blocks: the first has a tree, water 5 and building 7, the second water 5 and
+    /// buildings 7 and 8.
     fn scene_files(version: u32, shared_version: u32) -> (Vec<u8>, Vec<u8>) {
         // Newer files have the prefix.
         let mut ecbsd = if shared_version < 12 {
@@ -169,6 +226,16 @@ mod tests {
             b"MOXB".to_vec()
         };
         put(&mut ecbsd, &[0x42534446, shared_version]);
+        if shared_version >= 7 {
+            put(&mut ecbsd, &[2]);
+            put(&mut ecbsd, &[0; 15]);
+            for name in ["BSData\\1.dat", "BSData\\2.dat"] {
+                put(&mut ecbsd, &[name.len() as u32]);
+                ecbsd.extend(name.as_bytes());
+            }
+        }
+        let water = ecbsd.len() as u32;
+        put(&mut ecbsd, &[1, 34]);
         let first = ecbsd.len() as u32;
         ecbsd.extend(building_record(10.0, "LitModels\\a01\\one.lmd"));
         let second = ecbsd.len() as u32;
@@ -185,13 +252,13 @@ mod tests {
             put(&mut buf, &[col << 16, trees, waters, 0, refs.len() as u32]);
             put(&mut buf, &vec![0; extra_counts]);
             put(&mut buf, &vec![0xAAAA_AAAA; (trees * tree_words) as usize]);
-            put(&mut buf, &vec![0xBBBB_BBBB; (waters * 2) as usize]);
+            put(&mut buf, &[5, water].repeat(waters as usize));
             put(&mut buf, refs.as_flattened());
             buf
         };
         let blocks = [
             block(0, 1, 1, &[[7, first]]),
-            block(1, 0, 0, &[[7, first], [8, second]]),
+            block(1, 0, 1, &[[7, first], [8, second]]),
         ];
 
         let mut ecwld = vec![];
@@ -224,6 +291,16 @@ mod tests {
             assert_eq!(scene.buildings.len(), 2);
             assert_eq!(scene.buildings[1].pos, [20.0, 2.0, 3.0]);
         }
+    }
+
+    #[test]
+    fn finds_water_in_data_files() {
+        let water = WaterRef {
+            file: "BSData\\2.dat".into(),
+            index: 34,
+        };
+        assert_eq!(parse(scene_files(12, 7)).unwrap().waters, [water]);
+        assert!(parse(scene_files(12, 6)).unwrap().waters.is_empty());
     }
 
     #[test]
