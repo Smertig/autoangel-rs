@@ -15,6 +15,9 @@ import {
   decodeTga,
   parseAnimation,
   parseBmd,
+  parseMapScene,
+  parseTerrain,
+  TerrainBlocks,
   parseGfx,
   parseSkeleton,
   parseSmd,
@@ -1231,4 +1234,35 @@ describe("parseGfx (gold)", () => {
       assert.deepStrictEqual(normalizeUndefined(gfx), golden);
     });
   }
+});
+
+// --- Map ---
+
+describe("map files", () => {
+  const words = (...values: number[]) => new Uint8Array(new Uint32Array(values).buffer);
+  const float = (value: number) => new Uint32Array(new Float32Array([value]).buffer)[0];
+
+  it("reads a terrain block as typed arrays", () => {
+    const up = [0, float(1), 0];
+    const file = words(
+      0x54424b42, 2, 1, 0, 20, // one uncompressed block at offset 20
+      0, 3 | (5 << 16), 0, 0, 16, 48,
+      ...[1, 2, 3, 4].map(float),
+      ...up, ...up, ...up, ...up,
+    );
+    const blocks = TerrainBlocks.open(file);
+    assert.equal(blocks.count, 1);
+    const block = blocks.read(0, 1);
+    assert.deepEqual([block.row, block.col, block.visible], [3, 5, true]);
+    assert.deepEqual(block.heights, new Float32Array([1, 2, 3, 4]));
+    assert.deepEqual(block.normals.slice(0, 3), new Float32Array([0, 1, 0]));
+    assert.throws(() => blocks.read(1, 1));
+  });
+
+  it("rejects files of other formats", () => {
+    const other = words(0, 1);
+    assert.throws(() => parseMapScene(other, other), /ecwld/);
+    assert.throws(() => parseTerrain(other), /trn2/);
+    assert.throws(() => TerrainBlocks.open(other), /t2bk/);
+  });
 });
