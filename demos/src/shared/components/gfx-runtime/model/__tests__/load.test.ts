@@ -4,6 +4,7 @@ import { createPackageView } from '@shared/package';
 import { normalizePath } from '@shared/util/path';
 import { ensureThree } from '../../../model-viewer/internal/three';
 import { preloadGfxGraph } from '../../preload';
+import { loadModel } from '../load';
 
 beforeAll(ensureThree);
 
@@ -71,6 +72,34 @@ describe('preloading models', () => {
   it('rests the bones where the engine does', async () => {
     const { model } = await preload({}, ['']);
     expect(model!.instantiate().getObjectByName('root')!.position.x).toBe(3);
+  });
+
+  it('applies the bone scales of an ECM file at rest and in actions', async () => {
+    const pkg = createPackageView({
+      getData: async () => new Uint8Array([1]), resolve: (p) => normalizePath(p), list: () => [],
+    });
+    const bones = [
+      { name: 'root', parent: -1, mat_bone_init: shift(0), mat_relative: shift(3) },
+      { name: 'arm', parent: 0, mat_bone_init: shift(0), mat_relative: shift(4) },
+    ];
+    const wasm = {
+      parseSmd: () => ({ skeleton_path: 'a.bon', skin_paths: ['a.ski'], actions: [go] }),
+      parseSkeleton: () => ({ bones, hooks: [] }),
+      parseAnimation: () => ({ anim_fps: 30, anim_start: 0, anim_end: 30, bone_tracks: [{
+        bone_id: 1, position: { keys: [5, 0, 0], frame_rate: 30 }, rotation: { keys: [], frame_rate: 30 },
+      }] }),
+      Skin: { parse: () => ({ textures: [], boneNames: [], skinMeshCount: 0, rigidMeshCount: 0, [Symbol.dispose]() {} }) },
+    } as any;
+    const SCALE_LOCAL = 2;
+    const model = (await loadModel(wasm, pkg, 'models/a/a.smd', ['go'], {
+      path: 'models/a/a.ecm', additionalSkins: [],
+      boneScales: {
+        entries: [{ boneIndex: 0, scale: [2, 2, 2], scaleType: SCALE_LOCAL }], isNew: false, baseBone: undefined,
+      },
+    }))!;
+    const [root, arm] = ['root', 'arm'].map((name) => model.instantiate().getObjectByName(name)!);
+    expect([root.position.x, arm.position.x]).toEqual([3, 8]);
+    expect([...model.clips.get('go')!.tracks[0].values]).toEqual([10, 0, 0]);
   });
 
   it('stores nothing after a cancel', async () => {
