@@ -12,6 +12,17 @@ pub fn decode_gbk(bytes: &[u8]) -> Result<String> {
         .map_err(|e| eyre!("Failed to decode GBK string: {e}"))
 }
 
+/// Decode a GBK string that may have been cut to fit a fixed-size field.
+///
+/// GBK characters take one or two bytes, so a cut leaves at most one stray byte:
+/// the first half of the last character. It is dropped.
+pub fn decode_truncated_gbk(bytes: &[u8]) -> Result<String> {
+    decode_gbk(bytes).or_else(|e| match bytes {
+        [text @ .., _] => decode_gbk(text).map_err(|_| e),
+        [] => Err(e),
+    })
+}
+
 /// Read an i32 count from binary data, rejecting negative values.
 pub async fn read_count<R: DataReader>(data: &DataSource<R>, offset: u64) -> Result<usize> {
     let val = data.get(offset..offset + 4)?.as_le::<i32>().await?;
