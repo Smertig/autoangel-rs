@@ -1,4 +1,4 @@
-use autoangel_core::map::{ground, scene, terrain};
+use autoangel_core::map::{ground, scene, terrain, water};
 use autoangel_core::util::data_source::DataSource;
 use wasm_bindgen::prelude::*;
 
@@ -149,6 +149,28 @@ impl GroundLightMaps {
     /// The DDS image of a mask area; its color times two multiplies the ground's.
     #[wasm_bindgen]
     pub fn read(&self, index: usize) -> Result<Vec<u8>, JsError> {
+        pollster::block_on(self.inner.read(index)).map_err(|e| crate::format_error(&e))
+    }
+}
+
+/// Water in the data of one sub-terrain (`bsdata\<number>.dat`).
+#[wasm_bindgen]
+pub struct WaterAreas {
+    inner: water::WaterAreas<Vec<u8>>,
+}
+
+#[wasm_bindgen]
+impl WaterAreas {
+    #[wasm_bindgen]
+    pub fn open(data: Vec<u8>) -> Result<WaterAreas, JsError> {
+        let inner = pollster::block_on(water::WaterAreas::open(DataSource::from_bytes(data)))
+            .map_err(|e| crate::format_error(&e))?;
+        Ok(WaterAreas { inner })
+    }
+
+    /// Read an area by its `index` in the scene's `waters`. Fails if it is not water.
+    #[wasm_bindgen]
+    pub fn read(&self, index: usize) -> Result<water::WaterArea, JsError> {
         pollster::block_on(self.inner.read(index)).map_err(|e| crate::format_error(&e))
     }
 }
