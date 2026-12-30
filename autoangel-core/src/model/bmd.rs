@@ -31,6 +31,11 @@ pub struct BmdMesh {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub uvs: Vec<[f32; 2]>,
+    /// Baked light at each vertex by day, `0xAARRGGBB`; the color times two multiplies the
+    /// texture's. The game adds no other light.
+    pub day_colors: Vec<u32>,
+    /// The same at night.
+    pub night_colors: Vec<u32>,
     pub indices: Vec<u16>,
     pub aabb_min: [f32; 3],
     pub aabb_max: [f32; 3],
@@ -206,10 +211,14 @@ async fn parse_mesh_body<R: DataReader>(
     }
     off += 12 * n_verts as u64;
 
-    // Skip day + night colour arrays (4N bytes each); V6 with extra colours
-    // adds another pair.
-    let colour_arrays = if has_extra_colors { 4 } else { 2 };
-    off += colour_arrays * 4 * n_verts as u64;
+    let day_colors = read_colors(data, off, n_verts).await?;
+    off += 4 * n_verts as u64;
+    let night_colors = read_colors(data, off, n_verts).await?;
+    off += 4 * n_verts as u64;
+    // Another pair of the same size, which the game does not draw with.
+    if has_extra_colors {
+        off += 2 * 4 * n_verts as u64;
+    }
 
     let (aabb_min, aabb_max, after_aabb) = read_aabb(data, off).await?;
     off = after_aabb;
@@ -230,6 +239,8 @@ async fn parse_mesh_body<R: DataReader>(
             positions,
             normals,
             uvs,
+            day_colors,
+            night_colors,
             indices,
             aabb_min,
             aabb_max,
@@ -237,6 +248,19 @@ async fn parse_mesh_body<R: DataReader>(
         },
         off,
     ))
+}
+
+async fn read_colors<R: DataReader>(
+    data: &DataSource<R>,
+    start: u64,
+    count: usize,
+) -> Result<Vec<u32>> {
+    let block = data.get(start..start + 4 * count as u64)?;
+    let mut colors = Vec::with_capacity(count);
+    for i in 0..count as u64 {
+        colors.push(block.get(i * 4..(i + 1) * 4)?.as_le::<u32>().await?);
+    }
+    Ok(colors)
 }
 
 /// A3DAABB: center(vec3) + extents(vec3) + mins(vec3) + maxs(vec3) = 48 bytes.
@@ -357,6 +381,35 @@ mod tests {
         assert_eq!(mesh.version, MESH_VERSION_V6);
         assert!(mesh.material.is_some());
         assert!(!mesh.positions.is_empty());
+    }
+
+    #[test]
+    fn reads_baked_colors_before_the_extra_ones() {
+        let mut buf = b"MOXB".to_vec();
+        buf.extend(0x10000002u32.to_le_bytes());
+        buf.extend([0; 48]); // transform
+        buf.extend(1i32.to_le_bytes());
+        buf.extend(MESH_VERSION_V6.to_le_bytes());
+        buf.extend([0; 64 + 256]); // name and texture
+        buf.extend(2i32.to_le_bytes()); // vertices
+        buf.extend(0i32.to_le_bytes()); // faces
+        buf.push(1); // has extra colors
+        buf.extend([0; 2 * (24 + 12)]); // vertices and normals
+        for color in [1u32, 2, 3, 4, 5, 6, 7, 8] {
+            buf.extend(color.to_le_bytes());
+        }
+        buf.extend([0; 24]);
+        for bound in [-1f32, -2.0, -3.0, 1.0, 2.0, 3.0] {
+            buf.extend(bound.to_le_bytes());
+        }
+        buf.extend(b"MATERIAL: \0");
+        buf.extend([0; 69]);
+
+        let model = pollster::block_on(BmdModel::parse(&ds(&buf))).unwrap();
+        let mesh = &model.meshes[0];
+        assert_eq!(mesh.day_colors, [1, 2]);
+        assert_eq!(mesh.night_colors, [3, 4]);
+        assert_eq!(mesh.aabb_max, [1.0, 2.0, 3.0]);
     }
 
     #[test]
