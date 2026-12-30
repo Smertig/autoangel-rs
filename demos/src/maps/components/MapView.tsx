@@ -132,6 +132,7 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
         map: overview,
         source: {
           terrainBlock: (row, col) => call({ type: 'terrainBlock', row, col }),
+          ground: (row, col) => call({ type: 'ground', row, col }),
           mergeBuildings: (models) =>
             call({ type: 'buildings', models }, [...new Set(models.map((m) => m.data.buffer as ArrayBuffer))]),
         },
@@ -159,7 +160,7 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
 
   useEffect(() => {
     if (!world || !archives.ready) return;
-    world.showBuildings(archives.pkg).then(
+    world.showArchives(archives.pkg).then(
       () => setBuildingsShown(true),
       (e) => setError(e instanceof Error ? e.message : String(e)),
     );

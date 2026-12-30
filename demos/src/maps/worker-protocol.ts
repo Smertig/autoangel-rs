@@ -16,6 +16,8 @@ export interface MapOverview {
   blockSize: number;
   blockRows: number;
   blockCols: number;
+  /** Blocks along the side of a square that `ground` requests return. */
+  groundBlocks: number;
   /** Size of the `heights` grid; row 0 is at the minimum scene Z. */
   rows: number;
   cols: number;
@@ -28,6 +30,22 @@ export interface TerrainBlockData {
   visible: boolean;
   heights: Float32Array<ArrayBuffer>;
   normals: Float32Array<ArrayBuffer>;
+}
+
+/** Textures of a square of the ground, from the bottom one up. */
+export interface GroundData {
+  layers: Array<{
+    texture: string;
+    /** 0: YZ with U along Z, 1: XZ, 2: XY; in the game's coordinates. */
+    projection: number;
+    scale: [number, number];
+  }>;
+  /** Side of the square mask images; 0 when there is only one layer. */
+  maskSize: number;
+  /** RGBA images: a channel holds the opacity of a layer, starting from the second one. */
+  masks: Array<Uint8Array<ArrayBuffer>>;
+  /** DDS image; null when the map has none. */
+  light: Uint8Array<ArrayBuffer> | null;
 }
 
 /** Meshes of several buildings that share a texture, in scene space. */
@@ -63,4 +81,6 @@ export type WorkerRequest =
   | { type: 'init'; cdn: string }
   | { type: 'preview' | 'open'; name: string; files: MapFiles; maxCells: number }
   | { type: 'terrainBlock'; row: number; col: number }
+  /** Row and column of a square of `groundBlocks` × `groundBlocks` blocks. */
+  | { type: 'ground'; row: number; col: number }
   | { type: 'buildings'; models: BuildingModel[] };
