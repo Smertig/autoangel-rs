@@ -42,8 +42,10 @@ export function spawnModelRuntime(body: ModelBody, opts: SpawnOpts): GfxElementR
   instance.traverse((o) => {
     const mesh = o as SkinnedMesh;
     if (!mesh.isMesh) return;
+    const { map } = mesh.material as MeshStandardMaterial;
+    if (map) map.colorSpace = THREE.NoColorSpace; // as in `loadParticleTexture`
     const material = new THREE.MeshBasicMaterial({
-      map: (mesh.material as MeshStandardMaterial).map,
+      map,
       side: THREE.DoubleSide,
       transparent: true,
       depthWrite: body.write_z ?? false,
