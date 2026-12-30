@@ -9,6 +9,8 @@ import type { LoadProgress, MapOverview } from '../worker-protocol';
 import styles from './Gallery.module.css';
 
 const PREVIEW_CELLS = 256;
+/** Shown before the dungeons and other small maps. */
+const MAIN_MAPS = ['world', 'login'];
 
 interface GalleryProps {
   maps: Map<string, MapFiles>;
@@ -22,7 +24,10 @@ interface GalleryProps {
 
 export function Gallery({ maps, previews, call, onChangeFolder, error }: GalleryProps) {
   const [filter, setFilter] = useState('');
-  const names = [...maps.keys()].filter((name) => name.includes(filter.trim().toLowerCase()));
+  const names = [
+    ...MAIN_MAPS.filter((name) => maps.has(name)),
+    ...[...maps.keys()].filter((name) => !MAIN_MAPS.includes(name)),
+  ].filter((name) => name.includes(filter.trim().toLowerCase()));
 
   function preview(name: string, onProgress: (progress: LoadProgress) => void): Promise<MapOverview> {
     let result = previews.get(name);
