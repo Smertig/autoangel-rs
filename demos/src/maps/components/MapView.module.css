@@ -354,7 +354,8 @@
   .tools button { width: 44px; height: 44px; }
   .help { right: 12px; bottom: 96px; max-width: calc(100% - 24px); }
   .status { padding: 0 12px; gap: 12px; }
-  .status[data-busy] .camera { display: none; }
+  .status[data-busy] .camera,
+  .count { display: none; }
 
   .card {
     left: 0;

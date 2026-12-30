@@ -75,6 +75,8 @@ export interface LoadProgress {
   step: string;
   /** 0 to 1, or null while it is unknown. */
   fraction: number | null;
+  /** Size of the map's files read so far. */
+  bytes: number;
 }
 
 export type WorkerRequest =
