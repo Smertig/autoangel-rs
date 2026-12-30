@@ -29,12 +29,16 @@ export interface MapOverview {
   blockCols: number;
   /** Blocks along the side of a square that `ground` requests return. */
   groundBlocks: number;
+  /** Blocks along the side of a square that `relief` requests return. */
+  reliefBlocks: number;
   /** Size of the `heights` grid; row 0 is at the minimum scene Z. */
   rows: number;
   cols: number;
+  /** NaN where the relief is not loaded yet. */
   heights: Float32Array<ArrayBuffer>;
   buildings: BuildingInfo[];
   trees: TreeKind[];
+  /** Empty until it is loaded. */
   water: WaterRect[];
 }
 
@@ -111,6 +115,9 @@ export interface LoadProgress {
 export type WorkerRequest =
   | { type: 'init'; cdn: string }
   | { type: 'preview' | 'open'; name: string; files: MapFiles; maxCells: number }
+  /** Heights of a square of `reliefBlocks` × `reliefBlocks` blocks, with the edges, for the overview. */
+  | { type: 'relief'; row: number; col: number }
+  | { type: 'water' }
   | { type: 'terrainBlock'; row: number; col: number }
   /** Row and column of a square of `groundBlocks` × `groundBlocks` blocks. */
   | { type: 'ground'; row: number; col: number }

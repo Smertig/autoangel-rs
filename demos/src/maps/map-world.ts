@@ -3,6 +3,7 @@ import type { PackageView } from '@shared/package';
 import { ensureThree, getThree } from '@shared/components/model-viewer/internal/three';
 import { getViewer, type Viewer } from '@shared/components/model-viewer/internal/viewer';
 import type { AutoangelModule } from '../types/autoangel';
+import { Backdrop, createGrid } from './backdrop';
 import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
 import { sketchBuildings, type PaperUniforms } from './building-sketch';
@@ -16,6 +17,7 @@ import { TextureLoader } from './texture-loader';
 import { sketchCrowns } from './crown-sketch';
 import { Trees } from './trees';
 import { Water } from './water';
+import type { WaterRect } from './water-rects';
 import type {
   BuildingInfo, BuildingModel, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
 } from './worker-protocol';
@@ -25,8 +27,12 @@ const TERRAIN_RADIUS = 700;
 const OBJECT_RADIUS = 650;
 /** Restream after the camera target has moved this far, in meters. */
 const STREAM_STEP = 16;
+/** Colors and the plan follow the arriving relief this often. */
+const RELIEF_REFRESH_MS = 1000;
 
 export interface MapSource {
+  relief(row: number, col: number): Promise<Float32Array>;
+  water(): Promise<WaterRect[]>;
   terrainBlock(row: number, col: number): Promise<TerrainBlockData>;
   ground(row: number, col: number): Promise<GroundData>;
   mergeBuildings(models: BuildingModel[]): Promise<MergedBuildings>;
@@ -37,11 +43,26 @@ export interface MapWorldOptions {
   container: HTMLElement;
   wasm: AutoangelModule;
   name: string;
+  /** Without the relief and water: they are filled in as they load. */
   map: MapOverview;
+  /** Where to look first; the most built-up part of the map by default. */
+  start: { view?: CameraView; id?: number };
   source: MapSource;
   theme: Theme;
   /** After every change of the camera or of what is loaded. */
   onFrame: () => void;
+  /** Once the ground at the start is there. */
+  onStart: () => void;
+  /** After more of the relief or water has loaded. */
+  onRelief: () => void;
+  /** A part of the relief or water failed to load. */
+  onError: (error: unknown) => void;
+}
+
+interface ReliefSquare {
+  row: number;
+  col: number;
+  heights: Float32Array;
 }
 
 interface TerrainMesh {
@@ -85,6 +106,14 @@ export class MapWorld {
   private readonly terrainMaterial: ThreeModule.ShaderMaterial;
   private readonly ground: GroundMaterials;
   private readonly water: Water;
+  private waterLoading = true;
+  /** Settles after loading, whether water was loaded or not. */
+  private readonly waterLoaded: Promise<void>;
+  private readonly backdrop: Backdrop;
+  private readonly relief: BlockStreamer<ReliefSquare>;
+  private reliefTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly start: CameraView;
+  private started = false;
   private readonly terrain: BlockStreamer<TerrainMesh>;
   private readonly buildingsById: Map<number, BuildingInfo>;
   private readonly boxes = new Map<number, ThreeModule.Box3>();
@@ -120,7 +149,7 @@ export class MapWorld {
     light.position.copy(sun);
     this.scene.add(light, new THREE.HemisphereLight('#f3efe0', '#7d8a80', 2));
 
-    this.terrainMaterial = createTerrainMaterial(THREE, heightRange(map.heights), sun, pixelRatio);
+    this.terrainMaterial = createTerrainMaterial(THREE, sun, pixelRatio);
 
     v.scene = this.scene;
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -135,8 +164,9 @@ export class MapWorld {
       { smooth: !reducedMotion, requestRender },
     );
     this.fades = new Fades(reducedMotion);
-    this.water = new Water(THREE, map.water, this.terrainMaterial, this.fades);
-    this.addBackdrop();
+    this.backdrop = new Backdrop(THREE, map, this.terrainMaterial, this.scene);
+    this.water = new Water(THREE, this.terrainMaterial, this.fades);
+    this.addWater();
     v.isAuxAnimating = () => this.fades.active || this.camera.active || this.gestures.active;
     v.onFrameUpdate = () => this.update();
 
@@ -166,13 +196,41 @@ export class MapWorld {
       },
       onError: (e) => { console.warn('[maps] Terrain block failed:', e); v.requestRender(); },
     });
+    this.relief = new BlockStreamer<ReliefSquare>({
+      grid: {
+        rows: map.blockRows / map.reliefBlocks,
+        cols: map.blockCols / map.reliefBlocks,
+        blockSize: map.blockSize * map.reliefBlocks,
+      },
+      radius: Infinity,
+      concurrency: 2,
+      load: async (row, col) => ({ row, col, heights: await source.relief(row, col) }),
+      show: ({ row, col, heights }) => this.showRelief(row, col, heights),
+      // It stays until the map is closed.
+      dispose: () => {},
+      onError: (e) => {
+        if (this.disposed) return;
+        options.onError(e);
+        v.requestRender();
+      },
+    });
     this.setTheme(theme);
-    this.camera.setView(this.home());
+
+    const building = options.start.id === undefined ? undefined : this.buildingsById.get(options.start.id);
+    this.start = options.start.view ?? (building ? this.camera.viewOf(building.pos, 90) : this.home());
+    const { eye, target } = this.start;
+    this.camera.unknownGround = Math.min(eye[1], target[1]) - 10;
+    this.camera.setView(this.start);
+    // Then it follows the target.
+    this.relief.moveTo(eye[0], -eye[2]);
+    this.waterLoaded = this.loadWater();
   }
 
-  /** How much is still being loaded around the camera: blocks and textures. */
-  get pending(): { terrain: number; buildings: number; trees: number; textures: number } {
+  /** How much is still being loaded: the map in low detail, then blocks and textures around the camera. */
+  get pending(): { relief: number; water: number; terrain: number; buildings: number; trees: number; textures: number } {
     return {
+      relief: this.relief.pending,
+      water: Number(this.waterLoading),
       terrain: this.terrain.pending,
       buildings: this.buildings?.pending ?? 0,
       trees: this.trees?.pending ?? 0,
@@ -206,7 +264,7 @@ export class MapWorld {
       () => v.requestRender(), sketch,
     ));
     this.ground.start(textures);
-    void this.water.loadTexture(textures).then(() => v.requestRender());
+    void this.waterLoaded.then(() => this.water.loadTexture(textures)).then(() => v.requestRender());
     this.materials = [materials, crowns];
     this.trees = new Trees(THREE, {
       kinds: map.trees,
@@ -356,6 +414,8 @@ export class MapWorld {
 
   dispose(): void {
     this.disposed = true;
+    clearTimeout(this.reliefTimer);
+    this.relief.dispose();
     this.gestures.dispose();
     this.terrain.dispose();
     this.buildings?.dispose();
@@ -375,6 +435,10 @@ export class MapWorld {
     fog.near = 900 + distance * 2;
     fog.far = 4500 + distance * 4;
 
+    if (this.relief.pending > 0) {
+      const { x: left, z: top } = this.camera.destination;
+      this.relief.moveTo(left, -top);
+    }
     if (!this.streamed || Math.hypot(x - this.streamed.x, z - this.streamed.y) > STREAM_STEP) {
       this.streamed = new this.THREE.Vector2(x, z);
       this.terrainMaterial.uniforms.textured.value.set(x, z, TERRAIN_RADIUS);
@@ -387,58 +451,69 @@ export class MapWorld {
     queueMicrotask(() => { if (!this.disposed) this.options.onFrame(); });
   }
 
-  private createGrid(
-    rows: number, cols: number, cell: number, left: number, top: number, heights: Float32Array,
-  ): ThreeModule.BufferGeometry {
-    const { THREE } = this;
-    const positions = new Float32Array(rows * cols * 3);
-    for (let r = 0, i = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++, i++) {
-        positions.set([left + c * cell, heights[i], top + r * cell], i * 3);
-      }
-    }
-    const indices = new Uint32Array((rows - 1) * (cols - 1) * 6);
-    for (let r = 0, i = 0; r < rows - 1; r++) {
-      for (let c = 0; c < cols - 1; c++, i += 6) {
-        const a = r * cols + c;
-        indices.set([a, a + cols, a + 1, a + 1, a + cols, a + cols + 1], i);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-    return geometry;
-  }
-
-  /** The whole map in low detail behind the detailed blocks. */
-  private addBackdrop(): void {
-    const { map } = this.options;
-    const cell = map.width / (map.cols - 1);
-    const geometry = this.createGrid(map.rows, map.cols, cell, -map.width / 2, -map.length / 2, map.heights);
-    geometry.computeVertexNormals();
-    const terrain = new this.THREE.Mesh(geometry, this.terrainMaterial);
-    const { backdrop: water, mask, surface } = this.water;
-    terrain.renderOrder = -2;
-    water.renderOrder = -1;
+  private addWater(): void {
+    const { backdrop, mask, surface } = this.water;
+    backdrop.renderOrder = -1;
     mask.renderOrder = 1;
     surface.renderOrder = 2;
-    // Detailed blocks and buildings are always drawn over it, wherever they are.
-    water.onAfterRender = (renderer) => {
+    // Detailed blocks and buildings are always drawn over the backdrop, wherever they are.
+    backdrop.onAfterRender = (renderer) => {
       // Water does not write depth, and what is not written is not cleared either.
       renderer.state.buffers.depth.setMask(true);
       renderer.clearDepth();
     };
-    this.scene.add(terrain, water, mask, surface);
+    this.scene.add(backdrop, mask, surface);
+  }
+
+  private async loadWater(): Promise<void> {
+    const { map, source, onError } = this.options;
+    try {
+      map.water = await source.water();
+      if (this.disposed) return;
+      this.water.show(map.water);
+      if (this.started) this.refreshRelief();
+    } catch (e) {
+      if (!this.disposed) onError(e);
+    } finally {
+      this.waterLoading = false;
+      if (!this.disposed) this.viewer.requestRender();
+    }
+  }
+
+  private showRelief(row: number, col: number, heights: Float32Array): void {
+    const { camera } = this;
+    this.backdrop.show(row, col, heights);
+    // The ground may have appeared above the camera.
+    camera.setPose(camera.object.position);
+    if (!this.started && [this.start.eye, this.start.target].every(([x, , z]) => camera.knowsGround(x, z))) {
+      this.started = true;
+      this.refreshRelief();
+      camera.setView(this.start);
+      this.options.onStart();
+    }
+    this.reliefTimer ??= setTimeout(() => {
+      this.reliefTimer = undefined;
+      this.refreshRelief();
+    }, RELIEF_REFRESH_MS);
+    this.viewer.requestRender();
+  }
+
+  /** Follow what is loaded with the colors and the plan. */
+  private refreshRelief(): void {
+    const [low, high] = heightRange(this.options.map.heights);
+    this.terrainMaterial.uniforms.heightRange.value.set(low, high);
+    this.camera.unknownGround = low;
+    this.options.onRelief();
+    this.viewer.requestRender();
   }
 
   private createTerrainBlock(row: number, col: number, block: TerrainBlockData): ThreeModule.Mesh {
     const { map } = this.options;
     const side = block.grid + 1;
-    const geometry = this.createGrid(
-      side, side, map.blockSize / block.grid,
-      -map.width / 2 + col * map.blockSize, -map.length / 2 + row * map.blockSize, block.heights,
+    const geometry = createGrid(
+      this.THREE, side, side, map.blockSize / block.grid,
+      -map.width / 2 + col * map.blockSize, -map.length / 2 + row * map.blockSize, block.heights, block.normals,
     );
-    geometry.setAttribute('normal', new this.THREE.BufferAttribute(block.normals, 3));
     const mesh = new this.THREE.Mesh(geometry, this.ground.acquire(row, col));
     mesh.visible = block.visible;
     return mesh;

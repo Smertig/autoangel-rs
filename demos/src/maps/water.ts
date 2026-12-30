@@ -80,12 +80,12 @@ export class Water {
    */
   readonly surface: ThreeModule.Mesh;
   private readonly uniforms: Record<string, ThreeModule.IUniform>;
+  private empty = true;
   private loading = false;
   private disposed = false;
 
   constructor(
     private readonly THREE: typeof ThreeModule,
-    private readonly rects: WaterRect[],
     /** The material of the terrain, to share its uniforms. */
     terrain: ThreeModule.ShaderMaterial,
     private readonly fades: Fades,
@@ -99,12 +99,7 @@ export class Water {
       shown: { value: 0 },
     };
 
-    const positions = rects.flatMap(({ left, top, right, bottom, height: y }) => [
-      left, y, top, left, y, bottom, right, y, top, right, y, bottom,
-    ]);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setIndex(rects.flatMap((_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)));
+    const geometry = this.createGeometry([]);
     this.backdrop = new THREE.Mesh(geometry, this.createMaterial({}));
     this.surface = new THREE.Mesh(geometry, this.createMaterial({
       stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0,
@@ -127,12 +122,19 @@ export class Water {
     return Number(this.loading);
   }
 
+  /** Nothing is drawn until this is called. */
+  show(rects: WaterRect[]): void {
+    this.backdrop.geometry.dispose();
+    this.backdrop.geometry = this.surface.geometry = this.createGeometry(rects);
+    this.empty = rects.length === 0;
+  }
+
   setTheme(theme: Theme): void {
     this.uniforms.water.value.set(PALETTES[theme].water);
   }
 
   async loadTexture(textures: TextureLoader): Promise<void> {
-    if (this.rects.length === 0) return;
+    if (this.empty) return;
     this.loading = true;
     try {
       const texture = await textures.load(RIPPLES);
@@ -155,6 +157,16 @@ export class Water {
   dispose(): void {
     this.disposed = true;
     this.uniforms.ripples.value?.dispose();
+  }
+
+  private createGeometry(rects: WaterRect[]): ThreeModule.BufferGeometry {
+    const positions = rects.flatMap(({ left, top, right, bottom, height: y }) => [
+      left, y, top, left, y, bottom, right, y, top, right, y, bottom,
+    ]);
+    const geometry = new this.THREE.BufferGeometry();
+    geometry.setAttribute('position', new this.THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(rects.flatMap((_, i) => [0, 1, 2, 2, 1, 3].map((k) => i * 4 + k)));
+    return geometry;
   }
 
   private createMaterial(stencil: ThreeModule.ShaderMaterialParameters): ThreeModule.ShaderMaterial {

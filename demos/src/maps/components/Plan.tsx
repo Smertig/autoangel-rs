@@ -15,13 +15,15 @@ export interface PlanHandle {
 interface PlanProps {
   ref: Ref<PlanHandle>;
   map: MapOverview;
+  /** Changes when more of the map has loaded. */
+  revision: number;
   view: CameraView;
   /** A point of the plan was pressed, in scene space. */
   onJump: (x: number, z: number) => void;
 }
 
 /** The map from above with the camera on it. */
-export function Plan({ ref, map, view, onJump }: PlanProps) {
+export function Plan({ ref, map, revision, view, onJump }: PlanProps) {
   const theme = useTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const markerRef = useRef<SVGGElement>(null);
@@ -40,7 +42,7 @@ export function Plan({ ref, map, view, onJump }: PlanProps) {
     setView: (next) => markerRef.current?.setAttribute('transform', markerTransform(next)),
   }));
 
-  useEffect(() => { drawRelief(canvasRef.current!, map, theme); }, [map, theme]);
+  useEffect(() => { drawRelief(canvasRef.current!, map, theme); }, [map, revision, theme]);
 
   function jump(e: PointerEvent) {
     const rect = canvasRef.current!.getBoundingClientRect();

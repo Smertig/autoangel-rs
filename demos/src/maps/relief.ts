@@ -32,11 +32,49 @@ export const PALETTES: Record<Theme, Palette> = {
   },
 };
 
+/** Put heights of a square of the relief, by its row and column, into those of the whole map. */
+export function placeRelief(map: MapOverview, row: number, col: number, heights: Float32Array): void {
+  const cells = reliefCells(map);
+  for (let r = 0; r <= cells; r++) {
+    const line = heights.subarray(r * (cells + 1), (r + 1) * (cells + 1));
+    map.heights.set(line, (row * cells + r) * map.cols + col * cells);
+  }
+}
+
+/** Cells of the `heights` grid along the side of a square of the relief. */
+export function reliefCells({ cols, blockCols, reliefBlocks }: MapOverview): number {
+  return ((cols - 1) / blockCols) * reliefBlocks;
+}
+
+/** Normals of a square of the relief; at its edges they depend on the squares around. */
+export function reliefNormals(map: MapOverview, row: number, col: number): Float32Array {
+  const { heights, rows, cols } = map;
+  const cells = reliefCells(map);
+  const cell = map.width / (cols - 1);
+  const normals = new Float32Array((cells + 1) ** 2 * 3);
+  /** Where there is no neighbor, the point itself takes its place. */
+  const slope = (i: number, before: number, after: number) => {
+    const from = Number.isNaN(heights[before]) ? i : before;
+    const to = Number.isNaN(heights[after]) ? i : after;
+    return from === to ? 0 : (heights[to] - heights[from]) / (from === i || to === i ? cell : 2 * cell);
+  };
+  for (let r = row * cells, out = 0; r <= (row + 1) * cells; r++) {
+    for (let c = col * cells; c <= (col + 1) * cells; c++, out += 3) {
+      const i = r * cols + c;
+      const x = -slope(i, c > 0 ? i - 1 : i, c < cols - 1 ? i + 1 : i);
+      const z = -slope(i, r > 0 ? i - cols : i, r < rows - 1 ? i + cols : i);
+      const size = Math.hypot(x, 1, z);
+      normals.set([x / size, 1 / size, z / size], out);
+    }
+  }
+  return normals;
+}
+
 /** Heights mapped to the ends of the color ramp, without rare extremes. */
 export function heightRange(heights: Float32Array): [number, number] {
   const step = Math.max(1, Math.floor(heights.length / 20000));
   const sample: number[] = [];
-  for (let i = 0; i < heights.length; i += step) sample.push(heights[i]);
+  for (let i = 0; i < heights.length; i += step) if (!Number.isNaN(heights[i])) sample.push(heights[i]);
   sample.sort((a, b) => a - b);
   const low = sample[Math.floor(sample.length * 0.02)];
   const high = sample[Math.floor(sample.length * 0.98)];
@@ -65,7 +103,7 @@ function waterLevels({ width, length, rows, cols, water }: MapOverview): Float32
   return levels;
 }
 
-/** Draw the map from above: tinted heights, water, shaded slopes, contours, buildings. */
+/** Draw what is loaded from above: tinted heights, water, shaded slopes, contours, buildings. */
 export function drawRelief(canvas: HTMLCanvasElement, map: MapOverview, theme: Theme): void {
   const { rows, cols, heights } = map;
   const palette = PALETTES[theme];
@@ -88,6 +126,11 @@ export function drawRelief(canvas: HTMLCanvasElement, map: MapOverview, theme: T
       const y = heights[i];
       const east = heights[i + 1];
       const south = heights[i + cols];
+      // Not loaded yet.
+      if (Number.isNaN(y + east + south)) {
+        out += 4;
+        continue;
+      }
 
       const t = Math.min(1, Math.max(0, (y - low) / (high - low)));
       const stop = Math.max(1, RAMP_STOPS.findIndex((s) => s >= t));

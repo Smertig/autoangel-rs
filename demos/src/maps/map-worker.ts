@@ -10,9 +10,13 @@ import type { MapFiles } from './client-files';
 import { readBody, responseSize } from '@shared/share/relay';
 import { packMasks } from './ground-masks';
 import { mergeBuildings } from './merge-buildings';
+import { placeRelief } from './relief';
 import { buildTree, groupTrees } from './tree-models';
 import { mergeWater, type WaterRect } from './water-rects';
 import type { BuildingInfo, GroundData, LoadProgress, MapOverview, TerrainBlockData, TreeKind, WorkerRequest } from './worker-protocol';
+
+/** Progress is reported at least this often. */
+const PROGRESS_BYTES = 100_000;
 
 type Terrain = ReturnType<AutoangelModule['parseTerrain']>;
 type Blocks = ReturnType<AutoangelModule['TerrainBlocks']['open']>;
@@ -30,6 +34,8 @@ async function initWasm(cdn: string): Promise<AutoangelModule> {
 }
 
 type OnProgress = (progress: LoadProgress) => void;
+/** Called for every received part of a file; null when its size is unknown. */
+type OnFraction = (fraction: number | null) => void;
 
 /** Files of one map; counts how much of them has been read. */
 class CountedFiles {
@@ -41,7 +47,7 @@ class CountedFiles {
     return this.files.has(name.toLowerCase());
   }
 
-  async read(name: string, onFraction?: (fraction: number) => void): Promise<Uint8Array> {
+  async read(name: string, onFraction?: OnFraction): Promise<Uint8Array> {
     const file = this.files.get(name.toLowerCase());
     if (!file) throw new Error(`${name} is missing`);
     const response = typeof file === 'string' ? await fetch(file) : new Response(file);
@@ -51,7 +57,7 @@ class CountedFiles {
     return readBody(response, (received) => {
       this.loaded += received - before;
       before = received;
-      if (size) onFraction?.(received / size);
+      onFraction?.(size ? received / size : null);
     });
   }
 }
@@ -62,6 +68,8 @@ class MapReader {
   private readonly masks = new Map<string, Promise<Masks>>();
   private readonly lightMaps = new Map<string, Promise<LightMaps>>();
   private freed = false;
+  /** Cells of the terrain along the side of a cell of the overview. */
+  private readonly stride: number;
 
   private constructor(
     private readonly wasm: AutoangelModule,
@@ -70,13 +78,25 @@ class MapReader {
     private readonly buildings: BuildingInfo[],
     private readonly trees: TreeKind[],
     private readonly waters: WaterRef[],
-  ) {}
+    /** The most cells that the overview may have along a side. */
+    maxCells: number,
+  ) {
+    const { block_grid: grid, block_rows, block_cols } = terrain;
+    let stride = 1;
+    while (stride < grid && (Math.max(block_rows, block_cols) * grid) / stride > maxCells) stride *= 2;
+    this.stride = stride;
+  }
 
-  static async open(wasm: AutoangelModule, name: string, mapFiles: MapFiles, onProgress: OnProgress): Promise<MapReader> {
-    onProgress({ step: 'Building list', fraction: null, bytes: 0 });
+  static async open(
+    wasm: AutoangelModule,
+    { name, files: mapFiles, maxCells }: Extract<WorkerRequest, { type: 'open' | 'preview' }>,
+    onProgress: OnProgress,
+  ): Promise<MapReader> {
     const files = new CountedFiles(mapFiles);
+    const report = () => onProgress({ step: 'Building list', fraction: null, bytes: files.loaded });
+    report();
     const [trn2, ecwld, ecbsd] = await Promise.all(
-      ['trn2', 'ecwld', 'ecbsd'].map((ext) => files.read(`${name}.${ext}`)),
+      ['trn2', 'ecwld', 'ecbsd'].map((ext) => files.read(`${name}.${ext}`, report)),
     );
     const scene = wasm.parseMapScene(ecwld, ecbsd);
     const buildings = scene.buildings.map((b) => ({
@@ -84,7 +104,7 @@ class MapReader {
       path: b.model_path,
       pos: [b.pos[0], b.pos[1], -b.pos[2]] as [number, number, number],
     }));
-    return new MapReader(wasm, files, wasm.parseTerrain(trn2), buildings, groupTrees(scene), scene.waters);
+    return new MapReader(wasm, files, wasm.parseTerrain(trn2), buildings, groupTrees(scene), scene.waters, maxCells);
   }
 
   /** Size of the map's files read so far. */
@@ -92,45 +112,12 @@ class MapReader {
     return this.files.loaded;
   }
 
-  /** Heights of the whole map on a grid with at most `maxCells` cells along a side. */
-  async overview(maxCells: number, onProgress: OnProgress): Promise<MapOverview> {
-    const { block_grid: grid, block_rows: blockRows, block_cols: blockCols, sub_terrain_names } = this.terrain;
-    let stride = 1;
-    while (stride < grid && (Math.max(blockRows, blockCols) * grid) / stride > maxCells) stride *= 2;
-
-    const perBlock = grid / stride;
+  /** The map without its relief and water, which take longer to load. */
+  overview(): MapOverview {
+    const { block_grid: grid, block_rows: blockRows, block_cols: blockCols } = this.terrain;
+    const perBlock = grid / this.stride;
     const cols = blockCols * perBlock + 1;
     const rows = blockRows * perBlock + 1;
-    const heights = new Float32Array(rows * cols);
-    const fractions = sub_terrain_names.map(() => 0);
-    const load = (i: number) => this.subTerrain(i, (fraction) => {
-      fractions[i] = fraction;
-      const loaded = fractions.filter((f) => f === 1).length;
-      onProgress({
-        step: fractions.length > 1 ? `Terrain ${loaded}/${fractions.length}` : 'Terrain',
-        fraction: fractions.reduce((sum, f) => sum + f, 0) / fractions.length,
-        bytes: this.bytesRead,
-      });
-    });
-    for (let i = 0; i < sub_terrain_names.length; i++) {
-      // Files from a host arrive slowly one by one, so the next ones are requested early.
-      for (let next = i + 1; next < Math.min(i + 4, sub_terrain_names.length); next++) {
-        load(next).catch(() => {});
-      }
-      const blocks = await load(i);
-      for (let j = 0; j < blocks.count; j++) {
-        const block = blocks.read(j, grid);
-        const source = block.heights;
-        for (let r = 0; r <= perBlock; r++) {
-          const target = (block.row * perBlock + r) * cols + block.col * perBlock;
-          for (let c = 0; c <= perBlock; c++) {
-            heights[target + c] = source[(r * (grid + 1) + c) * stride];
-          }
-        }
-        block.free();
-      }
-    }
-    const water = await this.water(onProgress);
     return {
       width: this.terrain.width,
       length: this.terrain.length,
@@ -138,17 +125,67 @@ class MapReader {
       blockRows,
       blockCols,
       groundBlocks: this.terrain.mask_blocks,
+      reliefBlocks: this.terrain.sub_terrain_blocks,
       rows,
       cols,
-      heights,
+      heights: new Float32Array(rows * cols).fill(NaN),
       buildings: this.buildings,
       trees: this.trees,
-      water,
+      water: [],
     };
   }
 
+  /** The map with everything loaded. */
+  async fullOverview(onProgress: OnProgress): Promise<MapOverview> {
+    const map = this.overview();
+    const count = this.terrain.sub_terrain_names.length;
+    const perRow = map.blockCols / map.reliefBlocks;
+    const fractions = new Array<number>(count).fill(0);
+    const load = (i: number) => this.subTerrain(i, (fraction) => {
+      fractions[i] = fraction ?? 0;
+      const loaded = fractions.filter((f) => f === 1).length;
+      onProgress({
+        step: count > 1 ? `Terrain ${loaded}/${count}` : 'Terrain',
+        fraction: fractions.reduce((sum, f) => sum + f, 0) / count,
+        bytes: this.bytesRead,
+      });
+    });
+    for (let i = 0; i < count; i++) {
+      // Files from a host arrive slowly one by one, so the next ones are requested early.
+      for (let next = i; next < Math.min(i + 4, count); next++) load(next).catch(() => {});
+      const [row, col] = [Math.floor(i / perRow), i % perRow];
+      placeRelief(map, row, col, await this.relief(row, col));
+    }
+    map.water = await this.water(onProgress);
+    return map;
+  }
+
+  /** Heights of a sub-terrain on the grid of the overview. */
+  async relief(row: number, col: number, onProgress?: OnProgress): Promise<Float32Array<ArrayBuffer>> {
+    const { block_grid: grid, block_cols: blockCols, sub_terrain_blocks: side } = this.terrain;
+    const { stride } = this;
+    const perBlock = grid / stride;
+    const cols = side * perBlock + 1;
+    const heights = new Float32Array(cols * cols);
+    const blocks = await this.subTerrain(row * (blockCols / side) + col, () => {
+      onProgress?.({ step: 'Terrain', fraction: null, bytes: this.bytesRead });
+    });
+    for (let i = 0; i < blocks.count; i++) {
+      const block = blocks.read(i, grid);
+      const source = block.heights;
+      for (let r = 0; r <= perBlock; r++) {
+        const target = ((block.row - row * side) * perBlock + r) * cols + (block.col - col * side) * perBlock;
+        for (let c = 0; c <= perBlock; c++) {
+          heights[target + c] = source[(r * (grid + 1) + c) * stride];
+        }
+      }
+      block.free();
+    }
+    return heights;
+  }
+
   /** Water that cannot be read is left out, as in the game. */
-  private async water(onProgress: OnProgress): Promise<WaterRect[]> {
+  async water(onProgress: OnProgress): Promise<WaterRect[]> {
     const PARALLEL = 4;
     const indices = new Map<string, number[]>();
     for (const { file, index } of this.waters) {
@@ -233,7 +270,7 @@ class MapReader {
     return { layers, ...packed, light: (lightMaps?.read(index) ?? null) as GroundData['light'] };
   }
 
-  private subTerrain(index: number, onFraction?: (fraction: number) => void): Promise<Blocks> {
+  private subTerrain(index: number, onFraction?: OnFraction): Promise<Blocks> {
     return this.file(this.blocks, `${this.terrain.sub_terrain_names[index]}.t2bk`, (data) => {
       onFraction?.(1);
       return this.wasm.TerrainBlocks.open(data);
@@ -244,7 +281,7 @@ class MapReader {
     opened: Map<string, Promise<T>>,
     name: string,
     open: (data: Uint8Array) => T,
-    onFraction?: (fraction: number) => void,
+    onFraction?: OnFraction,
   ): Promise<T> {
     if (this.freed) return Promise.reject(new Error('The map is closed'));
     let file = opened.get(name);
@@ -271,9 +308,9 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
   const wasm = await wasmReady;
   switch (request.type) {
     case 'preview': {
-      const reader = await MapReader.open(wasm, request.name, request.files, onProgress);
+      const reader = await MapReader.open(wasm, request, onProgress);
       try {
-        const result = await reader.overview(request.maxCells, onProgress);
+        const result = await reader.fullOverview(onProgress);
         return { result, transfer: [result.heights.buffer] };
       } finally {
         reader.free();
@@ -281,9 +318,18 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
     }
     case 'open': {
       opened?.then((reader) => reader.free(), () => {});
-      opened = MapReader.open(wasm, request.name, request.files, onProgress);
-      const result = await (await opened).overview(request.maxCells, onProgress);
+      opened = MapReader.open(wasm, request, onProgress);
+      const result = (await opened).overview();
       return { result, transfer: [result.heights.buffer] };
+    }
+    case 'relief': {
+      if (!opened) throw new Error('No map is open');
+      const result = await (await opened).relief(request.row, request.col, onProgress);
+      return { result, transfer: [result.buffer] };
+    }
+    case 'water': {
+      if (!opened) throw new Error('No map is open');
+      return { result: await (await opened).water(onProgress), transfer: [] };
     }
     case 'terrainBlock': {
       if (!opened) throw new Error('No map is open');
@@ -327,7 +373,8 @@ self.onmessage = async (e: MessageEvent<WorkerRequest & { id: number }>) => {
   try {
     let last: LoadProgress | null = null;
     const { result, transfer } = await handle(e.data, (progress) => {
-      const advanced = (progress.fraction ?? 0) - (last?.fraction ?? 0) >= 0.01;
+      const advanced = (progress.fraction ?? 0) - (last?.fraction ?? 0) >= 0.01
+        || progress.bytes - (last?.bytes ?? 0) >= PROGRESS_BYTES;
       if (progress.step === last?.step && !advanced && progress.fraction !== 1) return;
       last = progress;
       self.postMessage({ id, type: 'progress', progress });
