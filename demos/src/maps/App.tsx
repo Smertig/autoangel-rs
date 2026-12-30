@@ -82,6 +82,7 @@ function missingArchives({ packages }: ClientFiles): string | null {
   if (!stems.has('building') && !stems.has('buildings')) return 'Textures unavailable · building.pck missing';
   if (!stems.has('textures')) return 'Ground textures unavailable · textures.pck missing';
   if (!stems.has('trees')) return 'Trees unavailable · trees.pck missing';
+  if (!stems.has('gfx')) return 'Effects unavailable · gfx.pck missing';
   return null;
 }
 

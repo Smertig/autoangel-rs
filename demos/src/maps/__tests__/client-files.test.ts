@@ -42,6 +42,7 @@ describe('findClientFiles', () => {
     );
     expect(packages.map((p) => [p.stem, p.pkxFiles.length])).toEqual([
       ['building', 0],
+      ['gfx', 0],
       ['litmodels', 1],
       ['trees', 0],
     ]);

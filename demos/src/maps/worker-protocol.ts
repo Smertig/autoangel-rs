@@ -21,6 +21,24 @@ export interface TreeKind {
   positions: Vec3[];
 }
 
+export interface EffectPlace {
+  pos: Vec3;
+  /** Where the Z axis of the effect points. */
+  dir: Vec3;
+  up: Vec3;
+  scale: number;
+  speed: number;
+  alpha: number;
+}
+
+/** Effects from one file. */
+export interface EffectKind {
+  /** `.gfx` path as in the game's files, without the folder of effects. */
+  path: string;
+  /** In the game's coordinates, unlike everything else: so are the files. */
+  places: EffectPlace[];
+}
+
 export interface MapOverview {
   width: number;
   length: number;
@@ -38,6 +56,7 @@ export interface MapOverview {
   heights: Float32Array<ArrayBuffer>;
   buildings: BuildingInfo[];
   trees: TreeKind[];
+  effects: EffectKind[];
   /** Empty until it is loaded. */
   water: WaterRect[];
 }

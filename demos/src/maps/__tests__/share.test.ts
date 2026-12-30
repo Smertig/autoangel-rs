@@ -22,6 +22,14 @@ function host(loadPreview: LoadPreview = vi.fn()) {
   return (op: string, query: Record<string, string>) => handler(op, query, new AbortController().signal);
 }
 
+describe('archives of a host', () => {
+  it('takes every path for an existing one', () => {
+    const remote = createRemotePackage(room);
+    expect(remote.resolve('Gfx\\Fire.gfx')).toBe('gfx/fire.gfx');
+    expect(remote.resolveEngine('Town\\Fire.dds', ['gfx/textures/'])).toBe('gfx/textures/town/fire.dds');
+  });
+});
+
 describe('packed files', () => {
   it('survive the way, with missing and empty ones', () => {
     const files = [bytes('one'), null, new Uint8Array(0), bytes('four')];

@@ -1,5 +1,5 @@
 // A tiny client folder with one map, built from scratch: a hill with two buildings
-// in a sea.
+// in a sea, and an effect in the air.
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
@@ -7,6 +7,8 @@ const GRID = 4;
 const BLOCKS = 4;
 const BLOCK_SIZE = 64;
 const SIZE = BLOCKS * BLOCK_SIZE;
+/** Where `glow.gfx` is, in the game's coordinates. */
+export const EFFECT = [30, 110, 40] as const;
 
 class Bytes {
   private readonly parts: Buffer[] = [];
@@ -83,12 +85,14 @@ function scene(models: string[]): [ecwld: Buffer, ecbsd: Buffer] {
     placed.f32(i * 20, 60, 0, 0, 0, 1, 0, 1, 0).u32(0x0101).string(model);
     return [i + 1, offset];
   });
+  const effect = new Bytes().u32(1).f32(1, ...EFFECT, 0, 0, 1, 0, 1, 0, 1).u32(2).f32(1).u32(1).string('glow.gfx').build();
   const headerSize = 116;
   const list = new Bytes()
     .u32(0x45435744, 12).f32(SIZE, SIZE, BLOCK_SIZE).u32(GRID, 1, BLOCKS, BLOCKS)
     .padTo(headerSize)
     .u32(headerSize + 4)
-    .u32(0, 0, 1, 0, models.length, 0, 0, 0, 0, 0, 0, 1, water, ...refs);
+    .u32(0, 0, 1, 0, models.length, 0, 1, 0, 0, 0, 0, 1, water, ...refs)
+    .raw(effect);
   return [list.build(), placed.build()];
 }
 

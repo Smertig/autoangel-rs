@@ -1,7 +1,8 @@
-import { truncateSync } from 'fs';
+import { copyFileSync, truncateSync } from 'fs';
+import { join } from 'path';
 import { expect, test, type Page } from '@playwright/test';
 import { gotoPath } from './helpers';
-import { writeMapFixture } from './map-fixture';
+import { EFFECT, writeMapFixture } from './map-fixture';
 import { MockRelay } from './share-relay-mock';
 
 let folder: string;
@@ -67,6 +68,23 @@ test('shows water around the hill', async ({ page }) => {
   }, offset);
   expect(await bluenessIn3D(0.42)).toBeGreaterThan(20);
   expect(await bluenessIn3D(0.05)).toBeLessThan(0);
+});
+
+test('plays an effect where the map places it', async ({ page }) => {
+  const redness = () => page.getByTestId('map-canvas').locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = [canvas.width, canvas.height];
+    const context = copy.getContext('2d')!;
+    context.drawImage(canvas, 0, 0);
+    const [red, , blue] = context.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
+    return red - blue;
+  });
+  const [x, y, z] = EFFECT;
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'glow.pck'), join(folder, 'gfx.pck'));
+  await page.goto(gotoPath('/maps/') + `#map=hill&eye=0,${y},${z - 100}&target=${x},${y},${z}`);
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  await expect.poll(redness, { timeout: 10000 }).toBeGreaterThan(150);
 });
 
 test('guest opens a shared map', async ({ context }) => {

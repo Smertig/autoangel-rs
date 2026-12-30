@@ -227,3 +227,14 @@ for out_name, drop_clips in (
         drop_clips=drop_clips,
         texture_stub="纹理\\67黑白新连续纹理.dds",
     )
+
+# --- Effect of a map (maps.spec.ts) ---
+# A red square of 20 meters that always faces the screen.
+glow = autoangel.PackageBuilder()
+glow.add_file("gfx\\glow.gfx", "\r\n".join([
+    "Version: 1", "GFXELEMENTCOUNT: 1", "GFXELEMENTID: 101", "Name: glow",
+    "SrcBlend: 5", "DestBlend: 6", "RepeatCount: -1", "RepeatDelay: 0", "TexFile: red.png",
+    "Width: 10", "Height: 10", "RotFromView: 0", "",
+]).encode())
+glow.add_file("gfx\\textures\\red.png", make_png(4, 4, 255, 0, 0))
+glow.save(str(FIXTURES_DIR / "glow.pck"))
