@@ -22,7 +22,11 @@ export function sketchBuildings(
     Object.assign(shader.uniforms, { ink: paper.ink, ramp: paper.ramp, pixelRatio: paper.pixelRatio, textured });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = position;');
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vPlace = transformed;
+        #ifdef USE_INSTANCING
+          vPlace += instanceMatrix[3].xyz; // Trees are only moved.
+        #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vPlace;

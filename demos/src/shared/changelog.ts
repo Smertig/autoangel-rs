@@ -23,10 +23,11 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    id: '2026-12-30-maps-water',
+    id: '2026-12-30-maps-water-trees',
     date: '2026-12-30',
     scope: 'maps',
-    title: 'Seas, lakes and rivers on maps',
+    title: 'Water and trees on maps',
+    body: 'Trees are grown from the same SpeedTree files as in the game.',
   },
   {
     id: '2026-12-30-maps-viewer',

@@ -36,13 +36,14 @@ describe('findClientFiles', () => {
 
   it('takes only the archives maps need, with their parts', () => {
     const { packages } = findClientFiles(
-      ['litmodels.pck', 'litmodels.pkx', 'Building.pck', 'models.pck', 'gfx.pck'].map((name) =>
+      ['litmodels.pck', 'litmodels.pkx', 'Building.pck', 'trees.pck', 'models.pck', 'gfx.pck'].map((name) =>
         file(`element/${name}`),
       ),
     );
     expect(packages.map((p) => [p.stem, p.pkxFiles.length])).toEqual([
       ['building', 0],
       ['litmodels', 1],
+      ['trees', 0],
     ]);
   });
 });

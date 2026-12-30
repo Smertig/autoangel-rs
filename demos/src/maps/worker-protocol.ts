@@ -11,6 +11,16 @@ export interface BuildingInfo {
   pos: Vec3;
 }
 
+/** Trees that look the same. */
+export interface TreeKind {
+  /** `.spt` path in the archives. */
+  model: string;
+  /** Texture of leaves and fronds. */
+  texture: string;
+  /** In scene space. */
+  positions: Vec3[];
+}
+
 export interface MapOverview {
   width: number;
   length: number;
@@ -24,6 +34,7 @@ export interface MapOverview {
   cols: number;
   heights: Float32Array<ArrayBuffer>;
   buildings: BuildingInfo[];
+  trees: TreeKind[];
   water: WaterRect[];
 }
 
@@ -72,6 +83,22 @@ export interface BuildingModel {
   data: Uint8Array;
 }
 
+interface TreeMesh {
+  positions: Float32Array<ArrayBuffer>;
+  normals: Float32Array<ArrayBuffer>;
+  uvs: Float32Array<ArrayBuffer>;
+  indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
+}
+
+/** A tree that stands on the origin, in scene space. */
+export interface TreeData {
+  /** File name with the extension of the artist's file. */
+  barkTexture: string;
+  bark: TreeMesh;
+  /** Vertices are moved by `corners` to the right and up on the screen. */
+  crown: TreeMesh & { corners: Float32Array<ArrayBuffer> };
+}
+
 /** What is being done to open a map. */
 export interface LoadProgress {
   step: string;
@@ -87,4 +114,6 @@ export type WorkerRequest =
   | { type: 'terrainBlock'; row: number; col: number }
   /** Row and column of a square of `groundBlocks` × `groundBlocks` blocks. */
   | { type: 'ground'; row: number; col: number }
-  | { type: 'buildings'; models: BuildingModel[] };
+  | { type: 'buildings'; models: BuildingModel[] }
+  /** Contents of an `.spt` file. */
+  | { type: 'tree'; data: Uint8Array };

@@ -38,7 +38,7 @@ const HELP = [
   ['H', 'Hide the panels'],
 ];
 
-/** Archives with the buildings. */
+/** Archives with the buildings and trees. */
 export interface Archives extends ArchivesState {
   pkg: PackageView;
 }
@@ -151,6 +151,7 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
           ground: (row, col) => call({ type: 'ground', row, col }, [], countBytes),
           mergeBuildings: (models) =>
             call({ type: 'buildings', models }, [...new Set(models.map((m) => m.data.buffer as ArrayBuffer))]),
+          growTree: (data) => call({ type: 'tree', data }, [data.buffer as ArrayBuffer]),
         },
         theme,
         onFrame: () => { if (created) handleFrameRef.current(created); },

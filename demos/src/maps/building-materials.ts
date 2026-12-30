@@ -4,13 +4,13 @@ import { sketchBuildings, type PaperUniforms } from './building-sketch';
 import { RefCache } from './ref-cache';
 import type { TextureLoader } from './texture-loader';
 
-/** Materials of buildings by texture path, kept while something uses them. */
+/** Materials of buildings and trees by texture path, kept while something uses them. */
 export class BuildingMaterials {
   private readonly materials = new RefCache<ThreeModule.MeshLambertMaterial>(
     (path) => {
       const material = new this.THREE.MeshLambertMaterial({ side: this.THREE.DoubleSide });
       const textured = { value: 0 };
-      sketchBuildings(material, this.paper, textured);
+      this.sketch(material, this.paper, textured);
       void this.loadTexture(path, material, textured);
       return material;
     },
@@ -29,6 +29,7 @@ export class BuildingMaterials {
     private readonly fades: Fades,
     /** A texture has loaded or failed. */
     private readonly onLoad: () => void,
+    private readonly sketch = sketchBuildings,
   ) {}
 
   /** Number of textures being loaded. */
@@ -56,6 +57,7 @@ export class BuildingMaterials {
         return;
       }
       material.map = texture;
+      material.visible = true;
       material.needsUpdate = true;
       this.fades.start(textured);
     } catch (e) {

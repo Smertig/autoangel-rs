@@ -5,7 +5,7 @@ import { getViewer, type Viewer } from '@shared/components/model-viewer/internal
 import type { AutoangelModule } from '../types/autoangel';
 import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
-import type { PaperUniforms } from './building-sketch';
+import { sketchBuildings, type PaperUniforms } from './building-sketch';
 import { MapCamera, type CameraView } from './map-camera';
 import { Fades } from './fades';
 import { MapGestures } from './map-gestures';
@@ -13,13 +13,16 @@ import { heightRange, PALETTES, type Theme } from './relief';
 import { GroundMaterials } from './ground-materials';
 import { createTerrainMaterial, setTerrainTheme } from './terrain-material';
 import { TextureLoader } from './texture-loader';
+import { sketchCrowns } from './crown-sketch';
+import { Trees } from './trees';
 import { Water } from './water';
 import type {
-  BuildingInfo, BuildingModel, GroundData, MapOverview, MergedBuildings, TerrainBlockData, Vec3,
+  BuildingInfo, BuildingModel, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
 } from './worker-protocol';
 
 const TERRAIN_RADIUS = 700;
-const BUILDING_RADIUS = 650;
+/** For buildings and trees. */
+const OBJECT_RADIUS = 650;
 /** Restream after the camera target has moved this far, in meters. */
 const STREAM_STEP = 16;
 
@@ -27,6 +30,7 @@ export interface MapSource {
   terrainBlock(row: number, col: number): Promise<TerrainBlockData>;
   ground(row: number, col: number): Promise<GroundData>;
   mergeBuildings(models: BuildingModel[]): Promise<MergedBuildings>;
+  growTree(data: Uint8Array): Promise<TreeData>;
 }
 
 export interface MapWorldOptions {
@@ -86,7 +90,8 @@ export class MapWorld {
   private readonly boxes = new Map<number, ThreeModule.Box3>();
   private readonly buildingMeshes = new Set<ThreeModule.Object3D>();
   private buildings: BlockStreamer<BuildingBlock> | null = null;
-  private materials: BuildingMaterials | null = null;
+  private materials: BuildingMaterials[] = [];
+  private trees: Trees | null = null;
   private archiveBytes = 0;
   private streamed: ThreeModule.Vector2 | null = null;
   private disposed = false;
@@ -166,11 +171,12 @@ export class MapWorld {
   }
 
   /** How much is still being loaded around the camera: blocks and textures. */
-  get pending(): { terrain: number; buildings: number; textures: number } {
+  get pending(): { terrain: number; buildings: number; trees: number; textures: number } {
     return {
       terrain: this.terrain.pending,
       buildings: this.buildings?.pending ?? 0,
-      textures: this.ground.pending + this.water.pending + (this.materials?.pending ?? 0),
+      trees: this.trees?.pending ?? 0,
+      textures: this.materials.reduce((sum, { pending }) => sum + pending, this.ground.pending + this.water.pending),
     };
   }
 
@@ -179,7 +185,7 @@ export class MapWorld {
     return this.archiveBytes;
   }
 
-  /** Start drawing buildings and ground textures once their archives have loaded. */
+  /** Start drawing buildings, trees and ground textures once their archives have loaded. */
   async showArchives(archives: PackageView): Promise<void> {
     const { DDSLoader } = await import('three/addons/loaders/DDSLoader.js');
     if (this.disposed || this.buildings) return;
@@ -195,13 +201,26 @@ export class MapWorld {
       },
     };
     const textures = new TextureLoader(THREE, DDSLoader, v.renderer, wasm, pkg);
-    const materials = new BuildingMaterials(
+    const [materials, crowns] = [sketchBuildings, sketchCrowns].map((sketch) => new BuildingMaterials(
       THREE, textures, this.terrainMaterial.uniforms as unknown as PaperUniforms, this.fades,
-      () => v.requestRender(),
-    );
+      () => v.requestRender(), sketch,
+    ));
     this.ground.start(textures);
     void this.water.loadTexture(textures).then(() => v.requestRender());
-    this.materials = materials;
+    this.materials = [materials, crowns];
+    this.trees = new Trees(THREE, {
+      kinds: map.trees,
+      radius: OBJECT_RADIUS,
+      scene: this.scene,
+      load: async ({ model }) => {
+        const data = await pkg.read(model);
+        if (!data) throw new Error('The archives have no such file');
+        return source.growTree(data);
+      },
+      bark: materials,
+      crowns,
+      onChange: () => v.requestRender(),
+    });
     const byBlock = new Map<number, BuildingInfo[]>();
     const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(value)));
     for (const building of map.buildings) {
@@ -215,7 +234,7 @@ export class MapWorld {
 
     this.buildings = new BlockStreamer<BuildingBlock>({
       grid: { rows: map.blockRows, cols: map.blockCols, blockSize: map.blockSize },
-      radius: BUILDING_RADIUS,
+      radius: OBJECT_RADIUS,
       concurrency: 4,
       load: async (row, col) => {
         const infos = byBlock.get(row * map.blockCols + col) ?? [];
@@ -340,6 +359,7 @@ export class MapWorld {
     this.gestures.dispose();
     this.terrain.dispose();
     this.buildings?.dispose();
+    this.trees?.dispose();
     this.water.dispose();
     this.viewer.dispose();
   }
@@ -361,6 +381,7 @@ export class MapWorld {
       // The streamer takes the game's coordinates.
       this.terrain.moveTo(x, -z);
       this.buildings?.moveTo(x, -z);
+      this.trees?.moveTo(x, z);
     }
     // The render after this callback updates the camera's matrices.
     queueMicrotask(() => { if (!this.disposed) this.options.onFrame(); });

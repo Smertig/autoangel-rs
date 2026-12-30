@@ -10,8 +10,9 @@ import type { MapFiles } from './client-files';
 import { readBody, responseSize } from '@shared/share/relay';
 import { packMasks } from './ground-masks';
 import { mergeBuildings } from './merge-buildings';
+import { buildTree, groupTrees } from './tree-models';
 import { mergeWater, type WaterRect } from './water-rects';
-import type { BuildingInfo, GroundData, LoadProgress, MapOverview, TerrainBlockData, WorkerRequest } from './worker-protocol';
+import type { BuildingInfo, GroundData, LoadProgress, MapOverview, TerrainBlockData, TreeKind, WorkerRequest } from './worker-protocol';
 
 type Terrain = ReturnType<AutoangelModule['parseTerrain']>;
 type Blocks = ReturnType<AutoangelModule['TerrainBlocks']['open']>;
@@ -67,6 +68,7 @@ class MapReader {
     private readonly files: CountedFiles,
     private readonly terrain: Terrain,
     private readonly buildings: BuildingInfo[],
+    private readonly trees: TreeKind[],
     private readonly waters: WaterRef[],
   ) {}
 
@@ -82,7 +84,7 @@ class MapReader {
       path: b.model_path,
       pos: [b.pos[0], b.pos[1], -b.pos[2]] as [number, number, number],
     }));
-    return new MapReader(wasm, files, wasm.parseTerrain(trn2), buildings, scene.waters);
+    return new MapReader(wasm, files, wasm.parseTerrain(trn2), buildings, groupTrees(scene), scene.waters);
   }
 
   /** Size of the map's files read so far. */
@@ -140,6 +142,7 @@ class MapReader {
       cols,
       heights,
       buildings: this.buildings,
+      trees: this.trees,
       water,
     };
   }
@@ -304,6 +307,17 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
         p.positions.buffer, p.normals.buffer, p.uvs.buffer, p.indices.buffer,
       ]);
       return { result, transfer };
+    }
+    case 'tree': {
+      const model = wasm.TreeModel.grow(request.data);
+      try {
+        const result = buildTree(model);
+        const { bark, crown } = result;
+        const transfer = [bark, crown].flatMap((mesh) => Object.values(mesh).map((array) => array.buffer));
+        return { result, transfer };
+      } finally {
+        model.free();
+      }
     }
   }
 }
