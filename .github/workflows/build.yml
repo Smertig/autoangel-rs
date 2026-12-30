@@ -43,6 +43,7 @@ jobs:
             ci:
               - '.github/workflows/build.yml'
               - '.github/actions/**'
+              - 'rust-toolchain.toml'
 
   test-rust:
     strategy:
@@ -67,9 +68,8 @@ jobs:
         with:
           lfs: true
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.94.1'
+      - name: Install Rust
+        run: rustup toolchain install
 
       - uses: ./.github/actions/cargo-cache
 
@@ -97,9 +97,8 @@ jobs:
       - name: Set up Python
         run: uv python install 3.10 3.13
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.94.1'
+      - name: Install Rust
+        run: rustup toolchain install
 
       - uses: ./.github/actions/cargo-cache
 
@@ -126,10 +125,8 @@ jobs:
         with:
           lfs: true
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.94.1'
-          targets: wasm32-unknown-unknown
+      - name: Install Rust
+        run: rustup toolchain install
 
       - uses: ./.github/actions/cargo-cache
 
@@ -211,10 +208,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.94.1'
-          components: rustfmt
+      - name: Install Rust
+        run: rustup toolchain install
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -227,10 +222,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.94.1'
-          components: clippy
+      - name: Install Rust
+        run: rustup toolchain install
 
       - uses: ./.github/actions/cargo-cache
 
@@ -251,9 +244,8 @@ jobs:
       - name: Set up Python
         run: uv python install 3.13
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.94.1'
+      - name: Install Rust
+        run: rustup toolchain install
 
       - uses: ./.github/actions/cargo-cache
 

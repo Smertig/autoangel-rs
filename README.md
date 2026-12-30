@@ -57,7 +57,7 @@ See subcrate READMEs for full examples.
 
 ### Prerequisites
 
-- Rust 1.94.1+
+- [rustup](https://rustup.rs/), which installs the Rust version from `rust-toolchain.toml`
 - [uv](https://docs.astral.sh/uv/) (for Python)
 - [wasm-pack](https://rustwasm.github.io/wasm-pack/) (for WASM)
 

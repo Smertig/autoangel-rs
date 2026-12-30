@@ -28,7 +28,7 @@ jobs:
           lfs: true
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        run: rustup toolchain install
 
       - uses: ./.github/actions/cargo-cache
 
