@@ -117,17 +117,39 @@ export function packFiles(files: Array<Uint8Array | null>): Uint8Array {
   return body;
 }
 
-export function unpackFiles(body: ArrayBuffer, count: number): Array<Uint8Array | null> {
-  const sizes = new DataView(body, 0, count * 4);
-  let offset = count * 4;
-  return Array.from({ length: count }, (_, i) => {
-    const size = sizes.getInt32(i * 4, true);
-    if (size < 0) return null;
-    if (offset + size > body.byteLength) throw new Error('The host sent incomplete files');
-    offset += size;
-    // A copy, so that each file can be transferred to a worker on its own.
-    return new Uint8Array(body.slice(offset - size, offset));
-  });
+/** Reads files packed by `packFiles`, giving each one as soon as it has arrived. */
+export async function receiveFiles(
+  response: Response,
+  count: number,
+  onFile: (index: number, file: Uint8Array<ArrayBuffer> | null) => void,
+): Promise<void> {
+  const reader = response.body!.getReader();
+  const sizes = new DataView(new ArrayBuffer(count * 4));
+  let index = -1;
+  /** What is being received: first the sizes, then the file at `index`. */
+  let target: Uint8Array<ArrayBuffer> | null = new Uint8Array(sizes.buffer);
+  let filled = 0;
+
+  function next(): void {
+    if (index >= 0) onFile(index, target);
+    index++;
+    filled = 0;
+    while (index < count && sizes.getInt32(index * 4, true) < 0) onFile(index++, null);
+    target = index < count ? new Uint8Array(sizes.getInt32(index * 4, true)) : null;
+  }
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    for (let offset = 0; target && offset < value.length;) {
+      const part = value.subarray(offset, offset + target.length - filled);
+      target.set(part, filled);
+      filled += part.length;
+      offset += part.length;
+      while (target && filled === target.length) next();
+    }
+  }
+  if (target) throw new Error('The host sent incomplete files');
 }
 
 async function packPreview({ width, length, picture }: MapPreview): Promise<Uint8Array> {
@@ -174,12 +196,14 @@ export function remotePreviews({ relayUrl, roomCode, guestId }: GuestRoom): Prev
   const waiting: Array<() => void> = [];
   let active = 0;
 
-  async function request(map: string, theme: Theme): Promise<ArrayBuffer> {
+  async function request(map: string, theme: Theme): Promise<Array<Uint8Array<ArrayBuffer> | null>> {
     if (active < MAX_PREVIEW_REQUESTS) active++;
     else await new Promise<void>((start) => { waiting.push(start); });
     try {
       const response = await fetchRelay(relayUrl, roomCode, OP_MAP_PREVIEW, { map, theme }, { guestId });
-      return await response.arrayBuffer();
+      const files: Array<Uint8Array<ArrayBuffer> | null> = [];
+      await receiveFiles(response, 2, (i, file) => { files[i] = file; });
+      return files;
     } finally {
       // The latest are what the guest looks at now.
       const next = waiting.pop();
@@ -189,9 +213,9 @@ export function remotePreviews({ relayUrl, roomCode, guestId }: GuestRoom): Prev
   }
 
   const load = cached(async (_key: string, map: string, theme: Theme): Promise<MapPreview> => {
-    const [size, image] = unpackFiles(await request(map, theme), 2);
+    const [size, image] = await request(map, theme);
     const { width, length } = JSON.parse(new TextDecoder().decode(size!)) as { width: number; length: number };
-    return { width, length, picture: await createImageBitmap(new Blob([image as Uint8Array<ArrayBuffer>])) };
+    return { width, length, picture: await createImageBitmap(new Blob([image!])) };
   });
   return { load: (map, theme) => load(`${theme}:${map}`, map, theme), isCheap: () => true };
 }
@@ -232,9 +256,9 @@ export function createRemotePackage(
       const response = await fetchRelay(
         relayUrl, roomCode, OP_ARCHIVE_FILES, { paths }, { guestId, fetchImpl },
       );
-      const files = unpackFiles(await response.arrayBuffer(), batch.length);
-      batch.forEach((read, i) => read.resolve(files[i]));
+      await receiveFiles(response, batch.length, (i, file) => batch[i].resolve(file));
     } catch (e) {
+      // This does nothing to the reads that already have their files.
       batch.forEach((read) => read.reject(e));
     } finally {
       active--;

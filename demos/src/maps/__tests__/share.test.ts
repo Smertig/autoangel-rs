@@ -3,7 +3,7 @@ import { EMPTY_PACKAGE_VIEW, type PackageView } from '@shared/package';
 import type { ClientFiles } from '../client-files';
 import type { LoadPreview } from '../previews';
 import {
-  createMapsRelayHandler, createRemotePackage, isValidManifest, packFiles, remotePreviews, unpackFiles,
+  createMapsRelayHandler, createRemotePackage, isValidManifest, packFiles, receiveFiles, remotePreviews,
 } from '../share';
 
 const room = { relayUrl: 'https://relay.test', roomCode: 'ABCDEFGHJ', guestId: 'guest' };
@@ -31,11 +31,33 @@ describe('archives of a host', () => {
 });
 
 describe('packed files', () => {
-  it('survive the way, with missing and empty ones', () => {
-    const files = [bytes('one'), null, new Uint8Array(0), bytes('four')];
-    const body = packFiles(files).buffer as ArrayBuffer;
-    expect(unpackFiles(body, 4)).toEqual(files);
-    expect(() => unpackFiles(body.slice(0, -1), 4)).toThrow(/incomplete/);
+  const files = [null, bytes('one'), null, new Uint8Array(0), bytes('four'), null];
+
+  it('survive the way cut into any parts', async () => {
+    const body = packFiles(files);
+    for (const size of [1, 5, 24, 1000]) {
+      const received: Array<Uint8Array | null> = [];
+      const stream = new ReadableStream({
+        start(controller) {
+          for (let i = 0; i < body.length; i += size) controller.enqueue(body.slice(i, i + size));
+          controller.close();
+        },
+      });
+      await receiveFiles(new Response(stream), files.length, (i, file) => { received[i] = file; });
+      expect(received).toEqual(files);
+    }
+  });
+
+  it('are given as they arrive, also when the rest is lost', async () => {
+    const body = packFiles([bytes('one'), bytes('two')]);
+    let controller!: ReadableStreamDefaultController;
+    const response = new Response(new ReadableStream({ start(c) { controller = c; } }));
+    const remote = createRemotePackage(room, async () => response);
+    const [one, two] = [remote.read('one'), remote.read('two')];
+    controller.enqueue(body.slice(0, -1));
+    expect(await one).toEqual(bytes('one'));
+    controller.close();
+    await expect(two).rejects.toThrow(/incomplete/);
   });
 });
 
