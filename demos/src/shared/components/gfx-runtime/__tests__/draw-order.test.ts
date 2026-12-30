@@ -18,6 +18,14 @@ describe('draw order of an element', () => {
     expect(meshOf({ render_layer: 7, warp: 1 }).renderOrder).toBeGreaterThan(4);
   });
 
+  it('draws both sides of a surface at once', () => {
+    const el = { ...minimalParticleElement(), type_id: 100, body: { kind: 'decal', width: 1, height: 1 } };
+    const { root } = spawnElementRuntime(el.body as never, minimalSpawnOpts(THREE, { element: el }));
+    const materials: THREE.Material[] = [];
+    root.traverse((o: THREE.Mesh) => { if (o.material) materials.push(o.material as THREE.Material); });
+    expect(materials.map((m) => m.forceSinglePass)).toEqual([true]);
+  });
+
   it('ignores the depth of the scene with ZEnable 0', () => {
     expect((meshOf({ z_enable: 0 }).material as THREE.Material).depthTest).toBe(false);
     expect((meshOf({ z_enable: 1 }).material as THREE.Material).depthTest).toBe(true);
