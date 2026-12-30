@@ -1,4 +1,4 @@
-use autoangel_core::map::{scene, terrain};
+use autoangel_core::map::{ground, scene, terrain};
 use autoangel_core::util::data_source::DataSource;
 use wasm_bindgen::prelude::*;
 
@@ -83,5 +83,72 @@ impl TerrainBlock {
     #[wasm_bindgen(getter)]
     pub fn normals(&self) -> Vec<f32> {
         self.inner.normals.as_flattened().to_vec()
+    }
+}
+
+/// Texture masks of one sub-terrain (`.t2mk`), decoded one mask area at a time.
+#[wasm_bindgen]
+pub struct GroundMasks {
+    inner: ground::GroundMasks<Vec<u8>>,
+}
+
+#[wasm_bindgen]
+impl GroundMasks {
+    #[wasm_bindgen]
+    pub fn open(data: Vec<u8>) -> Result<GroundMasks, JsError> {
+        let inner = pollster::block_on(ground::GroundMasks::open(DataSource::from_bytes(data)))
+            .map_err(|e| crate::format_error(&e))?;
+        Ok(GroundMasks { inner })
+    }
+
+    /// Decode a mask area; they go row by row within the sub-terrain.
+    #[wasm_bindgen]
+    pub fn read(&self, index: usize) -> Result<GroundArea, JsError> {
+        let inner =
+            pollster::block_on(self.inner.read(index)).map_err(|e| crate::format_error(&e))?;
+        Ok(GroundArea { inner })
+    }
+}
+
+/// Textures of one mask area, from the bottom one up.
+#[wasm_bindgen]
+pub struct GroundArea {
+    inner: ground::GroundArea,
+}
+
+#[wasm_bindgen]
+impl GroundArea {
+    #[wasm_bindgen(getter)]
+    pub fn layers(&self) -> Vec<ground::GroundLayer> {
+        self.inner.layers.clone()
+    }
+
+    /// Opacity of a layer over the previous ones, a square image row by row from the
+    /// maximum Z. Empty for the first layer, which covers everything.
+    #[wasm_bindgen]
+    pub fn mask(&self, layer: usize) -> Vec<u8> {
+        self.inner.masks.get(layer).cloned().unwrap_or_default()
+    }
+}
+
+/// Baked light of one sub-terrain (`.t2lm` for day, `.t2lm1` for night).
+#[wasm_bindgen]
+pub struct GroundLightMaps {
+    inner: ground::GroundLightMaps<Vec<u8>>,
+}
+
+#[wasm_bindgen]
+impl GroundLightMaps {
+    #[wasm_bindgen]
+    pub fn open(data: Vec<u8>) -> Result<GroundLightMaps, JsError> {
+        let inner = pollster::block_on(ground::GroundLightMaps::open(DataSource::from_bytes(data)))
+            .map_err(|e| crate::format_error(&e))?;
+        Ok(GroundLightMaps { inner })
+    }
+
+    /// The DDS image of a mask area; its color times two multiplies the ground's.
+    #[wasm_bindgen]
+    pub fn read(&self, index: usize) -> Result<Vec<u8>, JsError> {
+        pollster::block_on(self.inner.read(index)).map_err(|e| crate::format_error(&e))
     }
 }
