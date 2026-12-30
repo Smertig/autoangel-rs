@@ -159,6 +159,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
           water: () => call({ type: 'water' }, [], countBytes),
           terrainBlock: (row, col) => call({ type: 'terrainBlock', row, col }, [], countBytes),
           ground: (row, col) => call({ type: 'ground', row, col }, [], countBytes),
+          grass: (row, col) => call({ type: 'grass', row, col }, [], countBytes),
           mergeBuildings: (models) =>
             call({ type: 'buildings', models }, [...new Set(models.map((m) => m.data.buffer as ArrayBuffer))]),
           growTree: (data) => call({ type: 'tree', data }, [data.buffer as ArrayBuffer]),

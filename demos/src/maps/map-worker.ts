@@ -3,19 +3,20 @@
 // Parses maps and building models away from the main thread. Everything it
 // returns is in scene space: the game's left-handed Z is negated.
 
-import type { WaterArea, WaterRef } from 'autoangel';
+import type { MapScene, WaterArea } from 'autoangel';
 import type { AutoangelModule } from '../types/autoangel';
 import { normalizePath } from '@shared/util/path';
 import type { MapFiles } from './client-files';
 import { readBody, responseSize } from '@shared/share/relay';
 import { groupEffects } from './effect-kinds';
+import { type GroundSquare, overlap, scatterGrass } from './grass-scatter';
 import { groupModels } from './model-kinds';
 import { packMasks } from './ground-masks';
 import { mergeBuildings } from './merge-buildings';
 import { placeRelief } from './relief';
 import { buildTree, groupTrees } from './tree-models';
 import { mergeWater, type WaterRect } from './water-rects';
-import type { BuildingInfo, EffectKind, GroundData, LoadProgress, MapOverview, ModelKind, TerrainBlockData, TreeKind, WorkerRequest } from './worker-protocol';
+import type { BuildingInfo, EffectKind, GrassPatch, GroundData, LoadProgress, MapOverview, ModelKind, TerrainBlockData, TreeKind, WorkerRequest } from './worker-protocol';
 
 /** Progress is reported at least this often. */
 const PROGRESS_BYTES = 100_000;
@@ -24,6 +25,7 @@ type Terrain = ReturnType<AutoangelModule['parseTerrain']>;
 type Blocks = ReturnType<AutoangelModule['TerrainBlocks']['open']>;
 type Masks = ReturnType<AutoangelModule['GroundMasks']['open']>;
 type LightMaps = ReturnType<AutoangelModule['GroundLightMaps']['open']>;
+type GrassFile = ReturnType<AutoangelModule['GrassAreas']['open']>;
 
 let wasmReady: Promise<AutoangelModule>;
 /** Assigned as soon as a map is requested, so that the latest request wins. */
@@ -69,6 +71,7 @@ class MapReader {
   private readonly blocks = new Map<string, Promise<Blocks>>();
   private readonly masks = new Map<string, Promise<Masks>>();
   private readonly lightMaps = new Map<string, Promise<LightMaps>>();
+  private readonly grassFiles = new Map<string, Promise<GrassFile>>();
   private freed = false;
   /** Cells of the terrain along the side of a cell of the overview. */
   private readonly stride: number;
@@ -81,7 +84,7 @@ class MapReader {
     private readonly trees: TreeKind[],
     private readonly effects: EffectKind[],
     private readonly models: ModelKind[],
-    private readonly waters: WaterRef[],
+    private readonly areas: Pick<MapScene, 'waters' | 'grass_kinds' | 'grasses'>,
     /** The most cells that the overview may have along a side. */
     maxCells: number,
   ) {
@@ -110,7 +113,7 @@ class MapReader {
     }));
     return new MapReader(
       wasm, files, wasm.parseTerrain(trn2), buildings, groupTrees(scene), groupEffects(scene), groupModels(scene),
-      scene.waters, maxCells,
+      scene, maxCells,
     );
   }
 
@@ -140,6 +143,7 @@ class MapReader {
       trees: this.trees,
       effects: this.effects,
       models: this.models,
+      grass: this.areas.grass_kinds.map((kind) => ({ model: normalizePath(kind.model_path), range: kind.sight_range })),
       water: [],
     };
   }
@@ -197,7 +201,7 @@ class MapReader {
   async water(onProgress: OnProgress): Promise<WaterRect[]> {
     const PARALLEL = 4;
     const indices = new Map<string, number[]>();
-    for (const { file, index } of this.waters) {
+    for (const { file, index } of this.areas.waters) {
       const name = normalizePath(file);
       const own = indices.get(name);
       if (own) own.push(index);
@@ -249,10 +253,43 @@ class MapReader {
     return blocks.read((row % side) * side + (col % side), grid);
   }
 
+  /** Tufts on a block of the terrain. Areas that cannot be read are left out, as in the game. */
+  async grass(row: number, col: number): Promise<GrassPatch[]> {
+    const { block_grid: grid, block_size: size, width, length } = this.terrain;
+    const place = { left: col * size - width / 2, top: length / 2 - row * size, size };
+    const areas = this.areas.grasses.filter((area) => overlap(area, place));
+    if (areas.length === 0) return [];
+    const block = await this.readBlock(row, col);
+    const ground: GroundSquare = { ...place, grid, heights: block.heights };
+    block.free();
+
+    const kinds = new Map<number, number[]>();
+    for (const area of areas) {
+      try {
+        const bits = await this.grassCells(area);
+        let tufts = kinds.get(area.kind);
+        if (!tufts) kinds.set(area.kind, tufts = []);
+        scatterGrass(area, bits, this.areas.grass_kinds[area.kind], ground, tufts);
+      } catch (e) {
+        console.warn('[maps] Grass failed:', e);
+      }
+    }
+    return [...kinds]
+      .filter(([, tufts]) => tufts.length > 0)
+      .map(([kind, tufts]) => ({ kind, tufts: new Float32Array(tufts) }));
+  }
+
+  private async grassCells({ cells, rows, cols }: MapScene['grasses'][number]): Promise<Uint8Array | number[]> {
+    if ('Inline' in cells) return cells.Inline.bits;
+    const { file, index } = cells.Stored;
+    const areas = await this.file(this.grassFiles, normalizePath(file), (data) => this.wasm.GrassAreas.open(data));
+    return areas.read(index, rows, cols);
+  }
+
   /** Requests still in progress fail instead of opening more files that nobody would free. */
   free(): void {
     this.freed = true;
-    for (const files of [this.blocks, this.masks, this.lightMaps]) {
+    for (const files of [this.blocks, this.masks, this.lightMaps, this.grassFiles]) {
       for (const file of files.values()) file.then((f) => f.free(), () => {});
       files.clear();
     }
@@ -350,6 +387,13 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
       const result = await reader.terrainBlock(request.row, request.col);
       onProgress({ step: 'Terrain', fraction: null, bytes: reader.bytesRead });
       return { result, transfer: [result.heights.buffer, result.normals.buffer] };
+    }
+    case 'grass': {
+      if (!opened) throw new Error('No map is open');
+      const reader = await opened;
+      const result = await reader.grass(request.row, request.col);
+      onProgress({ step: 'Grass', fraction: null, bytes: reader.bytesRead });
+      return { result, transfer: result.map(({ tufts }) => tufts.buffer) };
     }
     case 'ground': {
       if (!opened) throw new Error('No map is open');

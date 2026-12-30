@@ -11,6 +11,7 @@ import { Effects } from './effects';
 import { MapCamera, type CameraView } from './map-camera';
 import { Fades } from './fades';
 import { GameSpace } from './game-space';
+import { Grass } from './grass';
 import { MapGestures } from './map-gestures';
 import { Models } from './models';
 import { heightRange, PALETTES, type Theme } from './relief';
@@ -22,7 +23,7 @@ import { Trees } from './trees';
 import { Water } from './water';
 import type { WaterRect } from './water-rects';
 import type {
-  BuildingInfo, BuildingModel, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
+  BuildingInfo, BuildingModel, GrassPatch, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
 } from './worker-protocol';
 
 const TERRAIN_RADIUS = 700;
@@ -38,6 +39,7 @@ export interface MapSource {
   water(): Promise<WaterRect[]>;
   terrainBlock(row: number, col: number): Promise<TerrainBlockData>;
   ground(row: number, col: number): Promise<GroundData>;
+  grass(row: number, col: number): Promise<GrassPatch[]>;
   mergeBuildings(models: BuildingModel[]): Promise<MergedBuildings>;
   growTree(data: Uint8Array): Promise<TreeData>;
 }
@@ -124,6 +126,7 @@ export class MapWorld {
   private buildings: BlockStreamer<BuildingBlock> | null = null;
   private materials: BuildingMaterials[] = [];
   private trees: Trees | null = null;
+  private grass: Grass | null = null;
   private readonly space: GameSpace;
   private effects: Effects | null = null;
   private models: Models | null = null;
@@ -237,8 +240,8 @@ export class MapWorld {
 
   /** How much is still being loaded: the map in low detail, then blocks and textures around the camera. */
   get pending(): {
-    relief: number; water: number; terrain: number; buildings: number; trees: number; effects: number; models: number;
-    textures: number;
+    relief: number; water: number; terrain: number; buildings: number; trees: number; grass: number;
+    effects: number; models: number; textures: number;
   } {
     return {
       relief: this.relief.pending,
@@ -246,6 +249,7 @@ export class MapWorld {
       terrain: this.terrain.pending,
       buildings: this.buildings?.pending ?? 0,
       trees: this.trees?.pending ?? 0,
+      grass: this.grass?.pending ?? 0,
       effects: this.effects?.pending ?? 0,
       models: this.models?.pending ?? 0,
       textures: this.materials.reduce((sum, { pending }) => sum + pending, this.ground.pending + this.water.pending),
@@ -257,7 +261,7 @@ export class MapWorld {
     return this.archiveBytes;
   }
 
-  /** Start drawing buildings, trees, effects, models and ground textures once their archives have loaded. */
+  /** Start drawing buildings, trees, grass, effects, models and ground textures once their archives have loaded. */
   async showArchives(archives: PackageView): Promise<void> {
     const { DDSLoader } = await import('three/addons/loaders/DDSLoader.js');
     if (this.disposed || this.buildings) return;
@@ -291,6 +295,16 @@ export class MapWorld {
       },
       bark: materials,
       crowns,
+      onChange: () => v.requestRender(),
+    });
+    this.grass = new Grass(THREE, {
+      grid: { rows: map.blockRows, cols: map.blockCols, blockSize: map.blockSize },
+      kinds: map.grass,
+      scene: this.scene,
+      load: (row, col) => source.grass(row, col),
+      ground: this.ground,
+      wasm, pkg, textures,
+      fades: this.fades,
       onChange: () => v.requestRender(),
     });
     this.effects = new Effects(THREE, {
@@ -440,6 +454,7 @@ export class MapWorld {
     this.terrain.dispose();
     this.buildings?.dispose();
     this.trees?.dispose();
+    this.grass?.dispose();
     this.effects?.dispose();
     this.models?.dispose();
     this.water.dispose();
@@ -469,6 +484,7 @@ export class MapWorld {
       this.buildings?.moveTo(x, -z);
       this.trees?.moveTo(x, z);
     }
+    this.grass?.update(this.camera.object.position);
     this.space.look(this.camera.object);
     this.effects?.update(this.viewer.lastDt);
     this.models?.update(this.viewer.lastDt);
