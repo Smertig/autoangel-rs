@@ -34,7 +34,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-30',
     scope: 'maps',
     title: 'Maps open before all of their terrain is loaded',
-    body: 'Terrain around the camera loads first; guests get ready pictures of shared maps for the atlas and the plan.',
+    body: 'Terrain around the camera and textures in view load first; guests get ready pictures of shared maps for the atlas and the plan.',
   },
   {
     id: '2026-12-30-maps-water-trees',
