@@ -1,4 +1,6 @@
+use super::critters::{CritterGroup, Route, read_critter_group, read_route};
 use super::grass::{GrassArea, GrassCells, GrassKind, bitmap_size};
+use super::zone::{Zone, read_zone};
 use super::{read_f32, read_u16, read_u32, read_vec3, read_version};
 use crate::model::bindable;
 use crate::model::common::{detect_moxb_offset, read_astring, read_count};
@@ -21,8 +23,8 @@ const ANIMATED_MODEL_SIZE: u64 = 40;
 /// `ECBSDFILEHEADER`, followed by the names of sub-terrain data files.
 const SHARED_HEADER_SIZE: u64 = 72;
 
-/// Trees, buildings, water, grass, effects and animated models of a map and the scene blocks
-/// buildings belong to (`.ecwld` with its `.ecbsd`).
+/// Everything placed on a map, its zones and the scene blocks buildings belong to (`.ecwld`
+/// with its `.ecbsd`).
 #[apply(bindable)]
 pub struct MapScene {
     pub version: u32,
@@ -46,6 +48,13 @@ pub struct MapScene {
     pub grasses: Vec<GrassArea>,
     pub effects: Vec<Effect>,
     pub animated_models: Vec<AnimatedModel>,
+    /// Each zone once.
+    pub zones: Vec<Zone>,
+    /// Each group once.
+    pub critters: Vec<CritterGroup>,
+    /// Each route once.
+    pub routes: Vec<Route>,
+    pub sounds: Vec<Sound>,
 }
 
 /// Where a water area is stored; `WaterAreas` reads it.
@@ -125,6 +134,21 @@ pub struct AnimatedModel {
     pub up: [f32; 3],
 }
 
+/// A sound that comes from a point.
+#[apply(bindable)]
+#[derive(PartialEq)]
+pub struct Sound {
+    /// Path relative to `sfx\`.
+    pub path: String,
+    pub pos: [f32; 3],
+    /// Between these distances it fades out, in meters.
+    pub min_distance: f32,
+    pub max_distance: f32,
+    pub group: i32,
+    /// When the game plays it: 0 is by day, 1 is at night, 2 is always.
+    pub valid_time: u32,
+}
+
 impl MapScene {
     pub async fn parse<R: DataReader, S: DataReader>(
         ecwld: &DataSource<R>,
@@ -162,15 +186,32 @@ impl MapScene {
         let mut grass_ids = HashSet::new();
         let mut effects = Vec::new();
         let mut animated_models = Vec::new();
+        let mut zones = Vec::new();
+        let mut zone_ids = HashSet::new();
+        let mut critters = Vec::new();
+        let mut critter_ids = HashSet::new();
+        let mut routes = Vec::new();
+        let mut route_ids = HashSet::new();
+        let mut route_by_id = HashMap::new();
+        let mut sounds = Vec::new();
         for i in 0..num_blocks as u64 {
             let block = read_u32(ecwld, SCENE_HEADER_SIZE + i * 4).await? as u64;
             let num_trees = read_count(ecwld, block + 4).await? as u64;
             let num_waters = read_count(ecwld, block + 8).await? as u64;
             let num_grasses = read_count(ecwld, block + 12).await? as u64;
             let num_buildings = read_count(ecwld, block + 16).await? as u64;
-            let num_box_areas = read_count(ecwld, block + 20).await? as u64;
+            let num_zones = read_count(ecwld, block + 20).await? as u64;
             let num_effects = read_count(ecwld, block + 24).await?;
             let num_models = read_count(ecwld, block + 28).await?;
+            let num_critters = read_count(ecwld, block + 32).await? as u64;
+            let num_routes = match version {
+                ..7 => 0,
+                _ => read_count(ecwld, block + 36).await? as u64,
+            };
+            let num_sounds = match version {
+                ..9 => 0,
+                _ => read_count(ecwld, block + 40).await?,
+            };
 
             let info_size = match version {
                 ..7 => 36,
@@ -225,7 +266,15 @@ impl MapScene {
                 block_buildings.push(index);
             }
 
-            let grass_refs = building_refs + (num_buildings + num_box_areas) * DATA_REF_SIZE;
+            let zone_refs = building_refs + num_buildings * DATA_REF_SIZE;
+            for (id, offset) in read_new_refs(ecwld, zone_refs, num_zones, &mut zone_ids).await? {
+                let zone = read_zone(ecbsd, offset, shared_version)
+                    .await
+                    .wrap_err_with(|| format!("Zone {id}"))?;
+                zones.push(zone);
+            }
+
+            let grass_refs = zone_refs + num_zones * DATA_REF_SIZE;
             for (id, offset) in
                 read_new_refs(ecwld, grass_refs, num_grasses, &mut grass_ids).await?
             {
@@ -256,6 +305,35 @@ impl MapScene {
                 model += size;
             }
 
+            let critter_refs = model;
+            for (id, offset) in
+                read_new_refs(ecwld, critter_refs, num_critters, &mut critter_ids).await?
+            {
+                let critter = read_critter_group(ecbsd, offset, shared_version)
+                    .await
+                    .wrap_err_with(|| format!("Critters {id}"))?;
+                critters.push(critter);
+            }
+
+            let route_refs = critter_refs + num_critters * DATA_REF_SIZE;
+            for (id, offset) in read_new_refs(ecwld, route_refs, num_routes, &mut route_ids).await?
+            {
+                let route = read_route(ecbsd, offset)
+                    .await
+                    .wrap_err_with(|| format!("Route {id}"))?;
+                route_by_id.insert(id, routes.len());
+                routes.push(route);
+            }
+
+            let mut sound = route_refs + num_routes * DATA_REF_SIZE;
+            for _ in 0..num_sounds {
+                let (parsed, size) = read_sound(ecwld, sound, version)
+                    .await
+                    .wrap_err_with(|| format!("Sound at {sound}"))?;
+                sounds.push(parsed);
+                sound += size;
+            }
+
             blocks.push(SceneBlock {
                 row: read_u16(ecwld, block).await?,
                 col: read_u16(ecwld, block + 2).await?,
@@ -280,6 +358,16 @@ impl MapScene {
             grasses,
             effects,
             animated_models,
+            zones,
+            critters: critters
+                .into_iter()
+                .map(|(group, route_id)| CritterGroup {
+                    route: route_id.and_then(|id| route_by_id.get(&id).copied()),
+                    ..group
+                })
+                .collect(),
+            routes,
+            sounds,
         })
     }
 }
@@ -462,6 +550,29 @@ async fn read_animated_model<R: DataReader>(
     Ok((model, ANIMATED_MODEL_SIZE + path_size + action_size))
 }
 
+/// Read a sound. Returns it and its size in the file.
+async fn read_sound<R: DataReader>(
+    ecwld: &DataSource<R>,
+    offset: u64,
+    version: u32,
+) -> Result<(Sound, u64)> {
+    // `ECWDFILESOUND` starts with an export ID.
+    let size = if version < 10 { 28 } else { 32 };
+    let (path, path_size) = read_astring(&ecwld.get(offset + size..)?).await?;
+    let sound = Sound {
+        path,
+        pos: read_vec3(ecwld, offset + 4).await?,
+        min_distance: read_f32(ecwld, offset + 16).await?,
+        max_distance: read_f32(ecwld, offset + 20).await?,
+        group: read_u32(ecwld, offset + 24).await? as i32,
+        valid_time: match version {
+            ..10 => 2,
+            _ => read_u32(ecwld, offset + 28).await?,
+        },
+    };
+    Ok((sound, size + path_size))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -511,6 +622,16 @@ mod tests {
         buf
     }
 
+    fn sound_record(version: u32) -> Vec<u8> {
+        let mut buf = vec![];
+        put(&mut buf, &[12]);
+        put(&mut buf, &[1.0f32, 2.0, 3.0, 5.0, 50.0].map(f32::to_bits));
+        put(&mut buf, &[4, 1][..if version < 10 { 1 } else { 2 }]);
+        put(&mut buf, &[8]);
+        buf.extend(b"wind.wav");
+        buf
+    }
+
     const TREE_PATHS: [&str; 4] = [
         "trees\\a.spt",
         "trees\\a.dds",
@@ -521,7 +642,8 @@ mod tests {
     const GRASS_CELLS: [u8; 64] = [0x5A; 64];
 
     /// Two blocks: the first has a tree, water 5 and building 7, the second water 5,
-    /// buildings 7 and 8, a box area, grass 6 twice, effects and animated models.
+    /// buildings 7 and 8, a zone, grass 6 twice, effects, animated models, critters,
+    /// their route and a sound.
     fn scene_files(version: u32, shared_version: u32) -> (Vec<u8>, Vec<u8>) {
         // Newer files have the prefix.
         let mut ecbsd = if shared_version < 12 {
@@ -553,29 +675,57 @@ mod tests {
         } else {
             put(&mut ecbsd, &[0, 3]);
         }
-
-        let extra_counts = match version {
-            4..7 => 4,
-            7..9 => 5,
-            _ => 6,
+        let zone = ecbsd.len() as u32;
+        let zone_words = match shared_version {
+            ..6 => 34,
+            6..8 => 46,
+            8 => 48,
+            9 => 50,
+            10 => 52,
+            _ => 56,
         };
+        put(&mut ecbsd, &[1]);
+        put(&mut ecbsd, &vec![0; zone_words - 1]);
+        put(&mut ecbsd, &vec![0; if shared_version < 6 { 4 } else { 7 }]);
+        let critters = ecbsd.len() as u32;
+        put(&mut ecbsd, &[4]);
+        put(&mut ecbsd, &[1.0f32, 2.0, 3.0, 25.0].map(f32::to_bits));
+        put(&mut ecbsd, &[6, 1]);
+        if shared_version >= 5 {
+            put(&mut ecbsd, &[14, 0.5f32.to_bits()]);
+        }
+        put(&mut ecbsd, &[9]);
+        ecbsd.extend(b"eagle.smd");
+        let route = ecbsd.len() as u32;
+        put(&mut ecbsd, &[1, 0, 0, 0]);
+
         let tree_words = if version < 5 { 3 } else { 4 };
         let block = |col: u32, trees: u32, waters: u32, refs: &[[u32; 2]], effects: &[&str]| {
-            let (grasses, box_areas) = if effects.is_empty() { (0, 0) } else { (2, 1) };
+            let (grasses, others) = if effects.is_empty() { (0, 0) } else { (2, 1) };
             let num_effects = effects.len() as u32;
             let mut buf = vec![];
             put(&mut buf, &[col << 16, trees, waters, grasses]);
-            put(&mut buf, &[refs.len() as u32, box_areas, num_effects]);
+            put(&mut buf, &[refs.len() as u32, others, num_effects]);
             // Animated models come with effects here.
-            put(&mut buf, &[num_effects]);
-            put(&mut buf, &vec![0; extra_counts - 3]);
+            put(&mut buf, &[num_effects, others]);
+            let (routes, sounds) = match version {
+                ..7 => (0, 0),
+                7..9 => (others, 0),
+                _ => (others, others),
+            };
+            if version >= 7 {
+                put(&mut buf, &[routes]);
+            }
+            if version >= 9 {
+                put(&mut buf, &[sounds]);
+            }
             for _ in 0..trees {
                 let words = [1, 5.0f32.to_bits(), 6.0f32.to_bits(), 7.0f32.to_bits()];
                 put(&mut buf, &words[..tree_words]);
             }
             put(&mut buf, &[5, water].repeat(waters as usize));
             put(&mut buf, refs.as_flattened());
-            put(&mut buf, &[77, 0].repeat(box_areas as usize));
+            put(&mut buf, &[77, zone].repeat(others as usize));
             put(&mut buf, &[6, grass].repeat(grasses as usize));
             for path in effects {
                 buf.extend(effect_record(version, path));
@@ -583,6 +733,9 @@ mod tests {
             for action in ["spin", ""].iter().take(effects.len()) {
                 buf.extend(animated_model_record("models\\mill.ecm", action));
             }
+            put(&mut buf, &[13, critters].repeat(others as usize));
+            put(&mut buf, &[14, route].repeat(routes as usize));
+            buf.extend(sound_record(version).repeat(sounds as usize));
             buf
         };
         let blocks = [
@@ -761,6 +914,62 @@ mod tests {
                 assert_eq!(model.dir, [1.0, 0.0, 0.0]);
                 assert_eq!(model.up, [0.0, 1.0, 0.0]);
             }
+        }
+    }
+
+    #[test]
+    fn parses_what_follows_models_of_every_version() {
+        for (version, route) in [
+            (4, None),
+            (5, None),
+            (7, Some(0)),
+            (9, Some(0)),
+            (12, Some(0)),
+        ] {
+            let scene = parse(scene_files(version, 8)).unwrap();
+            let group = CritterGroup {
+                kind: 4,
+                model_path: "eagle.smd".into(),
+                count: 6,
+                behavior: 1,
+                pos: [1.0, 2.0, 3.0],
+                radius: 25.0,
+                route,
+                speed: 0.5,
+            };
+            assert_eq!(scene.critters, [group]);
+            assert_eq!(scene.routes.len(), route.iter().count());
+            let sound = |valid_time| Sound {
+                path: "wind.wav".into(),
+                pos: [1.0, 2.0, 3.0],
+                min_distance: 5.0,
+                max_distance: 50.0,
+                group: 4,
+                valid_time,
+            };
+            match version {
+                ..9 => assert!(scene.sounds.is_empty()),
+                9 => assert_eq!(scene.sounds, [sound(2)]),
+                _ => assert_eq!(scene.sounds, [sound(1)]),
+            }
+        }
+    }
+
+    #[test]
+    fn parses_shared_objects_of_every_version() {
+        for shared_version in 4..=12 {
+            let scene = parse(scene_files(12, shared_version)).unwrap();
+            assert_eq!(scene.zones.len(), 1);
+            assert!(scene.zones[0].is_default);
+            let (route, speed) = match shared_version {
+                4 => (None, 0.0),
+                _ => (Some(0), 0.5),
+            };
+            assert_eq!(
+                (scene.critters[0].route, scene.critters[0].speed),
+                (route, speed)
+            );
+            assert_eq!(scene.critters[0].model_path, "eagle.smd");
         }
     }
 
