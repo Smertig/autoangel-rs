@@ -1,4 +1,4 @@
-export type ChangelogScope = 'elements' | 'pck' | 'pck-diff' | 'shared';
+export type ChangelogScope = 'elements' | 'pck' | 'pck-diff' | 'maps' | 'shared';
 
 export interface ChangelogEntry {
   /** Stable slug, unique forever. Used as the seen-marker (resilient to same-date entries). */
@@ -22,6 +22,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  * out-of-order edits. Add a new entry by prepending an object literal.
  */
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: '2026-12-30-maps-viewer',
+    date: '2026-12-30',
+    scope: 'maps',
+    title: 'Map viewer',
+    body: 'Pick the element folder of a client to fly over its maps with their terrain and buildings.',
+  },
   {
     id: '2026-12-23-pck-new-client-files',
     date: '2026-12-23',

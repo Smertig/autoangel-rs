@@ -1,0 +1,312 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PackageView } from '@shared/package';
+import { basename } from '@shared/util/path';
+import type { CallWorker } from '../App';
+import { resolveCDN } from '../../cdn';
+import { initWasm } from '../../wasm';
+import type { MapFiles } from '../client-files';
+import { flipZ, formatLocation, type MapLocation } from '../location';
+import type { CameraView } from '../map-camera';
+import { MapWorld } from '../map-world';
+import type { ArchivesState } from '../share';
+import { useTheme } from '../useTheme';
+import type { BuildingInfo, LoadProgress, MapOverview } from '../worker-protocol';
+import { BuildingCard } from './BuildingCard';
+import { BuildingSearch } from './BuildingSearch';
+import { LoadingRelief } from './LoadingRelief';
+import { Plan, type PlanHandle } from './Plan';
+import styles from './MapView.module.css';
+
+const OVERVIEW_CELLS = 1024;
+/** A pointer that moved farther than this was dragging, not clicking. */
+const CLICK_DISTANCE = 5;
+const URL_DELAY_MS = 250;
+const MOVE_KEYS = new Set([
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight',
+]);
+const HELP = [
+  ['Drag', 'Move'],
+  ['Right drag, two fingers', 'Turn'],
+  ['Wheel, pinch', 'Zoom'],
+  ['W A S D', 'Fly'],
+  ['Q E', 'Down, up'],
+  ['Shift', 'Faster'],
+  ['F', 'Frame the building'],
+  ['Home', 'Back to the start'],
+  ['/', 'Find a building'],
+  ['H', 'Hide the panels'],
+];
+
+/** Archives with the buildings. */
+export interface Archives extends ArchivesState {
+  pkg: PackageView;
+}
+
+interface MapViewProps {
+  location: MapLocation;
+  files: MapFiles;
+  archives: Archives;
+  call: CallWorker;
+  /** The host of shared maps is not reachable now. */
+  connectionError: string | null;
+}
+
+export function MapView({ location, files, archives, call, connectionError }: MapViewProps) {
+  const name = location.map;
+  const theme = useTheme();
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const bracketsRef = useRef<HTMLDivElement>(null);
+  const cameraRef = useRef<HTMLSpanElement>(null);
+  const planRef = useRef<PlanHandle>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const pointerRef = useRef<{ x: number; y: number } | null>(null);
+
+  const [map, setMap] = useState<MapOverview | null>(null);
+  const [world, setWorld] = useState<MapWorld | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<LoadProgress | null>(null);
+  /** What is loading around the camera, for the status line; empty when nothing. */
+  const [streaming, setStreaming] = useState('');
+  const [buildingsShown, setBuildingsShown] = useState(false);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [clean, setClean] = useState(false);
+
+  const buildingsById = useMemo(
+    () => new Map<number, BuildingInfo>(map?.buildings.map((b) => [b.id, b])),
+    [map],
+  );
+  const selected = selectedId === null ? null : buildingsById.get(selectedId) ?? null;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+
+  const urlTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  function writeUrl(view: CameraView, id: number | null) {
+    clearTimeout(urlTimer.current);
+    history.replaceState(history.state, '', formatLocation({ map: name, view, id: id ?? undefined }));
+  }
+
+  // Runs up to once per frame, so it updates the page directly.
+  function handleFrame(current: MapWorld) {
+    const { view } = current.camera;
+    const [x, y, z] = flipZ(view.eye).map((v) => v.toFixed(1));
+    cameraRef.current!.textContent = `X ${x}  Y ${y}  Z ${z}`;
+    planRef.current?.setView(view);
+
+    const id = selectedIdRef.current;
+    const rect = id === null ? null : current.screenRect(id);
+    const brackets = bracketsRef.current!;
+    brackets.hidden = rect === null;
+    if (rect) {
+      brackets.style.transform = `translate(${rect.left}px, ${rect.top}px)`;
+      brackets.style.width = `${rect.width}px`;
+      brackets.style.height = `${rect.height}px`;
+    }
+    setStreaming(
+      Object.entries(current.pending)
+        .filter(([, count]) => count > 0)
+        .map(([what, count]) => `${what} ${count}`)
+        .join(' · '),
+    );
+    clearTimeout(urlTimer.current);
+    urlTimer.current = setTimeout(() => writeUrl(current.camera.view, selectedIdRef.current), URL_DELAY_MS);
+  }
+  const handleFrameRef = useRef(handleFrame);
+  handleFrameRef.current = handleFrame;
+
+  useEffect(() => {
+    let active = true;
+    let created: MapWorld | null = null;
+    (async () => {
+      const [wasm, overview] = await Promise.all([
+        initWasm(resolveCDN()),
+        call<MapOverview>({ type: 'open', name, files, maxCells: OVERVIEW_CELLS }, [], (next) => {
+          if (active) setProgress(next);
+        }),
+      ]);
+      if (!active) return;
+      const next = await MapWorld.create({
+        container: canvasRef.current!,
+        wasm,
+        name,
+        map: overview,
+        source: {
+          terrainBlock: (row, col) => call({ type: 'terrainBlock', row, col }),
+          mergeBuildings: (models) =>
+            call({ type: 'buildings', models }, [...new Set(models.map((m) => m.data.buffer as ArrayBuffer))]),
+        },
+        theme,
+        onFrame: () => { if (created) handleFrameRef.current(created); },
+      });
+      if (!active) {
+        next.dispose();
+        return;
+      }
+      created = next;
+      setMap(overview);
+      setWorld(next);
+    })().catch((e) => { if (active) setError(e instanceof Error ? e.message : String(e)); });
+    return () => {
+      active = false;
+      clearTimeout(urlTimer.current);
+      created?.dispose();
+      setWorld(null);
+      setBuildingsShown(false);
+    };
+  }, [name, files, call]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { world?.setTheme(theme); }, [world, theme]);
+
+  useEffect(() => {
+    if (!world || !archives.ready) return;
+    world.showBuildings(archives.pkg).then(
+      () => setBuildingsShown(true),
+      (e) => setError(e instanceof Error ? e.message : String(e)),
+    );
+  }, [world, archives]);
+
+  // The address the page was opened with, or one entered later.
+  useEffect(() => {
+    if (!world) return;
+    const id = location.id ?? null;
+    setSelectedId(id);
+    if (location.view) world.camera.setView(location.view);
+    else if (id !== null) world.frame(id);
+  }, [world, location]);
+
+  function select(id: number | null) {
+    setSelectedId(id);
+    if (world) {
+      selectedIdRef.current = id;
+      writeUrl(world.camera.view, id);
+      handleFrame(world);
+    }
+  }
+
+  const handleKey = (e: KeyboardEvent) => {
+    if (!world || (e.target as HTMLElement).matches('input, textarea, select')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (MOVE_KEYS.has(e.code)) world.camera.setKey(e.code, true);
+    else if (e.code === 'KeyF' && selected) world.frame(selected.id);
+    else if (e.code === 'Home') world.camera.flyTo(world.home());
+    else if (e.code === 'KeyH') setClean((c) => !c);
+    else if (e.key === 'Escape') {
+      if (clean) setClean(false);
+      else if (helpOpen) setHelpOpen(false);
+      else select(null);
+    } else if (e.key === '/' || e.code === 'Slash') {
+      e.preventDefault();
+      setClean(false);
+      searchRef.current?.focus();
+    }
+  };
+  const handleKeyRef = useRef(handleKey);
+  handleKeyRef.current = handleKey;
+
+  useEffect(() => {
+    if (!world) return;
+    const down = (e: KeyboardEvent) => handleKeyRef.current(e);
+    const up = (e: KeyboardEvent) => { if (MOVE_KEYS.has(e.code)) world.camera.setKey(e.code, false); };
+    const release = () => world.camera.releaseKeys();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', release);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', release);
+    };
+  }, [world]);
+
+  const notice = error ?? connectionError ?? archives.error;
+  const state = error ? 'error' : !world ? 'loading' : archives.error ? 'partial' : 'ready';
+  let status = `${map?.buildings.length.toLocaleString('en')} buildings`;
+  if (!world) status = 'Opening the map…';
+  else if (!archives.ready) status = 'Loading archives…';
+  else if (streaming) status = `Loading ${streaming}`;
+
+  return (
+    <main
+      className={styles.view}
+      data-state={state}
+      data-settled={(buildingsShown && !streaming) || undefined}
+      data-clean={clean || undefined}
+      data-selected={selected !== null || undefined}
+    >
+      <div
+        ref={canvasRef}
+        className={styles.canvas}
+        data-testid="map-canvas"
+        onPointerDown={(e) => {
+          pointerRef.current = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+        }}
+        onPointerUp={(e) => {
+          const start = pointerRef.current;
+          pointerRef.current = null;
+          if (!start || !world) return;
+          if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_DISTANCE) return;
+          select(world.pick(e.clientX, e.clientY));
+        }}
+      />
+      <div ref={bracketsRef} className={styles.brackets} hidden><i /><i /><i /><i /></div>
+
+      <div className={`${styles.panel} ${styles.title}`}>
+        <a href={formatLocation(null)}>‹ Maps</a>
+        <h1>{name}</h1>
+      </div>
+
+      {!world && !error && (
+        <div className={styles.opening}><LoadingRelief progress={progress} /></div>
+      )}
+
+      {map && world && (
+        <>
+          <BuildingSearch
+            inputRef={searchRef}
+            buildings={map.buildings}
+            onSelect={(id) => { select(id); world.frame(id); }}
+          />
+          <Plan ref={planRef} map={map} view={world.camera.view} onJump={(x, z) => world.camera.jumpTo(x, z)} />
+          <div className={styles.tools}>
+            <button
+              className={styles.panel}
+              title="Back to the start (Home)"
+              data-testid="map-home"
+              onClick={() => world.camera.flyTo(world.home())}
+            >
+              ⌂
+            </button>
+            <button
+              className={styles.panel}
+              title="Controls"
+              aria-expanded={helpOpen}
+              onClick={() => setHelpOpen(!helpOpen)}
+            >
+              ?
+            </button>
+          </div>
+        </>
+      )}
+      {helpOpen && (
+        <dl className={`${styles.panel} ${styles.help}`}>
+          {HELP.map(([key, action]) => <div key={key}><dt>{key}</dt><dd>{action}</dd></div>)}
+        </dl>
+      )}
+      {selected && world && (
+        <BuildingCard
+          name={basename(selected.path.replace(/\\/g, '/'))}
+          path={`litmodels/${name}/${selected.path.replace(/\\/g, '/')}`}
+          building={selected}
+          onFrame={() => world.frame(selected.id)}
+          onClose={() => select(null)}
+        />
+      )}
+
+      <footer className={styles.status} data-busy={(world && (!archives.ready || streaming !== '')) || undefined}>
+        <span ref={cameraRef} className={styles.camera} />
+        {notice && <span className={styles.notice} role="alert">{notice}</span>}
+        {!error && <span className={styles.progress}>{status}</span>}
+      </footer>
+    </main>
+  );
+}

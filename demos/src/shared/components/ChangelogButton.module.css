@@ -37,6 +37,7 @@
   --scope-elements: #3b6f9d;
   --scope-pck: #a07c3a;
   --scope-pck-diff: #9f5a30;
+  --scope-maps: #ae3925;
   --scope-shared: #5a6473;
 
   position: absolute;
@@ -59,6 +60,7 @@
   --scope-elements: #7faecf;
   --scope-pck: #d4a853;
   --scope-pck-diff: #c97a4a;
+  --scope-maps: #ff8970;
   --scope-shared: #8a8fa3;
 }
 
@@ -125,6 +127,7 @@
 .scopeElements { color: var(--scope-elements); }
 .scopePck { color: var(--scope-pck); }
 .scopePckDiff { color: var(--scope-pck-diff); }
+.scopeMaps { color: var(--scope-maps); }
 .scopeShared { color: var(--scope-shared); }
 
 .entryBody {

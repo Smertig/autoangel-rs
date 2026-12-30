@@ -1,0 +1,356 @@
+import type * as ThreeModule from 'three';
+import type { PackageView } from '@shared/package';
+import { ensureThree, getThree } from '@shared/components/model-viewer/internal/three';
+import { getViewer, type Viewer } from '@shared/components/model-viewer/internal/viewer';
+import type { AutoangelModule } from '../types/autoangel';
+import { BlockStreamer } from './block-streamer';
+import { BuildingMaterials } from './building-materials';
+import { MapCamera, type CameraView } from './map-camera';
+import { heightRange, PALETTES, type Theme } from './relief';
+import { createTerrainMaterial, setTerrainTheme } from './terrain-material';
+import type {
+  BuildingInfo, BuildingModel, MapOverview, MergedBuildings, TerrainBlockData, Vec3,
+} from './worker-protocol';
+
+const TERRAIN_RADIUS = 700;
+const BUILDING_RADIUS = 650;
+/** Restream after the camera target has moved this far, in meters. */
+const STREAM_STEP = 16;
+
+export interface MapSource {
+  terrainBlock(row: number, col: number): Promise<TerrainBlockData>;
+  mergeBuildings(models: BuildingModel[]): Promise<MergedBuildings>;
+}
+
+export interface MapWorldOptions {
+  container: HTMLElement;
+  wasm: AutoangelModule;
+  name: string;
+  map: MapOverview;
+  source: MapSource;
+  theme: Theme;
+  /** After every change of the camera or of what is loaded. */
+  onFrame: () => void;
+}
+
+interface BuildingBlock {
+  meshes: ThreeModule.Mesh[];
+  textures: string[];
+  ids: number[];
+}
+
+/** The point to look at first: the building nearest to the middle of the densest quarter. */
+export function findCenter(buildings: BuildingInfo[]): Vec3 | null {
+  const CELL = 128;
+  const cells = new Map<string, BuildingInfo[]>();
+  for (const building of buildings) {
+    const key = `${Math.floor(building.pos[0] / CELL)}:${Math.floor(building.pos[2] / CELL)}`;
+    const cell = cells.get(key);
+    if (cell) cell.push(building);
+    else cells.set(key, [building]);
+  }
+  let densest: BuildingInfo[] = [];
+  for (const cell of cells.values()) if (cell.length > densest.length) densest = cell;
+  if (densest.length === 0) return null;
+  const mean = (k: number) => densest.reduce((sum, b) => sum + b.pos[k], 0) / densest.length;
+  const [x, z] = [mean(0), mean(2)];
+  const distance = (b: BuildingInfo) => Math.hypot(b.pos[0] - x, b.pos[2] - z);
+  return densest.reduce((a, b) => (distance(b) < distance(a) ? b : a)).pos;
+}
+
+export class MapWorld {
+  private readonly THREE: typeof ThreeModule;
+  private readonly viewer: Viewer;
+  private readonly scene: ThreeModule.Scene;
+  readonly camera: MapCamera;
+  private readonly terrainMaterial: ThreeModule.ShaderMaterial;
+  private readonly terrain: BlockStreamer<ThreeModule.Mesh>;
+  private readonly buildingsById: Map<number, BuildingInfo>;
+  private readonly boxes = new Map<number, ThreeModule.Box3>();
+  private readonly buildingMeshes = new Set<ThreeModule.Object3D>();
+  private buildings: BlockStreamer<BuildingBlock> | null = null;
+  private materials: BuildingMaterials | null = null;
+  private streamed: ThreeModule.Vector2 | null = null;
+  private disposed = false;
+
+  static async create(options: MapWorldOptions): Promise<MapWorld> {
+    await ensureThree();
+    return new MapWorld(options);
+  }
+
+  private constructor(private readonly options: MapWorldOptions) {
+    const { THREE, OrbitControls } = getThree();
+    this.THREE = THREE;
+    const { container, map, source, theme } = options;
+    this.buildingsById = new Map(map.buildings.map((b) => [b.id, b]));
+
+    const v = getViewer(container);
+    this.viewer = v;
+    const pixelRatio = Math.min(window.devicePixelRatio, 1.5);
+    v.renderer.setPixelRatio(pixelRatio);
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color();
+    this.scene.fog = new THREE.Fog(0);
+    const sun = new THREE.Vector3(-0.64, 0.78, -0.42).normalize();
+    const light = new THREE.DirectionalLight('#fff0d0', 2.6);
+    light.position.copy(sun);
+    this.scene.add(light, new THREE.HemisphereLight('#f3efe0', '#7d8a80', 2));
+
+    this.terrainMaterial = createTerrainMaterial(THREE, heightRange(map.heights), sun, pixelRatio);
+    this.scene.add(this.createDistantTerrain());
+
+    v.scene = this.scene;
+    this.camera = new MapCamera(THREE, OrbitControls, v, container, map);
+    v.onFrameUpdate = () => this.update();
+
+    this.terrain = new BlockStreamer({
+      grid: { rows: map.blockRows, cols: map.blockCols, blockSize: map.blockSize },
+      radius: TERRAIN_RADIUS,
+      concurrency: 8,
+      load: async (row, col) => this.createTerrainBlock(row, col, await source.terrainBlock(row, col)),
+      show: (mesh) => { this.scene.add(mesh); v.requestRender(); },
+      dispose: (mesh) => { this.scene.remove(mesh); mesh.geometry.dispose(); v.requestRender(); },
+      onError: (e) => { console.warn('[maps] Terrain block failed:', e); v.requestRender(); },
+    });
+    this.setTheme(theme);
+    this.camera.setView(this.home());
+  }
+
+  /** How much is still being loaded around the camera: blocks and textures. */
+  get pending(): { terrain: number; buildings: number; textures: number } {
+    return {
+      terrain: this.terrain.pending,
+      buildings: this.buildings?.pending ?? 0,
+      textures: this.materials?.pending ?? 0,
+    };
+  }
+
+  /** Start drawing buildings once the archives they are in have loaded. */
+  async showBuildings(pkg: PackageView): Promise<void> {
+    const { DDSLoader } = await import('three/addons/loaders/DDSLoader.js');
+    if (this.disposed || this.buildings) return;
+    const { map, name, source, wasm } = this.options;
+    const { viewer: v, THREE } = this;
+
+    const materials = new BuildingMaterials(
+      THREE, DDSLoader, wasm, pkg,
+      v.renderer.extensions.has('WEBGL_compressed_texture_s3tc'),
+      () => v.requestRender(),
+    );
+    this.materials = materials;
+    const byBlock = new Map<number, BuildingInfo[]>();
+    const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(value)));
+    for (const building of map.buildings) {
+      const row = clamp((building.pos[2] + map.length / 2) / map.blockSize, map.blockRows);
+      const col = clamp((building.pos[0] + map.width / 2) / map.blockSize, map.blockCols);
+      const key = row * map.blockCols + col;
+      const block = byBlock.get(key);
+      if (block) block.push(building);
+      else byBlock.set(key, [building]);
+    }
+
+    this.buildings = new BlockStreamer<BuildingBlock>({
+      grid: { rows: map.blockRows, cols: map.blockCols, blockSize: map.blockSize },
+      radius: BUILDING_RADIUS,
+      concurrency: 4,
+      load: async (row, col) => {
+        const infos = byBlock.get(row * map.blockCols + col) ?? [];
+        if (infos.length === 0) return { meshes: [], textures: [], ids: [] };
+        const models = await Promise.all(
+          infos.map(async ({ id, path }) => ({ id, data: await pkg.read(`litmodels/${name}/${path}`) })),
+        );
+        const missing = models.filter((m) => m.data === null).length;
+        if (missing > 0) console.warn(`[maps] ${missing} of ${models.length} building models are missing`);
+        const merged = await source.mergeBuildings(
+          models.filter((m): m is BuildingModel => m.data !== null),
+        );
+        for (const error of merged.errors) console.warn('[maps] Building failed:', error);
+        return this.createBuildingBlock(merged, materials);
+      },
+      show: (block) => {
+        for (const mesh of block.meshes) {
+          this.scene.add(mesh);
+          this.buildingMeshes.add(mesh);
+        }
+        v.requestRender();
+      },
+      dispose: (block) => {
+        for (const mesh of block.meshes) {
+          this.scene.remove(mesh);
+          this.buildingMeshes.delete(mesh);
+          mesh.geometry.dispose();
+        }
+        block.textures.forEach((path) => materials.release(path));
+        block.ids.forEach((id) => this.boxes.delete(id));
+        v.requestRender();
+      },
+      onError: (e) => { console.warn('[maps] Buildings of a block failed:', e); v.requestRender(); },
+    });
+    this.streamed = null;
+    v.requestRender();
+  }
+
+  setTheme(theme: Theme): void {
+    const mist = PALETTES[theme].mist;
+    (this.scene.background as ThreeModule.Color).set(mist);
+    this.scene.fog!.color.set(mist);
+    setTerrainTheme(this.THREE, this.terrainMaterial, theme);
+    this.viewer.requestRender();
+  }
+
+  /** A view of the most built-up part of the map. */
+  home(): CameraView {
+    const center = findCenter(this.options.map.buildings) ?? [0, 0, 0];
+    return this.camera.viewOf(center, 150);
+  }
+
+  frame(id: number): void {
+    const building = this.buildingsById.get(id);
+    if (!building) return;
+    const box = this.boxes.get(id);
+    if (!box) {
+      this.camera.flyTo(this.camera.viewOf(building.pos, 90));
+      return;
+    }
+    const size = box.getSize(new this.THREE.Vector3()).length();
+    this.camera.flyTo(this.camera.viewOf(box.getCenter(new this.THREE.Vector3()).toArray(), Math.max(12, size * 1.5)));
+  }
+
+  /** The building under a point of the page. */
+  pick(clientX: number, clientY: number): number | null {
+    const { THREE } = this;
+    const rect = this.viewer.renderer.domElement.getBoundingClientRect();
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(
+      new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        1 - ((clientY - rect.top) / rect.height) * 2,
+      ),
+      this.camera.object,
+    );
+    // Only meshes close to the ray are tested by triangle, so this stays cheap.
+    const [hit] = raycaster.intersectObjects([...this.buildingMeshes], false);
+    if (!hit) return null;
+    const owners = hit.object.userData.owners as Array<{ firstTriangle: number; id: number }>;
+    const next = owners.findIndex((o) => o.firstTriangle > hit.faceIndex!);
+    return owners[next === -1 ? owners.length - 1 : next - 1].id;
+  }
+
+  /** Bounds of a loaded building in CSS pixels of the container; null when it is not visible. */
+  screenRect(id: number): { left: number; top: number; width: number; height: number } | null {
+    const box = this.boxes.get(id);
+    if (!box) return null;
+    const { clientWidth, clientHeight } = this.options.container;
+    let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+    const point = new this.THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      point.set(
+        i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z,
+      ).project(this.camera.object);
+      if (point.z > 1) return null;
+      left = Math.min(left, ((point.x + 1) / 2) * clientWidth);
+      right = Math.max(right, ((point.x + 1) / 2) * clientWidth);
+      top = Math.min(top, ((1 - point.y) / 2) * clientHeight);
+      bottom = Math.max(bottom, ((1 - point.y) / 2) * clientHeight);
+    }
+    return { left, top, width: right - left, height: bottom - top };
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.terrain.dispose();
+    this.buildings?.dispose();
+    this.viewer.dispose();
+  }
+
+  private update(): void {
+    this.camera.update();
+
+    const { target } = this.viewer.controls;
+    const distance = this.camera.object.position.distanceTo(target);
+    const fog = this.scene.fog as ThreeModule.Fog;
+    fog.near = 900 + distance * 2;
+    fog.far = 4500 + distance * 4;
+
+    if (!this.streamed || Math.hypot(target.x - this.streamed.x, target.z - this.streamed.y) > STREAM_STEP) {
+      this.streamed = new this.THREE.Vector2(target.x, target.z);
+      // The streamer takes the game's coordinates.
+      this.terrain.moveTo(target.x, -target.z);
+      this.buildings?.moveTo(target.x, -target.z);
+    }
+    // The camera still moves by damping after this callback, before the render.
+    queueMicrotask(() => { if (!this.disposed) this.options.onFrame(); });
+  }
+
+  private createGrid(
+    rows: number, cols: number, cell: number, left: number, top: number, heights: Float32Array,
+  ): ThreeModule.BufferGeometry {
+    const { THREE } = this;
+    const positions = new Float32Array(rows * cols * 3);
+    for (let r = 0, i = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++, i++) {
+        positions.set([left + c * cell, heights[i], top + r * cell], i * 3);
+      }
+    }
+    const indices = new Uint32Array((rows - 1) * (cols - 1) * 6);
+    for (let r = 0, i = 0; r < rows - 1; r++) {
+      for (let c = 0; c < cols - 1; c++, i += 6) {
+        const a = r * cols + c;
+        indices.set([a, a + cols, a + 1, a + 1, a + cols, a + cols + 1], i);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    return geometry;
+  }
+
+  /** The whole map in low detail, a backdrop for the detailed blocks. */
+  private createDistantTerrain(): ThreeModule.Mesh {
+    const { map } = this.options;
+    const cell = map.width / (map.cols - 1);
+    const geometry = this.createGrid(map.rows, map.cols, cell, -map.width / 2, -map.length / 2, map.heights);
+    geometry.computeVertexNormals();
+    const mesh = new this.THREE.Mesh(geometry, this.terrainMaterial);
+    // Detailed blocks and buildings are always drawn over it, wherever they are.
+    mesh.renderOrder = -1;
+    mesh.onAfterRender = (renderer) => renderer.clearDepth();
+    return mesh;
+  }
+
+  private createTerrainBlock(row: number, col: number, block: TerrainBlockData): ThreeModule.Mesh {
+    const { map } = this.options;
+    const side = block.grid + 1;
+    const geometry = this.createGrid(
+      side, side, map.blockSize / block.grid,
+      -map.width / 2 + col * map.blockSize, -map.length / 2 + row * map.blockSize, block.heights,
+    );
+    geometry.setAttribute('normal', new this.THREE.BufferAttribute(block.normals, 3));
+    const mesh = new this.THREE.Mesh(geometry, this.terrainMaterial);
+    mesh.visible = block.visible;
+    return mesh;
+  }
+
+  private createBuildingBlock(merged: MergedBuildings, materials: BuildingMaterials): BuildingBlock {
+    const { THREE } = this;
+    const meshes = merged.parts.map((part) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(part.positions, 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3));
+      geometry.setAttribute('uv', new THREE.BufferAttribute(part.uvs, 2));
+      geometry.setIndex(new THREE.BufferAttribute(part.indices, 1));
+      const mesh = new THREE.Mesh(geometry, materials.acquire(part.texture) as ThreeModule.Material);
+      mesh.userData.owners = part.owners;
+      return mesh;
+    });
+    for (const { id, min, max } of merged.boxes) {
+      this.boxes.set(id, new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)));
+    }
+    return {
+      meshes,
+      textures: merged.parts.map((part) => part.texture),
+      ids: merged.boxes.map((box) => box.id),
+    };
+  }
+}

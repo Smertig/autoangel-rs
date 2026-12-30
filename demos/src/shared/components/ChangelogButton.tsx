@@ -22,6 +22,7 @@ const SCOPE_CLASS: Record<ChangelogScope, string> = {
   elements: styles.scopeElements,
   pck: styles.scopePck,
   'pck-diff': styles.scopePckDiff,
+  maps: styles.scopeMaps,
   shared: styles.scopeShared,
 };
 

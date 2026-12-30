@@ -3,7 +3,7 @@ import { ChangelogButton } from './ChangelogButton';
 import styles from './NavBar.module.css';
 
 interface NavBarProps {
-  active: 'elements' | 'pck' | 'pck-diff';
+  active: 'elements' | 'pck' | 'pck-diff' | 'maps';
 }
 
 function getInitialTheme(): 'light' | 'dark' {
@@ -46,6 +46,12 @@ export function NavBar({ active }: NavBarProps) {
           className={`${styles.link}${active === 'pck-diff' ? ` ${styles.active}` : ''}`}
         >
           Diff
+        </a>
+        <a
+          href={link('../maps/')}
+          className={`${styles.link}${active === 'maps' ? ` ${styles.active}` : ''}`}
+        >
+          Maps
         </a>
         <ChangelogButton scope={active} />
         <button

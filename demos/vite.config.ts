@@ -52,10 +52,12 @@ export default defineConfig({
         elements: resolve(__dirname, 'elements/index.html'),
         pck: resolve(__dirname, 'pck/index.html'),
         'pck-diff': resolve(__dirname, 'pck-diff/index.html'),
+        maps: resolve(__dirname, 'maps/index.html'),
       },
       external: [
         'three',
         'three/addons/controls/OrbitControls.js',
+        'three/addons/loaders/DDSLoader.js',
       ],
     },
   },

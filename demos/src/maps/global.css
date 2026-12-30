@@ -1,0 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif&display=swap');
+
+:root {
+  --bg: #e9e7d8;
+  --surface: #fffdf5;
+  --border: #1a343530;
+  --text: #1a3435;
+  --text-muted: #5d706c;
+  --accent: #ae3925;
+  --accent-hover: #8f2c1b;
+  --font-title: 'Instrument Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+[data-theme="dark"] {
+  --bg: #20333e;
+  --surface: #18272e;
+  --border: #e9e9da26;
+  --text: #e9e9da;
+  --text-muted: #93a5a3;
+  --accent: #ff8970;
+  --accent-hover: #ffa491;
+}
+
+body {
+  height: 100dvh;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

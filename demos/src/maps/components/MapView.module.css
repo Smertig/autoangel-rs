@@ -1,0 +1,375 @@
+.view {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0 0 26px;
+  touch-action: none;
+}
+
+.canvas canvas {
+  display: block;
+}
+
+.panel {
+  position: absolute;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.view[data-clean] .panel,
+.view[data-clean] .brackets {
+  display: none;
+}
+
+/* Title */
+
+.title {
+  left: 16px;
+  top: 16px;
+  height: 44px;
+  padding: 0 16px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.title a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.title a:hover {
+  color: var(--accent);
+}
+
+.title h1 {
+  font: 400 26px/1 var(--font-title);
+}
+
+/* Search */
+
+.search {
+  right: 16px;
+  top: 16px;
+  width: 236px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  z-index: 2;
+}
+
+.search:focus-within {
+  border-color: var(--accent);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 12px;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.search input::placeholder {
+  color: var(--text-muted);
+}
+
+.search kbd {
+  padding-right: 12px;
+  font: 12px var(--font-mono);
+  color: var(--text-muted);
+}
+
+.search:focus-within kbd {
+  display: none;
+}
+
+.search ul {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: -1px;
+  right: -1px;
+  max-height: min(360px, 50dvh);
+  overflow: auto;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.search li button {
+  width: 100%;
+  padding: 7px 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  font: 12px var(--font-mono);
+  background: none;
+  border: 0;
+}
+
+.search li button:hover,
+.search li button:focus-visible {
+  background: var(--bg);
+}
+
+.search li span:last-child,
+.nothing {
+  color: var(--text-muted);
+}
+
+.nothing {
+  padding: 7px 12px;
+}
+
+/* Plan */
+
+.plan {
+  left: 16px;
+  bottom: 42px;
+  padding: 7px;
+  line-height: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.plan canvas {
+  border-radius: 2px;
+}
+
+.plan svg {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.plan path {
+  fill: var(--accent);
+  fill-opacity: 0.35;
+}
+
+.plan circle {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+/* Buttons and help */
+
+.tools {
+  position: absolute;
+  right: 16px;
+  bottom: 42px;
+  display: flex;
+  gap: 8px;
+}
+
+.tools button {
+  position: static;
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+}
+
+.tools button:hover {
+  border-color: var(--accent);
+}
+
+.help {
+  right: 16px;
+  bottom: 92px;
+  width: 304px;
+  padding: 12px 16px;
+  z-index: 2;
+}
+
+.help div {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+}
+
+.help dt {
+  font: 12px/1.6 var(--font-mono);
+  color: var(--text-muted);
+}
+
+/* Selected building */
+
+.card {
+  right: 16px;
+  top: 68px;
+  width: 304px;
+  padding: 16px;
+}
+
+.card h2 {
+  font: 400 25px/1.1 var(--font-title);
+  padding-right: 24px;
+  overflow-wrap: anywhere;
+}
+
+.card dl {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 5px 0;
+  margin: 13px 0;
+  font: 12px/1.5 var(--font-mono);
+}
+
+.card dt {
+  color: var(--text-muted);
+}
+
+.card dd {
+  overflow-wrap: anywhere;
+}
+
+.card dd button {
+  vertical-align: middle;
+}
+
+.frame {
+  width: 100%;
+  height: 34px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+.frame:hover {
+  border-color: var(--accent);
+}
+
+.close {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+}
+
+.brackets {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.brackets i {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  border: 0 solid var(--accent);
+  filter: drop-shadow(0 0 1.5px var(--surface));
+}
+
+.brackets i:nth-child(1) { left: 0; top: 0; border-width: 2.5px 0 0 2.5px; }
+.brackets i:nth-child(2) { right: 0; top: 0; border-width: 2.5px 2.5px 0 0; }
+.brackets i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 2.5px 2.5px; }
+.brackets i:nth-child(4) { right: 0; bottom: 0; border-width: 0 2.5px 2.5px 0; }
+
+/* Status line */
+
+.status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 26px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  font: 12px var(--font-mono);
+  color: var(--text-muted);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+/* Blocks around the camera are loading. */
+.status[data-busy]::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 30%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: sweep 1.3s linear infinite;
+}
+
+@keyframes sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(334%); }
+}
+
+.opening {
+  position: absolute;
+  inset: 0 0 26px;
+  display: grid;
+  place-content: center;
+  /* It covers the link back to the maps. */
+  pointer-events: none;
+}
+
+.camera {
+  white-space: pre;
+}
+
+.notice {
+  color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.progress {
+  margin-left: auto;
+}
+
+@media (max-width: 600px) {
+  .title { left: 12px; top: 12px; }
+  .search { right: 12px; top: 12px; width: 130px; height: 44px; }
+  .search input { font-size: 16px; }
+  .search kbd { display: none; }
+  .search:focus-within { left: 12px; width: auto; }
+  .plan { left: 12px; zoom: 0.7; }
+  .tools { right: 12px; }
+  .tools button { width: 44px; height: 44px; }
+  .help { right: 12px; bottom: 96px; max-width: calc(100% - 24px); }
+  .status { padding: 0 12px; gap: 12px; }
+  .status[data-busy] .camera { display: none; }
+
+  .card {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 26px;
+    width: auto;
+    max-height: 38dvh;
+    overflow: auto;
+    border-width: 1px 0 0;
+    border-radius: 10px 10px 0 0;
+    z-index: 1;
+  }
+  .frame, .close { height: 44px; }
+  .close { width: 44px; }
+  .view[data-selected] .plan,
+  .view[data-selected] .tools { display: none; }
+}
