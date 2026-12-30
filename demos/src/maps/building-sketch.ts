@@ -1,5 +1,7 @@
 import type * as ThreeModule from 'three';
 import { WASH_SHADER } from './wash-shader';
+import { lightByZone } from './zone-light';
+import type { LightUniforms } from './zones';
 
 /** Colors that the drawn terrain uses; the theme changes them in place. */
 export interface PaperUniforms {
@@ -17,8 +19,10 @@ export function sketchBuildings(
   paper: PaperUniforms,
   /** How much of the texture is visible, from 0 to 1. */
   textured: ThreeModule.IUniform<number>,
+  light: LightUniforms,
 ): void {
   material.onBeforeCompile = (shader) => {
+    lightByZone(shader, light, 2);
     Object.assign(shader.uniforms, { ink: paper.ink, ramp: paper.ramp, pixelRatio: paper.pixelRatio, textured });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPlace;')

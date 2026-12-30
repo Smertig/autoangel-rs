@@ -4,6 +4,7 @@ import { PALETTES, type Theme } from './relief';
 import type { TextureLoader } from './texture-loader';
 import { WASH_SHADER } from './wash-shader';
 import type { WaterRect } from './water-rects';
+import type { LightUniforms } from './zones';
 
 const RIPPLES = 'textures/water/waternormal/water_normal00.dds';
 
@@ -25,7 +26,10 @@ const fragmentShader = /* glsl */ `
   uniform vec3 water;
   uniform vec3 ink;
   uniform vec2 contours;
-  uniform vec3 sun;
+  uniform vec3 ambient;
+  uniform vec3 sunlight;
+  uniform vec3 toSun;
+  uniform vec3 haze;
   uniform float pixelRatio;
   uniform vec3 textured;
   uniform sampler2D ripples;
@@ -60,8 +64,9 @@ const fragmentShader = /* glsl */ `
       );
       vec3 eye = normalize(cameraPosition - vWorld);
       float mirror = pow(1.0 - abs(dot(eye, normal)), 5.0);
-      float glint = pow(max(dot(reflect(-eye, normal), sun), 0.0), 90.0);
-      vec3 color = mix(vec3(0.145, 0.31, 0.333), vec3(0.66, 0.77, 0.84), mirror) + glint * 0.5;
+      float glint = pow(max(dot(reflect(-eye, normal), toSun), 0.0), 90.0);
+      vec3 body = vec3(0.145, 0.31, 0.333) * (ambient + sunlight * max(0.0, toSun.y));
+      vec3 color = mix(body, haze, mirror) + sunlight * glint * 0.5;
       gl_FragColor = mix(gl_FragColor, vec4(color, mix(0.7, 1.0, mirror)), wet);
     }
     #include <fog_fragment>
@@ -88,12 +93,14 @@ export class Water {
     private readonly THREE: typeof ThreeModule,
     /** The material of the terrain, to share its uniforms. */
     terrain: ThreeModule.ShaderMaterial,
+    light: LightUniforms,
     private readonly fades: Fades,
   ) {
-    const { ink, contours, sun, pixelRatio, textured } = terrain.uniforms;
+    const { ink, contours, pixelRatio, textured } = terrain.uniforms;
     this.uniforms = {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      ink, contours, sun, pixelRatio, textured,
+      ...light,
+      ink, contours, pixelRatio, textured,
       water: { value: new THREE.Color() },
       ripples: { value: null },
       shown: { value: 0 },

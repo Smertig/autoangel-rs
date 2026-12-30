@@ -7,6 +7,7 @@ const mesh = (texture_map: string) => ({
   positions: [[0, 0, 0], [1, 0, 0], [0, 0, 1]],
   normals: [[0, 1, 0], [0, 1, 0], [0, 1, 0]],
   uvs: [[0, 0], [1, 0], [0, 1]],
+  day_colors: [0xff102030, 0xff405060, 0xff708090],
   indices: [0, 1, 2],
 });
 const model = (over: object) => ({
@@ -41,6 +42,8 @@ describe('mergeBuildings', () => {
     expect(parts).toHaveLength(2);
     expect(parts[0].owners).toEqual([{ firstTriangle: 0, id: 0 }, { firstTriangle: 1, id: 1 }]);
     expect([...parts[0].indices]).toEqual([0, 2, 1, 3, 5, 4]);
+    const light = [0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90];
+    expect([...parts[0].colors]).toEqual([...light, ...light]);
   });
 
   it('skips collision models and reports broken ones', () => {

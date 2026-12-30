@@ -13,7 +13,7 @@ it('loads the textures in view first, then the rest that is still needed', async
       finish.push(() => resolve(new THREE.Texture()));
     }),
   } as unknown as TextureLoader;
-  const materials = new BuildingMaterials(THREE, loader, {} as never, new Fades(true), () => {}, () => {});
+  const materials = new BuildingMaterials(THREE, loader, {} as never, {} as never, new Fades(true), () => {}, { sketch: () => {}, baked: false });
   const draw = (material: THREE.Material) => (material.onBeforeRender as () => void)();
 
   materials.acquire('behind');

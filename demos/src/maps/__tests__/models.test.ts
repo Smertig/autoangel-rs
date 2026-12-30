@@ -7,6 +7,7 @@ import { minimalParticleElement } from '@shared/components/gfx-runtime/__tests__
 import { createPackageView } from '@shared/package';
 import { normalizePath } from '@shared/util/path';
 import type { AutoangelModule } from '../../types/autoangel';
+import { Daylight } from '../zones';
 import { GameSpace } from '../game-space';
 import { Models } from '../models';
 import type { ModelPlace } from '../worker-protocol';
@@ -82,7 +83,8 @@ function setup(places: ModelPlace[], { actions = [] as Action[], coGfx = [] as R
   };
   const [scene, space] = [new THREE.Scene(), new GameSpace(THREE)];
   const models = new Models(THREE, {
-    scene, space, kinds: [{ path: 'models/horse.ecm', action: 'walk', places }], pkg, onChange: () => {},
+    scene, space, light: new Daylight(THREE, []).uniforms, pkg, onChange: () => {},
+    kinds: [{ path: 'models/horse.ecm', action: 'walk', places }],
     wasm: { EcmModel: { parse: () => ecm } } as unknown as AutoangelModule,
   });
   const camera = new THREE.PerspectiveCamera(48, 1, 1, 1000);
