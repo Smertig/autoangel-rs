@@ -56,7 +56,7 @@ export class MapCamera {
     const { position } = this.object;
     const direction = this.object.getWorldDirection(new this.THREE.Vector3());
     // What is around the target gets loaded, so it must not go to the horizon.
-    const reach = Math.max(300, 2 * (position.y - this.groundAt(position.x, position.z)));
+    const reach = Math.max(300, 2 * this.height);
     const limit = Math.min(3 * reach, reach / Math.hypot(direction.x, direction.z));
     const distance = this.groundDistance(position, direction, limit) ?? limit;
     return { eye: position.toArray(), target: direction.multiplyScalar(distance).add(position).toArray() };
@@ -66,6 +66,12 @@ export class MapCamera {
   get destination(): { x: number; z: number } {
     const [x, , z] = this.view.target;
     return this.jump ?? { x, z };
+  }
+
+  /** Height above the ground, in meters. */
+  get height(): number {
+    const { x, y, z } = this.object.position;
+    return y - this.groundAt(x, z);
   }
 
   get focusDistance(): number {
@@ -264,9 +270,8 @@ export class MapCamera {
     if (this.keys.size === 0) return;
     const axis = (plus: string, minus: string) => Number(this.keys.has(plus)) - Number(this.keys.has(minus));
     const eye = this.object.position.clone();
-    const height = eye.y - this.groundAt(eye.x, eye.z);
     const fast = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 3 : 1;
-    const step = Math.min(150, Math.max(8, height * 1.2)) * fast * Math.min(0.05, seconds);
+    const step = Math.min(150, Math.max(8, this.height * 1.2)) * fast * Math.min(0.05, seconds);
 
     const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
     const [forward, right] = [axis('KeyW', 'KeyS') * step, axis('KeyD', 'KeyA') * step];
