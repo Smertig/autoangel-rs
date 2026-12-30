@@ -11,11 +11,13 @@ const SCENE_HEADER_SIZE: u64 = 116;
 const ORNAMENT_SIZE: u64 = 40;
 /// `ECWDFILEDATAREF`: export ID + offset in the `.ecbsd` file.
 const DATA_REF_SIZE: u64 = 8;
+/// `ECWDFILEECMODEL`: export ID + 3 × vec3, followed by the paths.
+const ANIMATED_MODEL_SIZE: u64 = 40;
 /// `ECBSDFILEHEADER`, followed by the names of sub-terrain data files.
 const SHARED_HEADER_SIZE: u64 = 72;
 
-/// Trees, buildings, water and effects of a map and the scene blocks buildings belong to
-/// (`.ecwld` with its `.ecbsd`).
+/// Trees, buildings, water, effects and animated models of a map and the scene blocks
+/// buildings belong to (`.ecwld` with its `.ecbsd`).
 #[apply(bindable)]
 pub struct MapScene {
     pub version: u32,
@@ -35,6 +37,7 @@ pub struct MapScene {
     /// which is not supported: the list is empty.
     pub waters: Vec<WaterRef>,
     pub effects: Vec<Effect>,
+    pub animated_models: Vec<AnimatedModel>,
 }
 
 /// Where a water area is stored; `WaterAreas` reads it.
@@ -100,6 +103,20 @@ pub struct Effect {
     pub valid_time: u32,
 }
 
+/// A model with a skeleton: a windmill, a school of fish, etc.
+#[apply(bindable)]
+pub struct AnimatedModel {
+    /// `.ecm` path from the root of the client.
+    pub model_path: String,
+    /// Combined action of the model that it plays. The game plays `休闲` when there is none.
+    pub action: String,
+    pub pos: [f32; 3],
+    /// Where the Z axis of the model points.
+    pub dir: [f32; 3],
+    /// Where its Y axis points.
+    pub up: [f32; 3],
+}
+
 impl MapScene {
     pub async fn parse<R: DataReader, S: DataReader>(
         ecwld: &DataSource<R>,
@@ -133,6 +150,7 @@ impl MapScene {
         let mut waters = Vec::new();
         let mut water_ids = HashSet::new();
         let mut effects = Vec::new();
+        let mut animated_models = Vec::new();
         for i in 0..num_blocks as u64 {
             let block = read_u32(ecwld, SCENE_HEADER_SIZE + i * 4).await? as u64;
             let num_trees = read_count(ecwld, block + 4).await? as u64;
@@ -141,6 +159,7 @@ impl MapScene {
             let num_buildings = read_count(ecwld, block + 16).await? as u64;
             let num_box_areas = read_count(ecwld, block + 20).await? as u64;
             let num_effects = read_count(ecwld, block + 24).await?;
+            let num_models = read_count(ecwld, block + 28).await?;
 
             let info_size = match version {
                 ..7 => 36,
@@ -208,6 +227,15 @@ impl MapScene {
                 effect += size;
             }
 
+            let mut model = effect;
+            for _ in 0..num_models {
+                let (parsed, size) = read_animated_model(ecwld, model)
+                    .await
+                    .wrap_err_with(|| format!("Animated model at {model}"))?;
+                animated_models.push(parsed);
+                model += size;
+            }
+
             blocks.push(SceneBlock {
                 row: read_u16(ecwld, block).await?,
                 col: read_u16(ecwld, block + 2).await?,
@@ -229,6 +257,7 @@ impl MapScene {
             trees,
             waters,
             effects,
+            animated_models,
         })
     }
 }
@@ -323,6 +352,24 @@ async fn read_effect<R: DataReader>(
     Ok((effect, size + path_size))
 }
 
+/// Read an animated model. Returns it and its size in the file.
+async fn read_animated_model<R: DataReader>(
+    ecwld: &DataSource<R>,
+    offset: u64,
+) -> Result<(AnimatedModel, u64)> {
+    let paths = offset + ANIMATED_MODEL_SIZE;
+    let (model_path, path_size) = read_astring(&ecwld.get(paths..)?).await?;
+    let (action, action_size) = read_astring(&ecwld.get(paths + path_size..)?).await?;
+    let model = AnimatedModel {
+        model_path,
+        action,
+        pos: read_vec3(ecwld, offset + 4).await?,
+        dir: read_vec3(ecwld, offset + 16).await?,
+        up: read_vec3(ecwld, offset + 28).await?,
+    };
+    Ok((model, ANIMATED_MODEL_SIZE + path_size + action_size))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -360,8 +407,20 @@ mod tests {
         buf
     }
 
+    fn animated_model_record(path: &str, action: &str) -> Vec<u8> {
+        let mut buf = vec![];
+        put(&mut buf, &[11]);
+        let floats = [4.0, 5.0, 6.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0f32];
+        put(&mut buf, &floats.map(f32::to_bits));
+        for text in [path, action] {
+            put(&mut buf, &[text.len() as u32]);
+            buf.extend(text.as_bytes());
+        }
+        buf
+    }
+
     /// Two blocks: the first has a tree, water 5 and building 7, the second water 5,
-    /// buildings 7 and 8, a box area, two grass areas and effects.
+    /// buildings 7 and 8, a box area, two grass areas, effects and animated models.
     fn scene_files(version: u32, shared_version: u32) -> (Vec<u8>, Vec<u8>) {
         // Newer files have the prefix.
         let mut ecbsd = if shared_version < 12 {
@@ -397,7 +456,9 @@ mod tests {
             let mut buf = vec![];
             put(&mut buf, &[col << 16, trees, waters, grasses]);
             put(&mut buf, &[refs.len() as u32, box_areas, num_effects]);
-            put(&mut buf, &vec![0; extra_counts - 2]);
+            // Animated models come with effects here.
+            put(&mut buf, &[num_effects]);
+            put(&mut buf, &vec![0; extra_counts - 3]);
             for _ in 0..trees {
                 let words = [1, 5.0f32.to_bits(), 6.0f32.to_bits(), 7.0f32.to_bits()];
                 put(&mut buf, &words[..tree_words]);
@@ -407,6 +468,9 @@ mod tests {
             put(&mut buf, &[77, 0].repeat((grasses + box_areas) as usize));
             for path in effects {
                 buf.extend(effect_record(version, path));
+            }
+            for action in ["spin", ""].iter().take(effects.len()) {
+                buf.extend(animated_model_record("models\\mill.ecm", action));
             }
             buf
         };
@@ -505,6 +569,21 @@ mod tests {
             assert_eq!(effect.up, [0.0, 1.0, 0.0]);
             assert_eq!((effect.scale, effect.speed), (1.5, speed));
             assert_eq!((effect.valid_time, effect.alpha), (valid_time, alpha));
+        }
+    }
+
+    #[test]
+    fn parses_animated_models_after_effects_of_every_version() {
+        for version in [4, 5, 7, 9, 12] {
+            let models = parse(scene_files(version, 8)).unwrap().animated_models;
+            let actions: Vec<_> = models.iter().map(|m| m.action.as_str()).collect();
+            assert_eq!(actions, ["spin", ""]);
+            for model in &models {
+                assert_eq!(model.model_path, "models\\mill.ecm");
+                assert_eq!(model.pos, [4.0, 5.0, 6.0]);
+                assert_eq!(model.dir, [1.0, 0.0, 0.0]);
+                assert_eq!(model.up, [0.0, 1.0, 0.0]);
+            }
         }
     }
 
