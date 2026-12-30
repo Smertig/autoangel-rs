@@ -1,0 +1,244 @@
+use super::{read_u16, read_u32, read_vec3, read_version};
+use crate::model::bindable;
+use crate::model::common::{detect_moxb_offset, read_astring, read_count};
+use crate::util::data_source::{DataReader, DataSource};
+use eyre::{Result, WrapErr};
+use macro_rules_attribute::apply;
+use std::collections::HashMap;
+
+const SCENE_HEADER_SIZE: u64 = 116;
+/// `ECBSDFILEORNAMENT`: 3 × vec3 + 2 bools, padded to 4 bytes.
+const ORNAMENT_SIZE: u64 = 40;
+/// `ECWDFILEDATAREF`: export ID + offset in the `.ecbsd` file.
+const DATA_REF_SIZE: u64 = 8;
+
+/// Buildings of a map and the scene blocks they belong to
+/// (`.ecwld` with its `.ecbsd`).
+#[apply(bindable)]
+pub struct MapScene {
+    pub version: u32,
+    /// World size in meters; the world is centered on the origin.
+    pub width: f32,
+    pub length: f32,
+    pub block_size: f32,
+    pub block_rows: usize,
+    pub block_cols: usize,
+    pub blocks: Vec<SceneBlock>,
+    /// Each building once, even if several blocks refer to it.
+    pub buildings: Vec<Building>,
+}
+
+#[apply(bindable)]
+pub struct SceneBlock {
+    /// Row 0 is at the maximum Z.
+    pub row: u16,
+    pub col: u16,
+    /// Indices in `MapScene::buildings`.
+    pub buildings: Vec<usize>,
+}
+
+#[apply(bindable)]
+pub struct Building {
+    pub export_id: u32,
+    /// Same as the model's own position. The game draws the building with the
+    /// transform of its `.bmd`; the direction stored here may differ and is unused.
+    pub pos: [f32; 3],
+    /// `.bmd` path relative to `LitModels\<map name>\`.
+    pub model_path: String,
+}
+
+impl MapScene {
+    pub async fn parse<R: DataReader, S: DataReader>(
+        ecwld: &DataSource<R>,
+        ecbsd: &DataSource<S>,
+    ) -> Result<Self> {
+        // Before version 4 buildings were stored in the .ecwld itself.
+        let version = read_version(ecwld, "ecwld", *b"ECWD", 4..=12).await?;
+        // Offsets in the file count from its start, including the prefix.
+        let shared_header = ecbsd.get(detect_moxb_offset(ecbsd).await?..)?;
+        let shared_version = read_version(&shared_header, "ecbsd", *b"BSDF", 4..=12).await?;
+
+        let num_blocks = read_count(ecwld, 24).await?;
+        let made_by_editor = read_u32(ecwld, 52).await? == 0;
+        let tree_size = if version < 5 { 12 } else { 16 };
+
+        let mut blocks = Vec::new();
+        let mut buildings = Vec::new();
+        let mut index_by_id = HashMap::new();
+        for i in 0..num_blocks as u64 {
+            let block = read_u32(ecwld, SCENE_HEADER_SIZE + i * 4).await? as u64;
+            let num_trees = read_count(ecwld, block + 4).await? as u64;
+            let num_waters = read_count(ecwld, block + 8).await? as u64;
+            let num_buildings = read_count(ecwld, block + 16).await? as u64;
+
+            let info_size = match version {
+                ..7 => 36,
+                7..9 => 40,
+                _ => 44,
+            };
+            let refs = block + info_size + num_trees * tree_size + num_waters * DATA_REF_SIZE;
+
+            let mut block_buildings = Vec::new();
+            for j in 0..num_buildings {
+                let reference = refs + j * DATA_REF_SIZE;
+                let export_id = read_u32(ecwld, reference).await?;
+                let index = match index_by_id.get(&export_id) {
+                    Some(&index) => index,
+                    None => {
+                        let offset = read_u32(ecwld, reference + 4).await? as u64;
+                        let building =
+                            read_building(ecbsd, offset, export_id, made_by_editor, shared_version)
+                                .await
+                                .wrap_err_with(|| format!("Building {export_id}"))?;
+                        buildings.push(building);
+                        index_by_id.insert(export_id, buildings.len() - 1);
+                        buildings.len() - 1
+                    }
+                };
+                block_buildings.push(index);
+            }
+
+            blocks.push(SceneBlock {
+                row: read_u16(ecwld, block).await?,
+                col: read_u16(ecwld, block + 2).await?,
+                buildings: block_buildings,
+            });
+        }
+
+        let [width, length, block_size] = read_vec3(ecwld, 8).await?;
+        Ok(MapScene {
+            version,
+            width,
+            length,
+            block_size,
+            block_rows: read_count(ecwld, 28).await?,
+            block_cols: read_count(ecwld, 32).await?,
+            blocks,
+            buildings,
+        })
+    }
+}
+
+async fn read_building<R: DataReader>(
+    ecbsd: &DataSource<R>,
+    offset: u64,
+    export_id: u32,
+    made_by_editor: bool,
+    shared_version: u32,
+) -> Result<Building> {
+    let (path, _) = read_astring(&ecbsd.get(offset + ORNAMENT_SIZE..)?).await?;
+    // Older editor exports keep the source folder, which the game drops.
+    let path = match path.rsplit_once('\\') {
+        Some((_, name)) if made_by_editor && shared_version < 12 => name,
+        _ => &path,
+    };
+    // Maps refer to the editor's .lmd models, the client ships them as .bmd.
+    let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+
+    Ok(Building {
+        export_id,
+        pos: read_vec3(ecbsd, offset).await?,
+        model_path: format!("{stem}.bmd"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(buf: &mut Vec<u8>, values: &[u32]) {
+        buf.extend(values.iter().flat_map(|v| v.to_le_bytes()));
+    }
+
+    fn building_record(x: f32, path: &str) -> Vec<u8> {
+        let mut buf = vec![];
+        let floats = [x, 2.0, 3.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0f32];
+        put(&mut buf, &floats.map(f32::to_bits));
+        buf.extend([1, 1, 0xCC, 0xCC]); // flags + padding
+        put(&mut buf, &[path.len() as u32]);
+        buf.extend(path.as_bytes());
+        buf
+    }
+
+    /// Two blocks: the first has a tree, a water and building 7, the second 7 and 8.
+    fn scene_files(version: u32, shared_version: u32) -> (Vec<u8>, Vec<u8>) {
+        // Newer files have the prefix.
+        let mut ecbsd = if shared_version < 12 {
+            vec![]
+        } else {
+            b"MOXB".to_vec()
+        };
+        put(&mut ecbsd, &[0x42534446, shared_version]);
+        let first = ecbsd.len() as u32;
+        ecbsd.extend(building_record(10.0, "LitModels\\a01\\one.lmd"));
+        let second = ecbsd.len() as u32;
+        ecbsd.extend(building_record(20.0, "two.lmd"));
+
+        let extra_counts = match version {
+            4..7 => 4,
+            7..9 => 5,
+            _ => 6,
+        };
+        let tree_words = if version < 5 { 3 } else { 4 };
+        let block = |col: u32, trees: u32, waters: u32, refs: &[[u32; 2]]| {
+            let mut buf = vec![];
+            put(&mut buf, &[col << 16, trees, waters, 0, refs.len() as u32]);
+            put(&mut buf, &vec![0; extra_counts]);
+            put(&mut buf, &vec![0xAAAA_AAAA; (trees * tree_words) as usize]);
+            put(&mut buf, &vec![0xBBBB_BBBB; (waters * 2) as usize]);
+            put(&mut buf, refs.as_flattened());
+            buf
+        };
+        let blocks = [
+            block(0, 1, 1, &[[7, first]]),
+            block(1, 0, 0, &[[7, first], [8, second]]),
+        ];
+
+        let mut ecwld = vec![];
+        put(&mut ecwld, &[0x45435744, version]);
+        put(&mut ecwld, &[128.0f32, 64.0, 64.0].map(f32::to_bits));
+        put(&mut ecwld, &[32, 2, 1, 2, 0, 0, 0, 0, 0]);
+        ecwld.resize(SCENE_HEADER_SIZE as usize, 0);
+        let start = ecwld.len() as u32 + 8;
+        put(&mut ecwld, &[start, start + blocks[0].len() as u32]);
+        ecwld.extend(blocks.concat());
+        (ecwld, ecbsd)
+    }
+
+    fn parse((ecwld, ecbsd): (Vec<u8>, Vec<u8>)) -> Result<MapScene> {
+        pollster::block_on(MapScene::parse(
+            &DataSource::from_bytes(ecwld),
+            &DataSource::from_bytes(ecbsd),
+        ))
+    }
+
+    #[test]
+    fn parses_buildings_of_every_block_layout() {
+        for version in [4, 5, 7, 9, 12] {
+            let scene = parse(scene_files(version, 8)).unwrap();
+            assert_eq!((scene.block_rows, scene.block_cols), (1, 2));
+            assert_eq!(scene.block_size, 64.0);
+            assert_eq!(scene.blocks[1].col, 1);
+            assert_eq!(scene.blocks[0].buildings, [0]);
+            assert_eq!(scene.blocks[1].buildings, [0, 1]);
+            assert_eq!(scene.buildings.len(), 2);
+            assert_eq!(scene.buildings[1].pos, [20.0, 2.0, 3.0]);
+        }
+    }
+
+    #[test]
+    fn model_path_keeps_folders_since_version_12() {
+        let old = parse(scene_files(12, 11)).unwrap();
+        assert_eq!(old.buildings[0].model_path, "one.bmd");
+        let new = parse(scene_files(12, 12)).unwrap();
+        assert_eq!(new.buildings[0].model_path, "LitModels\\a01\\one.bmd");
+    }
+
+    #[test]
+    fn rejects_other_files_and_versions() {
+        let (ecwld, ecbsd) = scene_files(12, 12);
+        assert!(parse((ecbsd.clone(), ecbsd)).is_err());
+        assert!(parse((ecwld, vec![])).is_err());
+        assert!(parse(scene_files(13, 12)).is_err());
+    }
+}

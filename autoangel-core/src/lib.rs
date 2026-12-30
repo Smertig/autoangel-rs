@@ -4,6 +4,7 @@
 #![allow(clippy::await_holding_lock)]
 
 pub mod elements;
+pub mod map;
 pub mod model;
 pub mod pck;
 pub mod util;
