@@ -233,16 +233,20 @@ class MapReader {
   }
 
   async terrainBlock(row: number, col: number): Promise<TerrainBlockData> {
-    const { block_grid: grid, block_cols: blockCols, sub_terrain_blocks: side } = this.terrain;
-    const index = Math.floor(row / side) * (blockCols / side) + Math.floor(col / side);
-    const blocks = await this.subTerrain(index);
-    const block = blocks.read((row % side) * side + (col % side), grid);
+    const block = await this.readBlock(row, col);
     const heights = block.heights as Float32Array<ArrayBuffer>;
     const normals = block.normals as Float32Array<ArrayBuffer>;
     const { visible } = block;
     block.free();
     for (let i = 2; i < normals.length; i += 3) normals[i] = -normals[i];
-    return { heights, normals, visible, grid };
+    return { heights, normals, visible, grid: this.terrain.block_grid };
+  }
+
+  private async readBlock(row: number, col: number): Promise<ReturnType<Blocks['read']>> {
+    const { block_grid: grid, block_cols: blockCols, sub_terrain_blocks: side } = this.terrain;
+    const index = Math.floor(row / side) * (blockCols / side) + Math.floor(col / side);
+    const blocks = await this.subTerrain(index);
+    return blocks.read((row % side) * side + (col % side), grid);
   }
 
   /** Requests still in progress fail instead of opening more files that nobody would free. */
