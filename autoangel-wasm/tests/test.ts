@@ -20,6 +20,7 @@ import {
   parseMapScene,
   parseTerrain,
   TerrainBlocks,
+  TreeModel,
   WaterAreas,
   parseGfx,
   parseSkeleton,
@@ -1237,6 +1238,71 @@ describe("parseGfx (gold)", () => {
       assert.deepStrictEqual(normalizeUndefined(gfx), golden);
     });
   }
+});
+
+// --- SpeedTree ---
+
+describe("TreeModel", () => {
+  /** A trunk 10 feet high with 5 leaves, tokens with their values. */
+  function sptFile(): Uint8Array {
+    const parts: Buffer[] = [];
+    const u32 = (...values: number[]) => parts.push(Buffer.from(new Uint32Array(values).buffer));
+    const f32 = (token: number, ...values: number[]) => {
+      u32(token);
+      parts.push(Buffer.from(new Float32Array(values).buffer));
+    };
+    const text = (token: number, value: string) => {
+      u32(token, value.length);
+      parts.push(Buffer.from(value));
+    };
+    const constant = (token: number, value: number) =>
+      text(token, `BezierSpline ${value} ${value} 0 { 2 0 1 1 0 0.1 1 1 1 0 0.1 }`);
+
+    text(1000, "__IdvSpt_02_");
+    text(2000, "C:\\art\\Bark.tga");
+    u32(2005, 1);
+    f32(2006, 10);
+    u32(1007); // leaf picture
+    f32(4005, 0.1, 0.1, 0);
+    for (const [length, angle] of [[1, -90], [0.1, 0]]) {
+      u32(1016);
+      constant(6004, length);
+      constant(6005, 0.05);
+      constant(6006, 1);
+      constant(6007, angle);
+      constant(6017, 0.5);
+      u32(6008, 3, 6009, 2);
+      f32(6010, 0.5);
+      f32(6011, 1);
+      f32(6012, 5.5);
+      f32(16002, 1);
+      f32(16012, 1);
+    }
+    f32(9012, 1);
+    return Buffer.concat(parts);
+  }
+
+  it("grows a tree into typed arrays", () => {
+    using tree = TreeModel.grow(sptFile());
+    assert.equal(tree.barkTexture, "Bark.tga");
+    const { branches, fronds, leaves } = tree;
+    // 3 rings of 4 points with 2 triangles for each of 3 sides.
+    assert.equal(branches.positions.length, 3 * 4 * 3);
+    assert.equal(branches.normals.length, 3 * 4 * 3);
+    assert.equal(branches.uvs.length, 3 * 4 * 2);
+    assert.equal(branches.indices.length, 2 * 3 * 2 * 3);
+    assert.ok(Math.abs(Math.max(...branches.positions) - 3.048) < 1e-3);
+    assert.equal(fronds.indices.length, 0);
+    const count = leaves.centers.length / 3;
+    assert.ok(count > 0);
+    assert.equal(leaves.normals.length, count * 3);
+    assert.equal(leaves.corners.length, count * 8);
+    assert.equal(leaves.uvs.length, count * 8);
+  });
+
+  it("rejects other files", () => {
+    assert.throws(() => TreeModel.grow(new Uint8Array([1, 2, 3])));
+  });
 });
 
 // --- Map ---

@@ -1,3 +1,4 @@
+use autoangel_core::model::spt;
 use autoangel_core::util::data_source::DataSource;
 use wasm_bindgen::prelude::*;
 
@@ -418,4 +419,123 @@ pub fn parse_animation(data: &[u8]) -> Result<autoangel_core::model::stck::Anima
     let ds = DataSource::from_bytes(data.to_vec());
     pollster::block_on(autoangel_core::model::stck::Animation::parse(&ds))
         .map_err(|e| crate::format_error(&e))
+}
+
+/// A tree grown from a `.spt` file, in meters. Y is up, the tree stands on the origin.
+#[wasm_bindgen]
+pub struct TreeModel {
+    bark_texture: String,
+    inner: spt::TreeGeometry,
+}
+
+#[wasm_bindgen]
+impl TreeModel {
+    #[wasm_bindgen]
+    pub fn grow(data: &[u8]) -> Result<TreeModel, JsError> {
+        let grow = || {
+            let tree = pollster::block_on(spt::SpeedTree::parse(&DataSource::from_bytes(
+                data.to_vec(),
+            )))?;
+            Ok(TreeModel {
+                inner: tree.grow()?,
+                bark_texture: tree.bark_texture,
+            })
+        };
+        grow().map_err(|e: eyre::Report| crate::format_error(&e))
+    }
+
+    /// Name of the bark texture as in the file; the client has it as `.dds` next to the tree.
+    #[wasm_bindgen(getter, js_name = "barkTexture")]
+    pub fn bark_texture(&self) -> String {
+        self.bark_texture.clone()
+    }
+
+    /// Trunk and branches.
+    #[wasm_bindgen(getter)]
+    pub fn branches(&self) -> TreeMesh {
+        TreeMesh {
+            inner: self.inner.branches.clone(),
+        }
+    }
+
+    /// Two-sided sheets with the same texture as the leaves.
+    #[wasm_bindgen(getter)]
+    pub fn fronds(&self) -> TreeMesh {
+        TreeMesh {
+            inner: self.inner.fronds.clone(),
+        }
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn leaves(&self) -> LeafCards {
+        LeafCards {
+            inner: self.inner.leaves.clone(),
+        }
+    }
+}
+
+/// Triangles are clockwise from outside.
+#[wasm_bindgen]
+pub struct TreeMesh {
+    inner: spt::TreeMesh,
+}
+
+#[wasm_bindgen]
+impl TreeMesh {
+    /// Flat vertex positions [x,y,z,...].
+    #[wasm_bindgen(getter)]
+    pub fn positions(&self) -> Vec<f32> {
+        self.inner.positions.as_flattened().to_vec()
+    }
+
+    /// Flat vertex normals [nx,ny,nz,...].
+    #[wasm_bindgen(getter)]
+    pub fn normals(&self) -> Vec<f32> {
+        self.inner.normals.as_flattened().to_vec()
+    }
+
+    /// Flat texture coordinates [u,v,...].
+    #[wasm_bindgen(getter)]
+    pub fn uvs(&self) -> Vec<f32> {
+        self.inner.uvs.as_flattened().to_vec()
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn indices(&self) -> Vec<u16> {
+        self.inner.indices.clone()
+    }
+}
+
+/// Rectangles that always face the camera.
+#[wasm_bindgen]
+pub struct LeafCards {
+    inner: spt::LeafCards,
+}
+
+#[wasm_bindgen]
+impl LeafCards {
+    /// Flat positions [x,y,z,...], one per card.
+    #[wasm_bindgen(getter)]
+    pub fn centers(&self) -> Vec<f32> {
+        self.inner.centers.as_flattened().to_vec()
+    }
+
+    /// Flat normals for lighting [nx,ny,nz,...], one per card.
+    #[wasm_bindgen(getter)]
+    pub fn normals(&self) -> Vec<f32> {
+        self.inner.normals.as_flattened().to_vec()
+    }
+
+    /// Flat offsets from the center to the right and up on the screen [x,y,...], four
+    /// corners of each card going around it.
+    #[wasm_bindgen(getter)]
+    pub fn corners(&self) -> Vec<f32> {
+        self.inner.corners.as_flattened().as_flattened().to_vec()
+    }
+
+    /// Flat texture coordinates [u,v,...] of the corners.
+    #[wasm_bindgen(getter)]
+    pub fn uvs(&self) -> Vec<f32> {
+        self.inner.uvs.as_flattened().as_flattened().to_vec()
+    }
 }
