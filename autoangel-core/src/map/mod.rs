@@ -1,5 +1,6 @@
-//! Client map files (`maps/<name>/`): object placement, terrain, its textures and water.
+//! Client map files (`maps/<name>/`): object placement, terrain, its textures, water and grass.
 
+pub mod grass;
 pub mod ground;
 pub mod scene;
 mod sub_terrain;

@@ -1,3 +1,4 @@
+use super::grass::{GrassArea, GrassCells, GrassKind, bitmap_size};
 use super::{read_f32, read_u16, read_u32, read_vec3, read_version};
 use crate::model::bindable;
 use crate::model::common::{detect_moxb_offset, read_astring, read_count};
@@ -11,12 +12,16 @@ const SCENE_HEADER_SIZE: u64 = 116;
 const ORNAMENT_SIZE: u64 = 40;
 /// `ECWDFILEDATAREF`: export ID + offset in the `.ecbsd` file.
 const DATA_REF_SIZE: u64 = 8;
+/// `ECWDFILEGRASSTYPE`, followed by the path.
+const GRASS_KIND_SIZE: u64 = 24;
+/// `ECBSDFILEGRASS`, the part of a grass area that is the same in every version.
+const GRASS_AREA_SIZE: u64 = 28;
 /// `ECWDFILEECMODEL`: export ID + 3 × vec3, followed by the paths.
 const ANIMATED_MODEL_SIZE: u64 = 40;
 /// `ECBSDFILEHEADER`, followed by the names of sub-terrain data files.
 const SHARED_HEADER_SIZE: u64 = 72;
 
-/// Trees, buildings, water, effects and animated models of a map and the scene blocks
+/// Trees, buildings, water, grass, effects and animated models of a map and the scene blocks
 /// buildings belong to (`.ecwld` with its `.ecbsd`).
 #[apply(bindable)]
 pub struct MapScene {
@@ -36,6 +41,9 @@ pub struct MapScene {
     /// Each water area once. Scenes before version 7 kept water in the `.ecbsd` itself,
     /// which is not supported: the list is empty.
     pub waters: Vec<WaterRef>,
+    pub grass_kinds: Vec<GrassKind>,
+    /// Each area once.
+    pub grasses: Vec<GrassArea>,
     pub effects: Vec<Effect>,
     pub animated_models: Vec<AnimatedModel>,
 }
@@ -142,6 +150,7 @@ impl MapScene {
         let made_by_editor = read_u32(ecwld, 52).await? == 0;
         let tree_size = if version < 5 { 12 } else { 16 };
         let tree_kinds = read_tree_kinds(ecwld).await?;
+        let grass_kinds = read_grass_kinds(ecwld).await?;
 
         let mut blocks = Vec::new();
         let mut buildings = Vec::new();
@@ -149,6 +158,8 @@ impl MapScene {
         let mut index_by_id = HashMap::new();
         let mut waters = Vec::new();
         let mut water_ids = HashSet::new();
+        let mut grasses = Vec::new();
+        let mut grass_ids = HashSet::new();
         let mut effects = Vec::new();
         let mut animated_models = Vec::new();
         for i in 0..num_blocks as u64 {
@@ -217,8 +228,23 @@ impl MapScene {
                 block_buildings.push(index);
             }
 
-            let mut effect =
-                building_refs + (num_buildings + num_box_areas + num_grasses) * DATA_REF_SIZE;
+            let grass_refs = building_refs + (num_buildings + num_box_areas) * DATA_REF_SIZE;
+            for j in 0..num_grasses {
+                let reference = grass_refs + j * DATA_REF_SIZE;
+                let export_id = read_u32(ecwld, reference).await?;
+                if grass_ids.insert(export_id) {
+                    let offset = read_u32(ecwld, reference + 4).await? as u64;
+                    let grass = read_grass_area(ecbsd, offset, shared_version, &data_files)
+                        .await
+                        .wrap_err_with(|| format!("Grass {export_id}"))?;
+                    if grass.kind >= grass_kinds.len() {
+                        bail!("ecwld: grass of unknown kind {}", grass.kind);
+                    }
+                    grasses.push(grass);
+                }
+            }
+
+            let mut effect = grass_refs + num_grasses * DATA_REF_SIZE;
             for _ in 0..num_effects {
                 let (parsed, size) = read_effect(ecwld, effect, version)
                     .await
@@ -256,6 +282,8 @@ impl MapScene {
             tree_kinds,
             trees,
             waters,
+            grass_kinds,
+            grasses,
             effects,
             animated_models,
         })
@@ -291,6 +319,57 @@ async fn read_tree_kinds<R: DataReader>(ecwld: &DataSource<R>) -> Result<Vec<Tre
         });
     }
     Ok(kinds)
+}
+
+async fn read_grass_kinds<R: DataReader>(ecwld: &DataSource<R>) -> Result<Vec<GrassKind>> {
+    let mut offset = read_u32(ecwld, 40).await? as u64;
+    let mut kinds = Vec::new();
+    for _ in 0..read_count(ecwld, 48).await? {
+        let path = offset + GRASS_KIND_SIZE;
+        let (model_path, path_size) = read_astring(&ecwld.get(path..)?).await?;
+        kinds.push(GrassKind {
+            model_path,
+            scale: read_f32(ecwld, offset + 8).await?,
+            scale_variation: read_f32(ecwld, offset + 12).await?,
+            softness: read_f32(ecwld, offset + 16).await?,
+            sight_range: read_f32(ecwld, offset + 20).await?,
+        });
+        offset = path + path_size;
+    }
+    Ok(kinds)
+}
+
+async fn read_grass_area<R: DataReader>(
+    ecbsd: &DataSource<R>,
+    offset: u64,
+    shared_version: u32,
+    data_files: &[String],
+) -> Result<GrassArea> {
+    let [center_x, _, center_z] = read_vec3(ecbsd, offset + 4).await?;
+    let cell_size = read_f32(ecbsd, offset + 16).await?;
+    let cols = read_count(ecbsd, offset + 20).await?;
+    let rows = read_count(ecbsd, offset + 24).await?;
+    if !cols.is_multiple_of(8) {
+        bail!("Rows of {cols} cells do not take whole bytes");
+    }
+    let cells = offset + GRASS_AREA_SIZE;
+    Ok(GrassArea {
+        kind: read_count(ecbsd, offset).await?,
+        left: center_x - cell_size * cols as f32 / 2.0,
+        top: center_z + cell_size * rows as f32 / 2.0,
+        cell_size,
+        rows,
+        cols,
+        cells: if shared_version < 7 {
+            let bits = ecbsd.get_at(cells, bitmap_size(rows, cols)?)?;
+            GrassCells::Inline {
+                bits: bits.to_bytes().await?,
+            }
+        } else {
+            let WaterRef { file, index } = read_water_ref(ecbsd, cells, data_files).await?;
+            GrassCells::Stored { file, index }
+        },
+    })
 }
 
 async fn read_building<R: DataReader>(
@@ -419,8 +498,17 @@ mod tests {
         buf
     }
 
+    const TREE_PATHS: [&str; 4] = [
+        "trees\\a.spt",
+        "trees\\a.dds",
+        "trees\\b.spt",
+        "trees\\b.dds",
+    ];
+    const GRASS_PATHS: [&str; 2] = ["grasses\\a.mox", "grasses\\b.mox"];
+    const GRASS_CELLS: [u8; 64] = [0x5A; 64];
+
     /// Two blocks: the first has a tree, water 5 and building 7, the second water 5,
-    /// buildings 7 and 8, a box area, two grass areas, effects and animated models.
+    /// buildings 7 and 8, a box area, grass 6 twice, effects and animated models.
     fn scene_files(version: u32, shared_version: u32) -> (Vec<u8>, Vec<u8>) {
         // Newer files have the prefix.
         let mut ecbsd = if shared_version < 12 {
@@ -443,6 +531,15 @@ mod tests {
         ecbsd.extend(building_record(10.0, "LitModels\\a01\\one.lmd"));
         let second = ecbsd.len() as u32;
         ecbsd.extend(building_record(20.0, "two.lmd"));
+        let grass = ecbsd.len() as u32;
+        put(&mut ecbsd, &[1]);
+        put(&mut ecbsd, &[100.0f32, 0.0, -50.0, 0.5].map(f32::to_bits));
+        put(&mut ecbsd, &[16, 32]);
+        if shared_version < 7 {
+            ecbsd.extend(GRASS_CELLS);
+        } else {
+            put(&mut ecbsd, &[0, 3]);
+        }
 
         let extra_counts = match version {
             4..7 => 4,
@@ -465,7 +562,8 @@ mod tests {
             }
             put(&mut buf, &[5, water].repeat(waters as usize));
             put(&mut buf, refs.as_flattened());
-            put(&mut buf, &[77, 0].repeat((grasses + box_areas) as usize));
+            put(&mut buf, &[77, 0].repeat(box_areas as usize));
+            put(&mut buf, &[6, grass].repeat(grasses as usize));
             for path in effects {
                 buf.extend(effect_record(version, path));
             }
@@ -490,16 +588,33 @@ mod tests {
         put(&mut ecwld, &[128.0f32, 64.0, 64.0].map(f32::to_bits));
         let start = SCENE_HEADER_SIZE as u32 + 8;
         let kinds = start + blocks.concat().len() as u32;
-        put(&mut ecwld, &[32, 2, 1, 2, kinds, 0, 2, 0, 0]);
+        let tree_kinds: usize = TREE_PATHS.iter().map(|path| 4 + path.len()).sum();
+        let grass_kinds = kinds + tree_kinds as u32;
+        put(
+            &mut ecwld,
+            &[
+                32,
+                2,
+                1,
+                2,
+                kinds,
+                grass_kinds,
+                2,
+                GRASS_PATHS.len() as u32,
+                0,
+            ],
+        );
         ecwld.resize(SCENE_HEADER_SIZE as usize, 0);
         put(&mut ecwld, &[start, start + blocks[0].len() as u32]);
         ecwld.extend(blocks.concat());
-        for path in [
-            "trees\\a.spt",
-            "trees\\a.dds",
-            "trees\\b.spt",
-            "trees\\b.dds",
-        ] {
+        for path in TREE_PATHS {
+            put(&mut ecwld, &[path.len() as u32]);
+            ecwld.extend(path.as_bytes());
+        }
+        for path in GRASS_PATHS {
+            // Flags of transparency come first.
+            put(&mut ecwld, &[0xCCCCCC00, 84]);
+            put(&mut ecwld, &[1.5f32, 0.25, 0.75, 50.0].map(f32::to_bits));
             put(&mut ecwld, &[path.len() as u32]);
             ecwld.extend(path.as_bytes());
         }
@@ -549,6 +664,55 @@ mod tests {
             assert_eq!(kind.texture_path, "trees\\b.dds");
         }
         assert!(parse(scene_files(4, 8)).unwrap().trees.is_empty());
+    }
+
+    #[test]
+    fn parses_grass_of_every_version() {
+        for version in [4, 5, 7, 9, 12] {
+            let scene = parse(scene_files(version, 8)).unwrap();
+            assert_eq!(scene.grass_kinds.len(), 2);
+            let area = GrassArea {
+                kind: 1,
+                left: 96.0,
+                top: -42.0,
+                cell_size: 0.5,
+                rows: 32,
+                cols: 16,
+                cells: GrassCells::Stored {
+                    file: "BSData\\1.dat".into(),
+                    index: 3,
+                },
+            };
+            assert_eq!(scene.grasses, [area]);
+            let kind = GrassKind {
+                model_path: "grasses\\b.mox".into(),
+                scale: 1.5,
+                scale_variation: 0.25,
+                softness: 0.75,
+                sight_range: 50.0,
+            };
+            assert_eq!(scene.grass_kinds[1], kind);
+        }
+    }
+
+    #[test]
+    fn old_scenes_keep_cells_of_grass_themselves() {
+        let bits = GRASS_CELLS.to_vec();
+        for shared_version in [4, 6] {
+            let scene = parse(scene_files(12, shared_version)).unwrap();
+            assert_eq!(scene.grasses.len(), 1);
+            assert_eq!(
+                scene.grasses[0].cells,
+                GrassCells::Inline { bits: bits.clone() }
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_grass_of_unknown_kinds() {
+        let (mut ecwld, ecbsd) = scene_files(12, 12);
+        ecwld[48] = 1;
+        assert!(parse((ecwld, ecbsd)).is_err());
     }
 
     #[test]
