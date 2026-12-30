@@ -6,6 +6,7 @@ import { createPackageView } from '@shared/package';
 import { normalizePath } from '@shared/util/path';
 import type { AutoangelModule } from '../../types/autoangel';
 import { Effects } from '../effects';
+import { GameSpace } from '../game-space';
 import type { EffectPlace } from '../worker-protocol';
 
 vi.mock('@shared/components/gfx-runtime/preload', async (original) => ({
@@ -42,8 +43,9 @@ function assetsWith(texture: { dispose: () => void }, element: Record<string, un
 function setup(places: EffectPlace[], { element = {}, path = 'Fire.gfx' } = {}) {
   const texture = { dispose: vi.fn() };
   vi.mocked(preloadGfxGraph).mockResolvedValue(assetsWith(texture, element));
+  const space = new GameSpace(THREE);
   const effects = new Effects(THREE, {
-    kinds: [{ path, places }], wasm: {} as AutoangelModule, pkg, onChange: () => {},
+    space, kinds: [{ path, places }], wasm: {} as AutoangelModule, pkg, onChange: () => {},
   });
   const camera = new THREE.PerspectiveCamera(48, 1, 1, 1000);
   const drawn: Array<[THREE.Scene, THREE.Camera]> = [];
@@ -52,9 +54,10 @@ function setup(places: EffectPlace[], { element = {}, path = 'Fire.gfx' } = {}) 
   } as unknown as THREE.WebGLRenderer;
   /** Particles on the screen, in normalized coordinates, after `seconds`. */
   const play = (seconds = 1) => {
-    for (let t = 0; t < seconds; t += 0.1) effects.update(camera, 0.1);
+    space.look(camera);
+    for (let t = 0; t < seconds; t += 0.1) effects.update(0.1);
     drawn.length = 0;
-    effects.render(renderer);
+    space.render(renderer);
     if (drawn.length === 0) return [];
     const [[scene, eye]] = drawn;
     const found: number[][] = [];

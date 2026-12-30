@@ -7,10 +7,10 @@ import { allActiveFinished, elementSkipReason, spawnElementRuntime } from '@shar
 import type { GfxElementRuntime } from '@shared/components/gfx-runtime/types';
 import type { PackageView } from '@shared/package';
 import type { AutoangelModule } from '../types/autoangel';
+import { type GameSpace, placeMatrix } from './game-space';
+import { distanceTo, NearFiles, VIEW_DISTANCE } from './near-files';
 import type { EffectKind, EffectPlace } from './worker-protocol';
 
-/** The game shows effects up to this distance with its best settings, in meters. */
-const RADIUS = 260;
 /** Effects disappear this many of their sizes away: a candle earlier than a waterfall. */
 const SIZES = 100;
 /** They fade out over this share of the way there. */
@@ -49,13 +49,8 @@ interface EffectFile {
   batches: ParticleBatch[];
 }
 
-/** A file since the camera has come near until it leaves. */
-interface OpenFile {
-  /** Null while it is being loaded or when it failed. */
-  loaded: EffectFile | null;
-}
-
 export interface EffectsOptions {
+  space: GameSpace;
   kinds: EffectKind[];
   wasm: AutoangelModule;
   pkg: PackageView;
@@ -63,31 +58,23 @@ export interface EffectsOptions {
   onChange: () => void;
 }
 
-/**
- * Effects around the camera. They have a scene of their own, which stays in the game's
- * coordinates, as their files do; the camera sees it mirrored.
- */
+/** Effects around the camera. */
 export class Effects {
-  private readonly scene: ThreeModule.Scene;
-  private readonly eye: ThreeModule.PerspectiveCamera;
-  private readonly frustum: ThreeModule.Frustum;
-  /** Files near the camera. */
-  private readonly files = new Map<EffectKind, OpenFile>();
-  private loading = 0;
+  private readonly files: NearFiles<EffectKind, EffectFile>;
   private visible = 0;
 
   constructor(private readonly THREE: typeof ThreeModule, private readonly options: EffectsOptions) {
-    this.scene = new THREE.Scene();
-    this.scene.matrixWorldAutoUpdate = false;
-    this.frustum = new THREE.Frustum();
-    this.eye = new THREE.PerspectiveCamera();
-    // three drops the mirroring when it derives the view from this matrix, so `look` sets both.
-    this.eye.updateWorldMatrix = this.eye.updateMatrixWorld = () => {};
+    this.files = new NearFiles({
+      kinds: options.kinds,
+      load: (kind, cancelled) => this.load(kind, cancelled),
+      close: (file) => this.close(file),
+      onChange: options.onChange,
+    });
   }
 
   /** Number of files being loaded. */
   get pending(): number {
-    return this.loading;
+    return this.files.pending;
   }
 
   /** Whether any effect is in view. */
@@ -95,27 +82,20 @@ export class Effects {
     return this.visible > 0;
   }
 
-  /** Follow the camera and advance what it sees; called before each frame. */
-  update(camera: ThreeModule.PerspectiveCamera, seconds: number): void {
-    this.look(camera);
+  /** Advance what the camera sees; called before each frame. */
+  update(seconds: number): void {
+    const { eye, frustum } = this.options.space;
     // The time since the last frame is long when nothing moved before.
     const step = Math.min(0.1, seconds);
     this.visible = 0;
     let starting = 0;
-    for (const kind of this.options.kinds) {
-      if (!kind.places.some((place) => this.distance(place) < RADIUS)) {
-        this.close(kind);
-        continue;
-      }
-      if (!this.files.has(kind)) void this.open(kind);
-      const file = this.files.get(kind)?.loaded;
-      if (!file) continue;
+    for (const file of this.files.update(eye.position)) {
       file.inView = [];
       for (const effect of file.effects) {
-        const distance = this.distance(effect.place);
-        if (distance >= effect.reach || !this.frustum.intersectsSphere(effect.bounds)) {
+        const distance = distanceTo(effect.place, eye.position);
+        if (distance >= effect.reach || !frustum.intersectsSphere(effect.bounds)) {
           effect.playing?.root.removeFromParent();
-          if (distance >= RADIUS) this.stop(effect);
+          if (distance >= VIEW_DISTANCE) this.stop(effect);
           continue;
         }
         this.visible++;
@@ -126,85 +106,41 @@ export class Effects {
         }
         if (effect.playing) this.play(file, effect, effect.playing, distance, step);
       }
+      this.batch(file);
     }
-  }
-
-  /** Draw over the finished frame, whose depth is still there. */
-  render(renderer: ThreeModule.WebGLRenderer): void {
-    if (!this.active) return;
-    this.scene.updateMatrixWorld();
-    for (const { loaded } of this.files.values()) if (loaded) this.batch(loaded);
-    const { autoClear } = renderer;
-    renderer.autoClear = false;
-    renderer.render(this.scene, this.eye);
-    renderer.autoClear = autoClear;
   }
 
   dispose(): void {
-    for (const kind of [...this.files.keys()]) this.close(kind);
+    this.files.dispose();
   }
 
-  private look(camera: ThreeModule.PerspectiveCamera): void {
-    const { eye, THREE } = this;
-    // This also swaps the front and back of surfaces, but those of effects all have two sides.
-    const mirror = new THREE.Matrix4().makeScale(1, 1, -1);
-    camera.updateMatrixWorld();
-    eye.matrixWorld.multiplyMatrices(mirror, camera.matrixWorld);
-    eye.matrixWorldInverse.multiplyMatrices(camera.matrixWorldInverse, mirror);
-    eye.projectionMatrix.copy(camera.projectionMatrix);
-    eye.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
-    eye.position.setFromMatrixPosition(eye.matrixWorld);
-    this.frustum.setFromProjectionMatrix(
-      new THREE.Matrix4().multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse),
-    );
-  }
-
-  private distance({ pos: [x, y, z] }: EffectPlace): number {
-    const { position } = this.eye;
-    return Math.hypot(x - position.x, y - position.y, z - position.z);
-  }
-
-  private async open(kind: EffectKind): Promise<void> {
-    const { wasm, pkg, onChange } = this.options;
-    const file: OpenFile = { loaded: null };
-    this.files.set(kind, file);
+  private async load(kind: EffectKind, cancelled: () => boolean): Promise<EffectFile | null> {
+    const { wasm, pkg } = this.options;
     const path = pkg.resolveEngine(kind.path, ENGINE_PATH_PREFIXES.gfx);
     if (!path) {
       console.warn('[maps] Effect is missing:', kind.path);
-      return;
+      return null;
     }
-    this.loading++;
-    // The camera may have left meanwhile, and even come back, which loads the file anew.
-    const cancelled = () => this.files.get(kind) !== file;
-    try {
-      const assets = await preloadGfxGraph({ wasm, pkg, seeds: [path], cancelled });
-      const gfx = assets.preloadedGfx.get(path) as GfxEffect | undefined;
-      if (cancelled() || !gfx) {
-        disposePreloaded(assets);
-        return;
-      }
-      file.loaded = {
-        gfx,
-        assets,
-        // Lights would only matter to other scenes, and distorted air is an option of the game.
-        elements: gfx.elements.filter((e) => !elementSkipReason(e) && !e.warp && e.body.kind !== 'light'),
-        effects: kind.places.map((place) => this.place(gfx, place)),
-        inView: [],
-        batches: [],
-      };
-    } catch (e) {
-      // The file stays registered while in view, so it is not requested in a loop.
-      console.warn('[maps] Effect failed:', kind.path, e);
-    } finally {
-      this.loading--;
-      onChange();
+    const assets = await preloadGfxGraph({ wasm, pkg, seeds: [path], cancelled });
+    const gfx = assets.preloadedGfx.get(path) as GfxEffect | undefined;
+    if (!gfx) {
+      disposePreloaded(assets);
+      return null;
     }
+    return {
+      gfx,
+      assets,
+      // Lights would only matter to other scenes, and distorted air is an option of the game.
+      elements: gfx.elements.filter((e) => !elementSkipReason(e) && !e.warp && e.body.kind !== 'light'),
+      effects: kind.places.map((place) => this.place(gfx, place)),
+      inView: [],
+      batches: [],
+    };
   }
 
   private place(gfx: GfxEffect, place: EffectPlace): Effect {
     const { THREE } = this;
-    const [up, dir] = [new THREE.Vector3(...place.up), new THREE.Vector3(...place.dir)];
-    const matrix = new THREE.Matrix4().makeBasis(up.clone().cross(dir), up, dir).setPosition(...place.pos);
+    const matrix = placeMatrix(THREE, place);
     const bounds = new THREE.Sphere(undefined, Infinity);
     // Older files have no flag, and the engine uses their box. The box includes `default_scale`.
     if (gfx.aabb_min && gfx.aabb_max && (gfx.use_aabb || gfx.version < 53)) {
@@ -212,7 +148,7 @@ export class Effects {
         .getBoundingSphere(bounds);
       bounds.applyMatrix4(new THREE.Matrix4().makeScale(place.scale, place.scale, place.scale).premultiply(matrix));
     }
-    return { place, matrix, bounds, reach: Math.min(RADIUS, SIZES * bounds.radius), playing: null };
+    return { place, matrix, bounds, reach: Math.min(VIEW_DISTANCE, SIZES * bounds.radius), playing: null };
   }
 
   private start({ gfx, elements, assets }: EffectFile, { place, matrix }: Effect): Playing {
@@ -230,11 +166,11 @@ export class Effects {
       pkg: this.options.pkg,
       element,
       siblings: gfx.elements,
-      camera: this.eye,
+      camera: this.options.space.eye,
       ...assets,
     }));
     root.add(...runtimes.map((runtime) => runtime.root));
-    root.updateMatrixWorld();
+    root.updateMatrixWorld(true);
     const particles: ThreeModule.InstancedMesh[] = [];
     root.traverse((object) => {
       if (!(object as ThreeModule.InstancedMesh).isInstancedMesh) return;
@@ -246,7 +182,7 @@ export class Effects {
 
   private play({ gfx, inView }: EffectFile, effect: Effect, playing: Playing, distance: number, step: number): void {
     const { root, runtimes, opacity } = playing;
-    if (!root.parent) this.scene.add(root);
+    if (!root.parent) this.options.space.scene.add(root);
     inView.push(playing);
     playing.seconds += step;
     // The engine's fading by distance replaces the opacity of the place.
@@ -257,6 +193,7 @@ export class Effects {
       * Math.min(1, playing.seconds / FADE_IN_SECONDS)
       * Math.min(1, (1 - distance / effect.reach) / FADE_SHARE);
     for (const runtime of runtimes) runtime.tick(step);
+    root.updateMatrixWorld(true);
     if (!allActiveFinished(runtimes)) return;
     // It starts over, unless it is over at once because there is nothing to show.
     if (playing.seconds === step) effect.reach = 0;
@@ -274,7 +211,7 @@ export class Effects {
       if (needed > (batch?.capacity ?? 0)) {
         batch?.dispose();
         batch = file.batches[i] = new ParticleBatch(this.THREE, sources[0], needed * 2);
-        this.scene.add(batch.mesh);
+        this.options.space.scene.add(batch.mesh);
       }
       batch?.write(sources);
     }
@@ -288,10 +225,7 @@ export class Effects {
     effect.playing = null;
   }
 
-  private close(kind: EffectKind): void {
-    const file = this.files.get(kind)?.loaded;
-    this.files.delete(kind);
-    if (!file) return;
+  private close(file: EffectFile): void {
     file.effects.forEach((effect) => this.stop(effect));
     file.batches.forEach((batch) => batch.dispose());
     disposePreloaded(file.assets);

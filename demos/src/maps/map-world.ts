@@ -10,6 +10,7 @@ import { sketchBuildings, type PaperUniforms } from './building-sketch';
 import { Effects } from './effects';
 import { MapCamera, type CameraView } from './map-camera';
 import { Fades } from './fades';
+import { GameSpace } from './game-space';
 import { MapGestures } from './map-gestures';
 import { heightRange, PALETTES, type Theme } from './relief';
 import { GroundMaterials } from './ground-materials';
@@ -122,6 +123,7 @@ export class MapWorld {
   private buildings: BlockStreamer<BuildingBlock> | null = null;
   private materials: BuildingMaterials[] = [];
   private trees: Trees | null = null;
+  private readonly space: GameSpace;
   private effects: Effects | null = null;
   private archiveBytes = 0;
   private streamed: ThreeModule.Vector2 | null = null;
@@ -172,7 +174,8 @@ export class MapWorld {
     v.isAuxAnimating = () => this.fades.active || this.camera.active || this.gestures.active
       || (this.effects?.active ?? false);
     v.onFrameUpdate = () => this.update();
-    this.scene.onAfterRender = () => this.effects?.render(v.renderer);
+    this.space = new GameSpace(THREE);
+    this.scene.onAfterRender = () => this.space.render(v.renderer);
 
     this.ground = new GroundMaterials(THREE, {
       base: this.terrainMaterial,
@@ -286,7 +289,9 @@ export class MapWorld {
       crowns,
       onChange: () => v.requestRender(),
     });
-    this.effects = new Effects(THREE, { kinds: map.effects, wasm, pkg, onChange: () => v.requestRender() });
+    this.effects = new Effects(THREE, {
+      space: this.space, kinds: map.effects, wasm, pkg, onChange: () => v.requestRender(),
+    });
     const byBlock = new Map<number, BuildingInfo[]>();
     const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(value)));
     for (const building of map.buildings) {
@@ -456,7 +461,8 @@ export class MapWorld {
       this.buildings?.moveTo(x, -z);
       this.trees?.moveTo(x, z);
     }
-    this.effects?.update(this.camera.object, this.viewer.lastDt);
+    this.space.look(this.camera.object);
+    this.effects?.update(this.viewer.lastDt);
     // The render after this callback updates the camera's matrices.
     queueMicrotask(() => {
       if (this.disposed) return;
