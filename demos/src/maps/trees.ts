@@ -1,5 +1,7 @@
 import type * as ThreeModule from 'three';
 import type { BuildingMaterials } from './building-materials';
+import type { GameSpace } from './game-space';
+import type { TreeWind } from './wind';
 import type { TreeData, TreeKind, Vec3 } from './worker-protocol';
 
 export interface TreesOptions {
@@ -7,9 +9,12 @@ export interface TreesOptions {
   /** Show trees closer than this to the view center, in meters. */
   radius: number;
   scene: ThreeModule.Scene;
+  space: GameSpace;
   load: (kind: TreeKind) => Promise<TreeData>;
   bark: BuildingMaterials;
   crowns: BuildingMaterials;
+  /** Moves the crowns. */
+  wind: TreeWind;
   /** A kind of trees has loaded, failed or left the view. */
   onChange: () => void;
 }
@@ -17,6 +22,8 @@ export interface TreesOptions {
 interface Shown {
   near: Vec3[];
   meshes: ThreeModule.InstancedMesh[];
+  /** Around a tree at the origin whose leaves move; null until it has loaded, or if they don't. */
+  rocking: ThreeModule.Sphere | null;
   loading: boolean;
   /** Frees what the meshes use. */
   release: () => void;
@@ -33,12 +40,36 @@ function barkPath({ model }: TreeKind, name: string): string {
  */
 export class Trees {
   private readonly shown = new Map<TreeKind, Shown>();
+  private inView = false;
 
   constructor(private readonly THREE: typeof ThreeModule, private readonly options: TreesOptions) {}
 
   /** Number of kinds being loaded. */
   get pending(): number {
     return [...this.shown.values()].filter(({ loading }) => loading).length;
+  }
+
+  /** Whether leaves that move are in view. */
+  get active(): boolean {
+    return this.inView;
+  }
+
+  /** Advance the wind if the camera sees leaves that move; called before each frame. */
+  update(seconds: number): void {
+    this.inView = [...this.shown.values()].some((shown) => this.seesRocking(shown));
+    if (this.inView) this.options.wind.advance(seconds);
+  }
+
+  private seesRocking({ rocking, meshes, near }: Shown): boolean {
+    // Crowns are hidden until their texture arrives.
+    if (!rocking || !(meshes[1].material as ThreeModule.Material).visible) return false;
+    const { center, radius } = rocking;
+    const sphere = new this.THREE.Sphere(undefined, radius);
+    return near.some(([x, y, z]) => {
+      // The frustum is in the game's coordinates.
+      sphere.center.set(center.x + x, center.y + y, -(center.z + z));
+      return this.options.space.frustum.intersectsSphere(sphere);
+    });
   }
 
   /** Coordinates are in scene space. */
@@ -52,7 +83,7 @@ export class Trees {
         continue;
       }
       if (!shown) {
-        shown = { near, meshes: [], loading: true, release: () => {} };
+        shown = { near, meshes: [], rocking: null, loading: true, release: () => {} };
         this.shown.set(kind, shown);
         void this.load(kind, shown);
       }
@@ -73,10 +104,12 @@ export class Trees {
       const barkTexture = barkPath(kind, data.barkTexture);
       const crown = this.createGeometry(data.crown);
       crown.setAttribute('corner', new this.THREE.BufferAttribute(data.crown.corners, 2));
+      crown.setAttribute('rocking', new this.THREE.BufferAttribute(data.crown.rocking, 3));
       shown.meshes = [
         this.createMesh(this.createGeometry(data.bark), bark.acquire(barkTexture), kind),
         this.createMesh(crown, crowns.acquire(kind.texture), kind),
       ];
+      shown.rocking = this.rockingBounds(data.crown);
       shown.release = () => {
         bark.release(barkTexture);
         crowns.release(kind.texture);
@@ -90,6 +123,15 @@ export class Trees {
       shown.loading = false;
       onChange();
     }
+  }
+
+  private rockingBounds({ positions, corners, rocking }: TreeData['crown']): ThreeModule.Sphere | null {
+    if (!rocking.some((value, i) => i % 3 === 1 && value !== 0)) return null;
+    const sphere = new this.THREE.Box3().setFromArray(positions).getBoundingSphere(new this.THREE.Sphere());
+    let reach = 0;
+    for (let i = 0; i < corners.length; i += 2) reach = Math.max(reach, Math.hypot(corners[i], corners[i + 1]));
+    sphere.radius += reach;
+    return sphere;
   }
 
   private place({ near, meshes }: Shown): void {

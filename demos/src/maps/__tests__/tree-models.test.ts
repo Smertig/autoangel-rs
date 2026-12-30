@@ -24,6 +24,8 @@ describe('buildTree', () => {
   });
   const { barkTexture, bark, crown } = buildTree({
     barkTexture: 'Bark.tga',
+    leafThrow: 0.25,
+    leafFrequency: 0.5,
     branches: triangle(0),
     fronds: triangle(5),
     leaves: {
@@ -31,6 +33,7 @@ describe('buildTree', () => {
       normals: new Float32Array([0, 1, 0]),
       corners: new Float32Array([-1, 1, 1, 1, 1, -1, -1, -1]),
       uvs: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
+      groups: new Uint16Array([2]),
     },
   } as unknown as TreeModel);
 
@@ -39,6 +42,16 @@ describe('buildTree', () => {
     expect([...bark.positions]).toEqual([0, 0, -1, 0, 1, -1, 0, 0, -2]);
     expect(bark.normals[2]).toBe(-1);
     expect([...bark.indices]).toEqual([0, 2, 1]);
+  });
+
+  it('lets the wind turn leaves, all corners at once, but not fronds', () => {
+    const [fronds, leaf] = [crown.rocking.slice(0, 9), crown.rocking.slice(9)];
+    expect([...fronds]).toEqual(Array(9).fill(0));
+    expect(leaf).toHaveLength(4 * 3);
+    for (let i = 0; i < 12; i += 3) {
+      expect(leaf[i]).toBe(leaf[0]);
+      expect([leaf[i + 1], leaf[i + 2]]).toEqual([0.25, 0.5]);
+    }
   });
 
   it('puts leaves after fronds, with all corners at the center', () => {

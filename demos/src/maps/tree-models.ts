@@ -2,6 +2,9 @@ import type { MapScene, TreeModel } from 'autoangel';
 import { normalizePath } from '@shared/util/path';
 import type { TreeData, TreeKind } from './worker-protocol';
 
+/** Between groups of leaves, in radians. In the game it differs from tree to tree. */
+const PHASE_STEP = 2.4;
+
 /** Trees by kind. The game's paths may differ only in case. */
 export function groupTrees({ trees, tree_kinds }: Pick<MapScene, 'trees' | 'tree_kinds'>): TreeKind[] {
   const byPaths = new Map<string, TreeKind>();
@@ -29,6 +32,7 @@ export function buildTree(model: TreeModel): TreeData {
   const { branches, fronds, leaves } = model;
   const centers = leaves.centers;
   const leafNormals = leaves.normals;
+  const { groups } = leaves;
   const numFronds = fronds.positions.length / 3;
   const numLeaves = centers.length / 3;
   const numVertices = numFronds + numLeaves * 4;
@@ -37,6 +41,7 @@ export function buildTree(model: TreeModel): TreeData {
   const normals = new Float32Array(numVertices * 3);
   const uvs = new Float32Array(numVertices * 2);
   const corners = new Float32Array(numVertices * 2);
+  const rocking = new Float32Array(numVertices * 3);
   const indices = new Uint32Array(fronds.indices.length + numLeaves * 6);
   positions.set(fronds.positions);
   normals.set(fronds.normals);
@@ -49,6 +54,7 @@ export function buildTree(model: TreeModel): TreeData {
     for (let vertex = first; vertex < first + 4; vertex++) {
       positions.set(centers.subarray(leaf * 3, leaf * 3 + 3), vertex * 3);
       normals.set(leafNormals.subarray(leaf * 3, leaf * 3 + 3), vertex * 3);
+      rocking.set([groups[leaf] * PHASE_STEP, model.leafThrow, model.leafFrequency], vertex * 3);
     }
     indices.set([0, 1, 2, 0, 2, 3].map((i) => first + i), fronds.indices.length + leaf * 6);
   }
@@ -66,6 +72,6 @@ export function buildTree(model: TreeModel): TreeData {
       uvs: branches.uvs as Float32Array<ArrayBuffer>,
       indices: barkIndices,
     },
-    crown: { positions: mirrorZ(positions), normals: mirrorZ(normals), uvs, corners, indices },
+    crown: { positions: mirrorZ(positions), normals: mirrorZ(normals), uvs, corners, rocking, indices },
   };
 }

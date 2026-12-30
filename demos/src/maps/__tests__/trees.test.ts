@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { BuildingMaterials } from '../building-materials';
+import { GameSpace } from '../game-space';
 import { Trees } from '../trees';
+import { TreeWind } from '../wind';
 import type { TreeData, TreeKind } from '../worker-protocol';
 
 const mesh = () => ({
@@ -9,22 +11,27 @@ const mesh = () => ({
   indices: new Uint16Array([0, 1, 2]),
 });
 const data: TreeData = {
-  barkTexture: 'Oak_Bark.tga', bark: mesh(), crown: { ...mesh(), corners: new Float32Array(6) },
+  barkTexture: 'Oak_Bark.tga', bark: mesh(), 
+  crown: { ...mesh(), corners: new Float32Array(6), rocking: new Float32Array([0, 0.1, 0.3, 0, 0.1, 0.3, 0, 0.1, 0.3]) },
 };
 const kind: TreeKind = {
   model: 'trees/oak/oak.spt', texture: 'trees/oak/leaves.dds', positions: [[0, 1, 0], [50, 2, 0], [500, 3, 0]],
 };
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-function setup(load: (kind: TreeKind) => Promise<TreeData>) {
+function setup(load: (kind: TreeKind) => Promise<TreeData>, shown = kind) {
   const used: string[] = [];
+  const material = new THREE.MeshBasicMaterial();
   const materials = {
-    acquire: (path: string) => { used.push(path); return new THREE.MeshBasicMaterial(); },
+    acquire: (path: string) => { used.push(path); return material; },
     release: (path: string) => { used.splice(used.indexOf(path), 1); },
   } as unknown as BuildingMaterials;
   const scene = new THREE.Scene();
+  const space = new GameSpace(THREE);
+  const wind = new TreeWind();
   const trees = new Trees(THREE, {
-    kinds: [kind], radius: 100, scene, load, bark: materials, crowns: materials, onChange: () => {},
+    space, wind,
+    kinds: [shown], radius: 100, scene, load, bark: materials, crowns: materials, onChange: () => {},
   });
   const heights = () => scene.children.map((child) => {
     const instanced = child as THREE.InstancedMesh;
@@ -34,7 +41,17 @@ function setup(load: (kind: TreeKind) => Promise<TreeData>) {
       return matrix.elements[13];
     });
   });
-  return { trees, used, heights };
+  /** Whether the leaves move that a camera sees from the origin in this direction. */
+  const movesToward = (x: number, z: number) => {
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+    camera.lookAt(x, 0, z);
+    space.look(camera);
+    const phase = wind.uniforms.windPhase.value;
+    trees.update(0.016);
+    expect(wind.uniforms.windPhase.value > phase).toBe(trees.active);
+    return trees.active;
+  };
+  return { trees, used, heights, movesToward, material };
 }
 
 describe('Trees', () => {
@@ -51,6 +68,29 @@ describe('Trees', () => {
     trees.moveTo(480, 0);
     expect(heights()).toEqual([[3], [3]]);
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves leaves only while they are in view', async () => {
+    const far: TreeKind = { ...kind, positions: [[0, 0, 50]] };
+    const { trees, movesToward, material } = setup(async () => data, far);
+    trees.moveTo(0, 0);
+    expect(movesToward(0, 50)).toBe(false); // Not loaded yet.
+    await settle();
+    expect(movesToward(0, 50)).toBe(true);
+    expect(movesToward(0, -50)).toBe(false);
+    material.visible = false; // The texture of the crown is missing.
+    expect(movesToward(0, 50)).toBe(false);
+    material.visible = true;
+    trees.moveTo(9999, 0);
+    expect(movesToward(0, 50)).toBe(false);
+  });
+
+  it('keeps the page still when no leaves can move', async () => {
+    const still = { ...data, crown: { ...data.crown, rocking: new Float32Array(9) } };
+    const { trees, movesToward } = setup(async () => still);
+    trees.moveTo(0, 0);
+    await settle();
+    expect(movesToward(50, 0)).toBe(false);
   });
 
   it('frees a kind that left the view, also before it has loaded', async () => {

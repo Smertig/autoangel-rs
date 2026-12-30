@@ -156,7 +156,11 @@ export interface TreeData {
   barkTexture: string;
   bark: TreeMesh;
   /** Vertices are moved by `corners` to the right and up on the screen. */
-  crown: TreeMesh & { corners: Float32Array<ArrayBuffer> };
+  crown: TreeMesh & {
+    corners: Float32Array<ArrayBuffer>;
+    /** How the wind turns the corners: phase, throw and frequency (see `TreeWind`). */
+    rocking: Float32Array<ArrayBuffer>;
+  };
 }
 
 /** What is being done to open a map. */

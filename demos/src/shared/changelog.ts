@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-30-maps-leaf-wind',
+    date: '2026-12-30',
+    scope: 'maps',
+    title: 'Leaves of trees move in the wind',
+    body: 'Each kind of tree on maps rocks its leaves as far and as fast as in the game.',
+  },
+  {
     id: '2026-12-30-maps-grass-wind',
     date: '2026-12-30',
     scope: 'maps',

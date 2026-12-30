@@ -22,6 +22,7 @@ import { sketchCrowns } from './crown-sketch';
 import { Trees } from './trees';
 import { Water } from './water';
 import type { WaterRect } from './water-rects';
+import { TreeWind } from './wind';
 import type {
   BuildingInfo, BuildingModel, GrassPatch, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
 } from './worker-protocol';
@@ -177,7 +178,8 @@ export class MapWorld {
     this.water = new Water(THREE, this.terrainMaterial, this.fades);
     this.addWater();
     v.isAuxAnimating = () => this.fades.active || this.camera.active || this.gestures.active
-      || (this.grass?.active ?? false) || (this.effects?.active ?? false) || (this.models?.active ?? false);
+      || (this.trees?.active ?? false) || (this.grass?.active ?? false)
+      || (this.effects?.active ?? false) || (this.models?.active ?? false);
     v.onFrameUpdate = () => this.update();
     this.space = new GameSpace(THREE);
     this.scene.onAfterRender = () => this.space.render(v.renderer);
@@ -277,7 +279,9 @@ export class MapWorld {
       },
     };
     const textures = new TextureLoader(THREE, DDSLoader, v.renderer, wasm, pkg);
-    const [materials, crowns] = [sketchBuildings, sketchCrowns].map((sketch) => new BuildingMaterials(
+    const wind = new TreeWind();
+    const sketchTreeCrowns: typeof sketchBuildings = (...args) => sketchCrowns(...args, wind);
+    const [materials, crowns] = [sketchBuildings, sketchTreeCrowns].map((sketch) => new BuildingMaterials(
       THREE, textures, this.terrainMaterial.uniforms as unknown as PaperUniforms, this.fades,
       () => v.requestRender(), sketch,
     ));
@@ -288,6 +292,8 @@ export class MapWorld {
       kinds: map.trees,
       radius: OBJECT_RADIUS,
       scene: this.scene,
+      space: this.space,
+      wind,
       load: async ({ model }) => {
         const data = await pkg.read(model);
         if (!data) throw new Error('The archives have no such file');
@@ -486,6 +492,7 @@ export class MapWorld {
     }
     this.grass?.update(this.camera.object.position, this.viewer.lastDt);
     this.space.look(this.camera.object);
+    this.trees?.update(this.viewer.lastDt);
     this.effects?.update(this.viewer.lastDt);
     this.models?.update(this.viewer.lastDt);
     // The render after this callback updates the camera's matrices.
