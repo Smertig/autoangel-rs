@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
-// Parses maps and building models away from the main thread. Everything it
-// returns is in scene space: the game's left-handed Z is negated.
+// Parses maps and building models away from the main thread. What it returns is
+// in scene space, unless the protocol says otherwise: the game's left-handed Z is negated.
 
 import type { MapScene, WaterArea } from 'autoangel';
 import type { AutoangelModule } from '../types/autoangel';
@@ -84,7 +84,7 @@ class MapReader {
     private readonly trees: TreeKind[],
     private readonly effects: EffectKind[],
     private readonly models: ModelKind[],
-    private readonly areas: Pick<MapScene, 'waters' | 'grass_kinds' | 'grasses'>,
+    private readonly areas: Pick<MapScene, 'waters' | 'grass_kinds' | 'grasses' | 'zones'>,
     /** The most cells that the overview may have along a side. */
     maxCells: number,
   ) {
@@ -146,6 +146,7 @@ class MapReader {
       grass: this.areas.grass_kinds.map((kind) => ({
         model: normalizePath(kind.model_path), range: kind.sight_range, softness: kind.softness,
       })),
+      zones: this.areas.zones,
       water: [],
     };
   }
@@ -409,7 +410,7 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
     case 'buildings': {
       const result = mergeBuildings(request.models, (data) => wasm.parseBmd(data));
       const transfer = result.parts.flatMap((p) => [
-        p.positions.buffer, p.normals.buffer, p.uvs.buffer, p.indices.buffer,
+        p.positions.buffer, p.normals.buffer, p.uvs.buffer, p.colors.buffer, p.indices.buffer,
       ]);
       return { result, transfer };
     }

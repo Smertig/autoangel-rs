@@ -23,6 +23,7 @@ import { Trees } from './trees';
 import { Water } from './water';
 import type { WaterRect } from './water-rects';
 import { TreeWind } from './wind';
+import { Daylight } from './zones';
 import type {
   BuildingInfo, BuildingModel, GrassPatch, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
 } from './worker-protocol';
@@ -34,6 +35,12 @@ const OBJECT_RADIUS = 650;
 const STREAM_STEP = 16;
 /** Colors and the plan follow the arriving relief this often. */
 const RELIEF_REFRESH_MS = 1000;
+/**
+ * Up to the first height above the ground, in meters, the fog is the game's. Above the
+ * second one the map is on paper.
+ */
+const GAME_HEIGHT = 100;
+const PAPER_HEIGHT = 350;
 
 export interface MapSource {
   relief(row: number, col: number): Promise<Float32Array>;
@@ -111,6 +118,8 @@ export class MapWorld {
   private readonly fades: Fades;
   private readonly terrainMaterial: ThreeModule.ShaderMaterial;
   private readonly ground: GroundMaterials;
+  private readonly daylight: Daylight;
+  private readonly mist: ThreeModule.Color;
   private readonly water: Water;
   private waterLoading = true;
   /** Settles after loading, whether water was loaded or not. */
@@ -152,8 +161,9 @@ export class MapWorld {
     v.renderer.setPixelRatio(pixelRatio);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color();
+    this.mist = new THREE.Color();
     this.scene.fog = new THREE.Fog(0);
+    this.scene.background = this.scene.fog.color;
     const sun = new THREE.Vector3(-0.64, 0.78, -0.42).normalize();
     const light = new THREE.DirectionalLight('#fff0d0', 2.6);
     light.position.copy(sun);
@@ -175,10 +185,11 @@ export class MapWorld {
     );
     this.fades = new Fades(reducedMotion);
     this.backdrop = new Backdrop(THREE, map, this.terrainMaterial, this.scene);
-    this.water = new Water(THREE, this.terrainMaterial, this.fades);
+    this.daylight = new Daylight(THREE, map.zones);
+    this.water = new Water(THREE, this.terrainMaterial, this.daylight.uniforms, this.fades);
     this.addWater();
     v.isAuxAnimating = () => this.fades.active || this.camera.active || this.gestures.active
-      || (this.trees?.active ?? false) || (this.grass?.active ?? false)
+      || (this.trees?.active ?? false) || (this.grass?.active ?? false) || this.daylight.active
       || (this.effects?.active ?? false) || (this.models?.active ?? false);
     v.onFrameUpdate = () => this.update();
     this.space = new GameSpace(THREE);
@@ -281,13 +292,17 @@ export class MapWorld {
     const textures = new TextureLoader(THREE, DDSLoader, v.renderer, wasm, pkg);
     const wind = new TreeWind();
     const sketchTreeCrowns: typeof sketchBuildings = (...args) => sketchCrowns(...args, wind);
-    const [materials, crowns] = [sketchBuildings, sketchTreeCrowns].map((sketch) => new BuildingMaterials(
-      THREE, textures, this.terrainMaterial.uniforms as unknown as PaperUniforms, this.fades,
-      () => v.requestRender(), sketch,
+    const [materials, bark, crowns] = [
+      { sketch: sketchBuildings, baked: true },
+      { sketch: sketchBuildings, baked: false },
+      { sketch: sketchTreeCrowns, baked: false },
+    ].map((options) => new BuildingMaterials(
+      THREE, textures, this.terrainMaterial.uniforms as unknown as PaperUniforms, this.daylight.uniforms, this.fades,
+      () => v.requestRender(), options,
     ));
     this.ground.start(textures);
     void this.waterLoaded.then(() => this.water.loadTexture(textures)).then(() => v.requestRender());
-    this.materials = [materials, crowns];
+    this.materials = [materials, bark, crowns];
     this.trees = new Trees(THREE, {
       kinds: map.trees,
       radius: OBJECT_RADIUS,
@@ -299,7 +314,7 @@ export class MapWorld {
         if (!data) throw new Error('The archives have no such file');
         return source.growTree(data);
       },
-      bark: materials,
+      bark,
       crowns,
       onChange: () => v.requestRender(),
     });
@@ -317,7 +332,8 @@ export class MapWorld {
       space: this.space, kinds: map.effects, wasm, pkg, onChange: () => v.requestRender(),
     });
     this.models = new Models(THREE, {
-      scene: this.scene, space: this.space, kinds: map.models, wasm, pkg, onChange: () => v.requestRender(),
+      scene: this.scene, space: this.space, light: this.daylight.uniforms, kinds: map.models, wasm, pkg,
+      onChange: () => v.requestRender(),
     });
     const byBlock = new Map<number, BuildingInfo[]>();
     const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(value)));
@@ -372,9 +388,7 @@ export class MapWorld {
   }
 
   setTheme(theme: Theme): void {
-    const mist = PALETTES[theme].mist;
-    (this.scene.background as ThreeModule.Color).set(mist);
-    this.scene.fog!.color.set(mist);
+    this.mist.set(PALETTES[theme].mist);
     setTerrainTheme(this.THREE, this.terrainMaterial, theme);
     this.water.setTheme(theme);
     this.viewer.requestRender();
@@ -473,10 +487,7 @@ export class MapWorld {
     this.fades.update(this.viewer.lastDt);
 
     const [x, , z] = this.camera.view.target;
-    const distance = this.camera.focusDistance;
-    const fog = this.scene.fog as ThreeModule.Fog;
-    fog.near = 900 + distance * 2;
-    fog.far = 4500 + distance * 4;
+    this.updateAir();
 
     if (this.relief.pending > 0) {
       const { x: left, z: top } = this.camera.destination;
@@ -501,6 +512,21 @@ export class MapWorld {
       for (const materials of this.materials) materials.loadRest();
       this.options.onFrame();
     });
+  }
+
+  /** Light and fog: as in the game near the ground, but high above it the drawn map has to be seen. */
+  private updateAir(): void {
+    const { smoothstep, lerp } = this.THREE.MathUtils;
+    const { camera, daylight, viewer: { lastDt } } = this;
+    daylight.update(camera.object.position.toArray(), lastDt);
+    const { height, focusDistance } = camera;
+    const paper = daylight.zone ? smoothstep(height, GAME_HEIGHT, PAPER_HEIGHT) : 1;
+    const fog = this.scene.fog as ThreeModule.Fog;
+    // The game's camera is always near the ground. From higher up its fog would hide what is below.
+    fog.near = lerp(daylight.fog.start + 4 * height, 900 + focusDistance * 2, paper);
+    fog.far = lerp(daylight.fog.end + 8 * height, 4500 + focusDistance * 4, paper);
+    const { r, g, b } = daylight.uniforms.haze.value;
+    fog.color.setRGB(r, g, b, this.THREE.SRGBColorSpace).lerp(this.mist, paper);
   }
 
   private addWater(): void {
@@ -578,6 +604,7 @@ export class MapWorld {
       geometry.setAttribute('position', new THREE.BufferAttribute(part.positions, 3));
       geometry.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3));
       geometry.setAttribute('uv', new THREE.BufferAttribute(part.uvs, 2));
+      geometry.setAttribute('color', new THREE.BufferAttribute(part.colors, 3, true));
       geometry.setIndex(new THREE.BufferAttribute(part.indices, 1));
       const mesh = new THREE.Mesh(geometry, materials.acquire(part.texture) as ThreeModule.Material);
       mesh.userData.owners = part.owners;

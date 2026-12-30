@@ -14,6 +14,8 @@ import { type GameSpace, placeMatrix } from './game-space';
 import { modelBounds } from './model-bounds';
 import { distanceTo, NearFiles, VIEW_DISTANCE } from './near-files';
 import type { ModelKind, ModelPlace } from './worker-protocol';
+import { lightByZone } from './zone-light';
+import type { LightUniforms } from './zones';
 
 /** The game plays it when a model lacks the action that the map names. */
 const DEFAULT_ACTION = '休闲';
@@ -65,6 +67,7 @@ interface ModelFile {
 export interface ModelsOptions {
   scene: ThreeModule.Scene;
   space: GameSpace;
+  light: LightUniforms;
   kinds: ModelKind[];
   wasm: AutoangelModule;
   pkg: PackageView;
@@ -159,7 +162,9 @@ export class Models {
         const loaded = model.clips.get(clip);
         return loaded ? [{ clip: loaded, loops }] : [];
       });
-      const bounds = modelBounds(this.THREE, model.instantiate(), steps.map(({ clip }) => clip));
+      const sample = model.instantiate();
+      this.light(sample);
+      const bounds = modelBounds(this.THREE, sample, steps.map(({ clip }) => clip));
       return {
         model, assets, coGfx,
         action: { ...action, steps },
@@ -174,6 +179,19 @@ export class Models {
       loading[1].then(disposePreloaded, () => {});
       throw e;
     }
+  }
+
+  /** Copies of a model share its materials. */
+  private light(model: ThreeModule.Object3D): void {
+    model.traverse((object) => {
+      if (!(object as ThreeModule.Mesh).isMesh) return;
+      const material = (object as ThreeModule.Mesh).material as ThreeModule.Material;
+      const patch = material.onBeforeCompile;
+      material.onBeforeCompile = (shader, renderer) => {
+        patch.call(material, shader, renderer);
+        lightByZone(shader, this.options.light, 1);
+      };
+    });
   }
 
   private start({ model, action, coGfx, assets }: ModelFile, { matrix }: Model): Playing {

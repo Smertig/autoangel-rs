@@ -1,6 +1,7 @@
 import type * as ThreeModule from 'three';
 import { sketchBuildings, type PaperUniforms } from './building-sketch';
 import type { TreeWind } from './wind';
+import type { LightUniforms } from './zones';
 
 /** Texels more transparent than this are holes, as in the game. */
 const ALPHA_TEST = 84 / 255;
@@ -10,9 +11,10 @@ export function sketchCrowns(
   material: ThreeModule.MeshLambertMaterial,
   paper: PaperUniforms,
   textured: ThreeModule.IUniform<number>,
+  light: LightUniforms,
   wind: TreeWind,
 ): void {
-  sketchBuildings(material, paper, textured);
+  sketchBuildings(material, paper, textured, light);
   // Without the texture leaves would be rectangles.
   material.visible = false;
   const sketch = material.onBeforeCompile;

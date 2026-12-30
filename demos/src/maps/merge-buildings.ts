@@ -57,6 +57,7 @@ export function mergeBuildings(
     const positions = new Float32Array(numVertices * 3);
     const normals = new Float32Array(numVertices * 3);
     const uvs = new Float32Array(numVertices * 2);
+    const colors = new Uint8Array(numVertices * 3);
     const indices = new Uint32Array(numIndices);
     const owners: MergedPart['owners'] = [];
 
@@ -89,9 +90,11 @@ export function mergeBuildings(
           box.max[k] = Math.max(box.max[k], value);
         }
         uvs.set(mesh.uvs[i], vertex * 2);
+        const color = mesh.day_colors[i];
+        colors.set([color >> 16, color >> 8, color], vertex * 3);
       }
     }
-    return { texture, positions, normals, uvs, indices, owners };
+    return { texture, positions, normals, uvs, colors, indices, owners };
   });
 
   return { parts, boxes: [...boxes.values()], errors };

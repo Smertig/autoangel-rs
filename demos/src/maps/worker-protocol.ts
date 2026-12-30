@@ -1,3 +1,4 @@
+import type { Zone } from 'autoangel';
 import type { MapFiles } from './client-files';
 import type { WaterRect } from './water-rects';
 
@@ -94,6 +95,8 @@ export interface MapOverview {
   effects: EffectKind[];
   models: ModelKind[];
   grass: GrassKind[];
+  /** In the game's coordinates. */
+  zones: Zone[];
   /** Empty until it is loaded. */
   water: WaterRect[];
 }
@@ -127,6 +130,8 @@ export interface MergedPart {
   positions: Float32Array<ArrayBuffer>;
   normals: Float32Array<ArrayBuffer>;
   uvs: Float32Array<ArrayBuffer>;
+  /** RGB of the baked daylight, half as bright as it is. */
+  colors: Uint8Array<ArrayBuffer>;
   indices: Uint32Array<ArrayBuffer>;
   /** Which building the triangles belong to, by the first triangle, ascending. */
   owners: Array<{ firstTriangle: number; id: number }>;

@@ -1,16 +1,19 @@
 import type * as ThreeModule from 'three';
 import type { Fades } from './fades';
-import { sketchBuildings, type PaperUniforms } from './building-sketch';
+import type { PaperUniforms, sketchBuildings } from './building-sketch';
 import { RefCache } from './ref-cache';
 import type { TextureLoader } from './texture-loader';
+import type { LightUniforms } from './zones';
 
 /** Materials of buildings and trees by texture path, kept while something uses them. */
 export class BuildingMaterials {
   private readonly materials = new RefCache<ThreeModule.MeshLambertMaterial>(
     (path) => {
-      const material = new this.THREE.MeshLambertMaterial({ side: this.THREE.DoubleSide });
+      const material = new this.THREE.MeshLambertMaterial({
+        side: this.THREE.DoubleSide, vertexColors: this.options.baked,
+      });
       const textured = { value: 0 };
-      this.sketch(material, this.paper, textured);
+      this.options.sketch(material, this.paper, textured, this.light);
       this.waiting.set(material, () => this.loadTexture(path, material, textured));
       material.onBeforeRender = () => this.startLoading(material);
       return material;
@@ -30,10 +33,15 @@ export class BuildingMaterials {
     private readonly textures: TextureLoader,
     /** Uniforms of the terrain with the colors of the theme. */
     private readonly paper: PaperUniforms,
+    private readonly light: LightUniforms,
     private readonly fades: Fades,
     /** A texture has loaded or failed. */
     private readonly onLoad: () => void,
-    private readonly sketch = sketchBuildings,
+    private readonly options: {
+      sketch: typeof sketchBuildings;
+      /** Whether the light is in the colors of vertices. */
+      baked: boolean;
+    },
   ) {}
 
   /** Number of textures still to be loaded. */

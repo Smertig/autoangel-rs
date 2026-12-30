@@ -8,7 +8,8 @@ import type { MapOverview } from '../worker-protocol';
 function emptyMap(): MapOverview {
   return {
     width: 40, length: 20, blockSize: 20, blockRows: 1, blockCols: 2, groundBlocks: 1, reliefBlocks: 1,
-    rows: 3, cols: 5, heights: new Float32Array(15).fill(NaN), buildings: [], trees: [], effects: [], models: [], grass: [], water: [],
+    rows: 3, cols: 5, heights: new Float32Array(15).fill(NaN), buildings: [], trees: [], effects: [], models: [], grass: [],
+    zones: [], water: [],
   };
 }
 
