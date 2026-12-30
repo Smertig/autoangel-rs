@@ -402,7 +402,7 @@ export async function startRelayHost(opts: StartRelayHostOptions): Promise<Share
       if (closed || ws.readyState !== openState) return;
       try {
         ws.send(JSON.stringify({ t: 'manifest_changed' }));
-        emitActivity({ action: 'manifest_changed', target: 'package list' });
+        emitActivity({ action: 'manifest_changed' });
       } catch {
         // Socket may be closing.
       }
@@ -417,6 +417,23 @@ export async function startRelayHost(opts: StartRelayHostOptions): Promise<Share
   };
 }
 
+/** Address at which the relay passes a request on to the host. */
+export function relayRequestUrl(
+  relayUrl: string,
+  roomCode: string,
+  op: string,
+  query?: Record<string, string>,
+  guestId?: string,
+): string {
+  const { httpBase } = normalizeRelayUrl(relayUrl);
+  const params = new URLSearchParams(query);
+  // A query parameter rather than a header: relays forward the query to the host verbatim,
+  // and a custom header would need CORS preflight support from the relay.
+  if (guestId) params.set(GUEST_ID_PARAM, guestId);
+  const qs = params.size > 0 ? `?${params.toString()}` : '';
+  return `${httpBase}/room/${encodeURIComponent(roomCode)}/r/${encodeURIComponent(op)}${qs}`;
+}
+
 /** Issue a standard HTTP GET request to the host through the relay Worker. */
 export async function fetchRelay(
   relayUrl: string,
@@ -425,23 +442,48 @@ export async function fetchRelay(
   query?: Record<string, string>,
   opts?: { signal?: AbortSignal; fetchImpl?: typeof fetch; guestId?: string },
 ): Promise<Response> {
-  const { httpBase } = normalizeRelayUrl(relayUrl);
-  const params = new URLSearchParams(query);
-  // A query parameter rather than a header: relays forward the query to the host verbatim,
-  // and a custom header would need CORS preflight support from the relay.
-  if (opts?.guestId) params.set(GUEST_ID_PARAM, opts.guestId);
-  const qs = params.size > 0 ? `?${params.toString()}` : '';
   const fetchFn = opts?.fetchImpl ?? fetch;
-  const res = await fetchFn(
-    `${httpBase}/room/${encodeURIComponent(roomCode)}/r/${encodeURIComponent(op)}${qs}`,
-    { signal: opts?.signal },
-  );
+  const res = await fetchFn(relayRequestUrl(relayUrl, roomCode, op, query, opts?.guestId), {
+    signal: opts?.signal,
+  });
   if (!res.ok) {
     const errMsg = decodeErrorHeader(res.headers.get('X-Share-Error'), `HTTP ${res.status}`);
     if (res.status === 410) throw new RelayOfflineError(errMsg);
     throw new RelayError(res.status, errMsg);
   }
   return res;
+}
+
+/** Header the share relay sets to the host reply's length; absent with older relays. */
+export function responseSize(res: Response): number | null {
+  const raw = res.headers.get('X-Share-Size');
+  if (raw === null || !/^\d+$/.test(raw)) return null;
+  return Number(raw);
+}
+
+/** Read the whole body, reporting how many bytes have arrived. */
+export async function readBody(
+  res: Response,
+  onChunk: (received: number) => void,
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (!res.body) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    received += value.byteLength;
+    onChunk(received);
+  }
+  const out = new Uint8Array(received);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
 }
 
 export interface RelayEventHandlers {

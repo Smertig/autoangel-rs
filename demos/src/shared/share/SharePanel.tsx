@@ -9,6 +9,8 @@ import styles from './SharePanel.module.css';
 
 export interface SharePanelProps {
   share: ShareHostState;
+  /** What the page shares, for its texts. */
+  what?: string;
   canStart?: boolean;
   disabledHint?: string;
   /** Names of what is currently shared (e.g. open packages), listed in the popover. */
@@ -36,7 +38,7 @@ function formatTime(ts: number): string {
 function describeActivity(entry: ShareActivityEntry): { text: string; meta?: string } {
   switch (entry.action) {
     case 'manifest_changed':
-      return { text: 'notified guests of updated package list' };
+      return { text: 'notified guests of changes' };
     case 'cancelled':
       return { text: 'cancelled request' };
     case 'guest_joined':
@@ -150,6 +152,7 @@ function LogMessage({ entry }: { entry: ShareActivityEntry }) {
 
 export function SharePanel({
   share,
+  what = 'archives',
   canStart = true,
   disabledHint,
   sharedItems,
@@ -277,7 +280,7 @@ export function SharePanel({
         type="button"
         className={toggleClass}
         onClick={() => setOpen((v) => !v)}
-        title="Share open archives via read-only link"
+        title={`Share open ${what} via read-only link`}
         aria-expanded={open}
         data-testid="share-toggle"
       >
@@ -314,7 +317,7 @@ export function SharePanel({
           {!isActive && (
             <div className={styles.idleBody}>
               <p className={styles.desc}>
-                Share open archives read-only via a relayed HTTPS link.
+                Share open {what} read-only via a relayed HTTPS link.
               </p>
               {!canStart && disabledHint && (
                 <p className={styles.hint}>{disabledHint}</p>
@@ -479,12 +482,12 @@ export function SharePanel({
       >
         <div className={styles.modalBody}>
           <h2 id="share-warning-title" className={styles.modalTitle}>
-            Start archive sharing?
+            Start sharing?
           </h2>
           <ul className={styles.warningList}>
             <li>
               Anyone with the invite link can read and save all files from currently open
-              archives — as well as any archives you open while sharing is active
+              {what} — as well as any {what} you open while sharing is active
               (read-only) — until you stop sharing or close this tab.
             </li>
             <li>

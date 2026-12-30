@@ -1,6 +1,7 @@
 /** Guest-side tracking of file downloads through the share relay. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { readBody, responseSize } from '@shared/share/relay';
 
 export interface Transfer {
   id: number;
@@ -32,34 +33,6 @@ const EMPTY: TransferState = { active: [], recent: [], totalFiles: 0, totalBytes
 
 function isAbort(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError';
-}
-
-/** Header the share relay sets to the host reply's length; absent with older relays. */
-function responseSize(res: Response): number | null {
-  const raw = res.headers.get('X-Share-Size');
-  if (raw === null || !/^\d+$/.test(raw)) return null;
-  return Number(raw);
-}
-
-async function readBody(res: Response, onChunk: (received: number) => void): Promise<Uint8Array> {
-  if (!res.body) return new Uint8Array(await res.arrayBuffer());
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    received += value.byteLength;
-    onChunk(received);
-  }
-  const out = new Uint8Array(received);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
 }
 
 export interface TransferTracker {
