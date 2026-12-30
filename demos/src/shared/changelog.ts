@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-31-maps-zones',
+    date: '2026-12-31',
+    scope: 'maps',
+    title: 'Light, fog and sky of the game on maps',
+    body: 'Each part of a map has its own near the ground; from high above, the map is still on paper.',
+  },
+  {
     id: '2026-12-30-maps-leaf-wind',
     date: '2026-12-30',
     scope: 'maps',
