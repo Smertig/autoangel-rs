@@ -104,7 +104,7 @@ function waterLevels({ width, length, rows, cols, water }: MapOverview): Float32
 }
 
 /** Draw what is loaded from above: tinted heights, water, shaded slopes, contours, buildings. */
-export function drawRelief(canvas: HTMLCanvasElement, map: MapOverview, theme: Theme): void {
+export function drawRelief(canvas: HTMLCanvasElement | OffscreenCanvas, map: MapOverview, theme: Theme): void {
   const { rows, cols, heights } = map;
   const palette = PALETTES[theme];
   const ramp = palette.ramp.map(rgb);
@@ -117,7 +117,7 @@ export function drawRelief(canvas: HTMLCanvasElement, map: MapOverview, theme: T
 
   canvas.width = cols - 1;
   canvas.height = rows - 1;
-  const context = canvas.getContext('2d')!;
+  const context = canvas.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
   const image = context.createImageData(canvas.width, canvas.height);
   let out = 0;
   for (let r = 0; r < rows - 1; r++) {

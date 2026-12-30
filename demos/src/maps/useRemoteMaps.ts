@@ -3,13 +3,15 @@ import { reconnectDelayMs } from '@shared/share/backoff';
 import { generateGuestId, subscribeRelayEvents } from '@shared/share/relay';
 import type { PackageView } from '@shared/package';
 import type { MapFiles } from './client-files';
+import type { LoadPreview } from './previews';
 import {
-  createRemotePackage, fetchManifest, remoteMaps, type ArchivesState, type MapsManifest,
+  createRemotePackage, fetchManifest, remoteMaps, remotePreviews, type ArchivesState, type MapsManifest,
 } from './share';
 
 export interface RemoteMaps {
   /** Null until the host has answered. */
   maps: Map<string, MapFiles> | null;
+  loadPreview: LoadPreview;
   pkg: PackageView;
   archives: ArchivesState;
   /** Why there is no connection now; it is retried by itself. */
@@ -71,6 +73,8 @@ export function useRemoteMaps(relayUrl: string, roomCode: string, guestName: str
     () => (mapsKey === null ? null : remoteMaps(room, JSON.parse(mapsKey))),
     [room, mapsKey],
   );
+  // A new list means other files, so earlier previews do not apply.
+  const loadPreview = useMemo(() => remotePreviews(room), [room, mapsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const pkg = useMemo(() => createRemotePackage(room), [room]);
-  return { maps, pkg, archives: manifest?.archives ?? { ready: false, error: null }, error };
+  return { maps, loadPreview, pkg, archives: manifest?.archives ?? { ready: false, error: null }, error };
 }

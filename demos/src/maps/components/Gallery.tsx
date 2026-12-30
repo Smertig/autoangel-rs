@@ -1,44 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CallWorker } from '../App';
-import type { MapFiles } from '../client-files';
 import { formatLocation } from '../location';
-import { drawRelief } from '../relief';
+import type { LoadPreview, MapPreview } from '../previews';
 import { LoadingRelief } from './LoadingRelief';
 import { useTheme } from '../useTheme';
-import type { LoadProgress, MapOverview } from '../worker-protocol';
+import type { LoadProgress } from '../worker-protocol';
 import styles from './Gallery.module.css';
 
-const PREVIEW_CELLS = 256;
 /** Shown before the dungeons and other small maps. */
 const MAIN_MAPS = ['world', 'login'];
 
 interface GalleryProps {
-  maps: Map<string, MapFiles>;
-  /** Already requested previews by map name; the gallery adds to it. */
-  previews: Map<string, Promise<MapOverview>>;
-  call: CallWorker;
+  /** Names of the maps. */
+  maps: string[];
+  loadPreview: LoadPreview;
   /** Absent when the maps do not come from a folder. */
   onChangeFolder?: () => void;
   error: string | null;
 }
 
-export function Gallery({ maps, previews, call, onChangeFolder, error }: GalleryProps) {
+export function Gallery({ maps, loadPreview, onChangeFolder, error }: GalleryProps) {
   const [filter, setFilter] = useState('');
   const names = [
-    ...MAIN_MAPS.filter((name) => maps.has(name)),
-    ...[...maps.keys()].filter((name) => !MAIN_MAPS.includes(name)),
+    ...MAIN_MAPS.filter((name) => maps.includes(name)),
+    ...maps.filter((name) => !MAIN_MAPS.includes(name)),
   ].filter((name) => name.includes(filter.trim().toLowerCase()));
-
-  function preview(name: string, onProgress: (progress: LoadProgress) => void): Promise<MapOverview> {
-    let result = previews.get(name);
-    if (!result) {
-      result = call<MapOverview>(
-        { type: 'preview', name, files: maps.get(name)!, maxCells: PREVIEW_CELLS }, [], onProgress,
-      );
-      previews.set(name, result);
-    }
-    return result;
-  }
 
   return (
     <main className={styles.gallery}>
@@ -56,7 +41,7 @@ export function Gallery({ maps, previews, call, onChangeFolder, error }: Gallery
       {error && <p className={styles.error} role="alert">{error}</p>}
       {names.length === 0 && <p>No maps match “{filter}”.</p>}
       <ul>
-        {names.map((name) => <Entry key={name} name={name} preview={preview} />)}
+        {names.map((name) => <Entry key={name} name={name} loadPreview={loadPreview} />)}
       </ul>
     </main>
   );
@@ -64,36 +49,47 @@ export function Gallery({ maps, previews, call, onChangeFolder, error }: Gallery
 
 interface EntryProps {
   name: string;
-  preview: (name: string, onProgress: (progress: LoadProgress) => void) => Promise<MapOverview>;
+  loadPreview: LoadPreview;
 }
 
-function Entry({ name, preview }: EntryProps) {
+function Entry({ name, loadPreview }: EntryProps) {
   const theme = useTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [map, setMap] = useState<MapOverview | null>(null);
+  const [seen, setSeen] = useState(false);
+  const [map, setMap] = useState<MapPreview | null>(null);
   const [failed, setFailed] = useState(false);
   const [progress, setProgress] = useState<LoadProgress | null>(null);
 
   useEffect(() => {
-    let active = true;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       observer.disconnect();
-      preview(name, setProgress).then(
-        (result) => { if (active) setMap(result); },
-        (e) => {
-          console.warn(`[maps] Preview of ${name} failed:`, e);
-          if (active) setFailed(true);
-        },
-      );
+      setSeen(true);
     });
     observer.observe(canvasRef.current!);
-    return () => { active = false; observer.disconnect(); };
-  }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
-    if (map) drawRelief(canvasRef.current!, map, theme);
-  }, [map, theme]);
+    if (!seen) return;
+    let active = true;
+    loadPreview(name, theme, setProgress).then(
+      (preview) => {
+        if (!active) return;
+        const canvas = canvasRef.current!;
+        canvas.width = preview.picture.width;
+        canvas.height = preview.picture.height;
+        canvas.getContext('2d')!.drawImage(preview.picture, 0, 0);
+        setFailed(false);
+        setMap(preview);
+      },
+      (e) => {
+        console.warn(`[maps] Preview of ${name} failed:`, e);
+        if (active) setFailed(true);
+      },
+    );
+    return () => { active = false; };
+  }, [seen, name, theme, loadPreview]);
 
   const km = (meters: number) => Number((meters / 1000).toFixed(1));
   return (
