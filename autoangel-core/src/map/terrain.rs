@@ -1,10 +1,9 @@
-use super::{read_f32, read_u16, read_u32, read_version};
+use super::{read_f32, read_u16, read_u32, read_version, square, unpack};
 use crate::model::bindable;
 use crate::model::common::{read_astring, read_count};
 use crate::util::data_source::{DataReader, DataSource};
 use eyre::{Result, WrapErr, eyre};
 use macro_rules_attribute::apply;
-use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
 use std::f32::consts::TAU;
 
 const TERRAIN_HEADER_SIZE: u64 = 140;
@@ -33,6 +32,8 @@ pub struct Terrain {
     pub sub_terrain_names: Vec<String>,
     /// Blocks along a sub-terrain's side.
     pub sub_terrain_blocks: usize,
+    /// Blocks along a mask area's side. Ground textures and light are stored by mask areas.
+    pub mask_blocks: usize,
     pub textures: Vec<String>,
 }
 
@@ -68,6 +69,7 @@ impl Terrain {
             block_cols: read_count(data, 32).await?,
             sub_terrain_names: read_strings(data, names_offset, num_sub_terrains).await?,
             sub_terrain_blocks: sub_terrain_grid / block_grid,
+            mask_blocks: read_count(data, 44).await?,
             textures: read_strings(data, textures_offset, num_textures).await?,
         })
     }
@@ -160,7 +162,7 @@ impl<R: DataReader> TerrainBlocks<R> {
             .offsets
             .get(index)
             .ok_or_else(|| eyre!("t2bk: no block {index}"))?;
-        self.read_at(offset as u64, (block_grid + 1).pow(2))
+        self.read_at(offset as u64, square(block_grid.saturating_add(1))?)
             .await
             .wrap_err_with(|| format!("t2bk: block {index}"))
     }
@@ -253,19 +255,6 @@ impl<R: DataReader> TerrainBlocks<R> {
     }
 }
 
-fn unpack(bytes: Vec<u8>, zipped: bool, size: usize) -> Result<Vec<u8>> {
-    let bytes = if zipped {
-        decompress_to_vec_zlib_with_limit(&bytes, size)
-            .map_err(|e| eyre!("Failed to decompress: {e}"))?
-    } else {
-        bytes
-    };
-    if bytes.len() != size {
-        eyre::bail!("Expected {size} bytes, got {}", bytes.len());
-    }
-    Ok(bytes)
-}
-
 fn floats(bytes: &[u8]) -> Vec<f32> {
     let (chunks, _) = bytes.as_chunks();
     chunks.iter().map(|&b| f32::from_le_bytes(b)).collect()
@@ -310,6 +299,7 @@ mod tests {
         assert_eq!((terrain.width, terrain.length), (2048.0, 1024.0));
         assert_eq!((terrain.block_rows, terrain.block_cols), (16, 32));
         assert_eq!((terrain.block_grid, terrain.sub_terrain_blocks), (32, 16));
+        assert_eq!(terrain.mask_blocks, 4);
         assert_eq!(terrain.textures, ["a.dds", "b.dds"]);
         assert_eq!(terrain.sub_terrain_names, ["map_1", "map_2"]);
 
