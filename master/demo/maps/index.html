@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Map Viewer</title>
+  <script>!function(){var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');if(t==='dark')document.documentElement.setAttribute('data-theme','dark')}()</script>
+  <style>
+    html { background: #fffdf5; }
+    html[data-theme="dark"] { background: #18272e; }
+    #boot-progress { position: fixed; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; z-index: 9999; pointer-events: none; }
+    #boot-progress::after { content: ''; position: absolute; top: 0; bottom: 0; width: 60%; left: -60%; background: linear-gradient(90deg, transparent, #ae3925, transparent); animation: boot-slide 1.1s linear infinite; }
+    html[data-theme="dark"] #boot-progress::after { background: linear-gradient(90deg, transparent, #ff8970, transparent); }
+    @keyframes boot-slide { to { left: 100%; } }
+  </style>
+
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170/examples/jsm/"}}</script>
+  <script type="module" crossorigin src="../assets/maps-BvJMd5im.js"></script>
+  <link rel="modulepreload" crossorigin href="../assets/NavBar-4fOheN5d.js">
+  <link rel="modulepreload" crossorigin href="../assets/useWorkerInit-D2Z47Jv9.js">
+  <link rel="modulepreload" crossorigin href="../assets/path-D9cf2nW3.js">
+  <link rel="modulepreload" crossorigin href="../assets/package-BSZGmLpU.js">
+  <link rel="modulepreload" crossorigin href="../assets/usePackageView-BcOezpEh.js">
+  <link rel="modulepreload" crossorigin href="../assets/texture-DEvJGRQH.js">
+  <link rel="stylesheet" crossorigin href="../assets/NavBar-UtGckWkz.css">
+  <link rel="stylesheet" crossorigin href="../assets/usePackageView-R1hn3cgK.css">
+  <link rel="stylesheet" crossorigin href="../assets/path-DZK-V9mt.css">
+  <link rel="stylesheet" crossorigin href="../assets/maps-BKc_J-qi.css">
+</head>
+<body>
+  <div id="app"><div id="boot-progress"></div></div>
+</body>
+</html>
