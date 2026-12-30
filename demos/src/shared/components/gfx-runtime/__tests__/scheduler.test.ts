@@ -44,6 +44,29 @@ describe('createGfxEventScheduler', () => {
     expect(spawn).toHaveBeenCalledTimes(2);
   });
 
+  it('refires an event at the very start of a loop that begins in the middle', () => {
+    const spawn = vi.fn(() => ({ root: new THREE.Group(), tick() {}, dispose() {}, finished: () => true }));
+    const s = createGfxEventScheduler({
+      events: [fakeEvent({ startTime: 1333 })], spawn, bones: [], sceneRoot: new THREE.Group(),
+    });
+    s.tickToClipTime(2);
+    s.tickRuntimes(0.016);
+    s.onLoop(4 / 3);
+    s.tickToClipTime(1.4);
+    expect(spawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('refires only later events after a loop that begins in the middle', () => {
+    const spawn = vi.fn((_: AnimEvent) => ({ root: new THREE.Group(), tick() {}, dispose() {}, finished: () => true }));
+    const events = [fakeEvent({ startTime: 500 }), fakeEvent({ startTime: 1500 })];
+    const s = createGfxEventScheduler({ events, spawn, bones: [], sceneRoot: new THREE.Group() });
+    s.tickToClipTime(2);
+    s.tickRuntimes(0.016);
+    s.onLoop(1);
+    s.tickToClipTime(2);
+    expect(spawn.mock.calls.map(([event]) => event.startTime)).toEqual([500, 1500, 1500]);
+  });
+
   /** Plays an effect at 0.5 s of a one-second clip. */
   function loopEffect() {
     const event = fakeEvent();

@@ -1,5 +1,5 @@
 // A tiny client folder with one map, built from scratch: a hill with two buildings
-// in a sea, and an effect in the air.
+// in a sea, an effect and an animated model in the air.
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
@@ -9,6 +9,8 @@ const BLOCK_SIZE = 64;
 const SIZE = BLOCKS * BLOCK_SIZE;
 /** Where `glow.gfx` is, in the game's coordinates. */
 export const EFFECT = [30, 110, 40] as const;
+/** Where the feet of `npc.ecm` are, which looks along -Z. */
+export const MODEL = [-30, 110, 40] as const;
 
 class Bytes {
   private readonly parts: Buffer[] = [];
@@ -86,13 +88,14 @@ function scene(models: string[]): [ecwld: Buffer, ecbsd: Buffer] {
     return [i + 1, offset];
   });
   const effect = new Bytes().u32(1).f32(1, ...EFFECT, 0, 0, 1, 0, 1, 0, 1).u32(2).f32(1).u32(1).string('glow.gfx').build();
+  const model = new Bytes().u32(2).f32(...MODEL, 0, 0, -1, 0, 1, 0).string('Models\\npc.ecm').string('stand').build();
   const headerSize = 116;
   const list = new Bytes()
     .u32(0x45435744, 12).f32(SIZE, SIZE, BLOCK_SIZE).u32(GRID, 1, BLOCKS, BLOCKS)
     .padTo(headerSize)
     .u32(headerSize + 4)
-    .u32(0, 0, 1, 0, models.length, 0, 1, 0, 0, 0, 0, 1, water, ...refs)
-    .raw(effect);
+    .u32(0, 0, 1, 0, models.length, 0, 1, 1, 0, 0, 0, 1, water, ...refs)
+    .raw(effect).raw(model);
   return [list.build(), placed.build()];
 }
 

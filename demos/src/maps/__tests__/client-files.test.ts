@@ -36,7 +36,7 @@ describe('findClientFiles', () => {
 
   it('takes only the archives maps need, with their parts', () => {
     const { packages } = findClientFiles(
-      ['litmodels.pck', 'litmodels.pkx', 'Building.pck', 'trees.pck', 'models.pck', 'gfx.pck'].map((name) =>
+      ['litmodels.pck', 'litmodels.pkx', 'Building.pck', 'trees.pck', 'models.pck', 'gfx.pck', 'shaders.pck'].map((name) =>
         file(`element/${name}`),
       ),
     );
@@ -44,6 +44,7 @@ describe('findClientFiles', () => {
       ['building', 0],
       ['gfx', 0],
       ['litmodels', 1],
+      ['models', 0],
       ['trees', 0],
     ]);
   });

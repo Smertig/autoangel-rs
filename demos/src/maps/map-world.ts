@@ -12,6 +12,7 @@ import { MapCamera, type CameraView } from './map-camera';
 import { Fades } from './fades';
 import { GameSpace } from './game-space';
 import { MapGestures } from './map-gestures';
+import { Models } from './models';
 import { heightRange, PALETTES, type Theme } from './relief';
 import { GroundMaterials } from './ground-materials';
 import { createTerrainMaterial, setTerrainTheme } from './terrain-material';
@@ -125,6 +126,7 @@ export class MapWorld {
   private trees: Trees | null = null;
   private readonly space: GameSpace;
   private effects: Effects | null = null;
+  private models: Models | null = null;
   private archiveBytes = 0;
   private streamed: ThreeModule.Vector2 | null = null;
   private disposed = false;
@@ -172,7 +174,7 @@ export class MapWorld {
     this.water = new Water(THREE, this.terrainMaterial, this.fades);
     this.addWater();
     v.isAuxAnimating = () => this.fades.active || this.camera.active || this.gestures.active
-      || (this.effects?.active ?? false);
+      || (this.effects?.active ?? false) || (this.models?.active ?? false);
     v.onFrameUpdate = () => this.update();
     this.space = new GameSpace(THREE);
     this.scene.onAfterRender = () => this.space.render(v.renderer);
@@ -235,7 +237,8 @@ export class MapWorld {
 
   /** How much is still being loaded: the map in low detail, then blocks and textures around the camera. */
   get pending(): {
-    relief: number; water: number; terrain: number; buildings: number; trees: number; effects: number; textures: number;
+    relief: number; water: number; terrain: number; buildings: number; trees: number; effects: number; models: number;
+    textures: number;
   } {
     return {
       relief: this.relief.pending,
@@ -244,6 +247,7 @@ export class MapWorld {
       buildings: this.buildings?.pending ?? 0,
       trees: this.trees?.pending ?? 0,
       effects: this.effects?.pending ?? 0,
+      models: this.models?.pending ?? 0,
       textures: this.materials.reduce((sum, { pending }) => sum + pending, this.ground.pending + this.water.pending),
     };
   }
@@ -253,7 +257,7 @@ export class MapWorld {
     return this.archiveBytes;
   }
 
-  /** Start drawing buildings, trees, effects and ground textures once their archives have loaded. */
+  /** Start drawing buildings, trees, effects, models and ground textures once their archives have loaded. */
   async showArchives(archives: PackageView): Promise<void> {
     const { DDSLoader } = await import('three/addons/loaders/DDSLoader.js');
     if (this.disposed || this.buildings) return;
@@ -291,6 +295,9 @@ export class MapWorld {
     });
     this.effects = new Effects(THREE, {
       space: this.space, kinds: map.effects, wasm, pkg, onChange: () => v.requestRender(),
+    });
+    this.models = new Models(THREE, {
+      scene: this.scene, space: this.space, kinds: map.models, wasm, pkg, onChange: () => v.requestRender(),
     });
     const byBlock = new Map<number, BuildingInfo[]>();
     const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(value)));
@@ -434,6 +441,7 @@ export class MapWorld {
     this.buildings?.dispose();
     this.trees?.dispose();
     this.effects?.dispose();
+    this.models?.dispose();
     this.water.dispose();
     this.viewer.dispose();
   }
@@ -463,6 +471,7 @@ export class MapWorld {
     }
     this.space.look(this.camera.object);
     this.effects?.update(this.viewer.lastDt);
+    this.models?.update(this.viewer.lastDt);
     // The render after this callback updates the camera's matrices.
     queueMicrotask(() => {
       if (this.disposed) return;

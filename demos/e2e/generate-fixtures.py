@@ -238,3 +238,17 @@ glow.add_file("gfx\\glow.gfx", "\r\n".join([
 ]).encode())
 glow.add_file("gfx\\textures\\red.png", make_png(4, 4, 255, 0, 0))
 glow.save(str(FIXTURES_DIR / "glow.pck"))
+
+# --- Animated model of a map (maps.spec.ts) ---
+# The NPC under an ASCII path and with an ASCII name of the action.
+npc = autoangel.read_pck(str(REPO / "test_data" / "packages" / "models_npc_animated.pck"))
+placed = autoangel.PackageBuilder()
+for name in npc.file_list():
+    data = npc.get_file(name)
+    if name.endswith(".ecm"):
+        name = "models\\npc.ecm"
+        text = data.decode("gbk")
+        assert text.count("CombineActName: 站立") == 1, "Source ECM shape changed"
+        data = text.replace("CombineActName: 站立", "CombineActName: stand").encode("gbk")
+    placed.add_file(name, data)
+placed.save(str(FIXTURES_DIR / "placed_npc.pck"))
