@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PackageView } from '@shared/package';
+import { formatSize } from '@shared/util/files';
 import { basename } from '@shared/util/path';
 import type { CallWorker } from '../App';
 import { resolveCDN } from '../../cdn';
@@ -67,6 +68,9 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
   const [progress, setProgress] = useState<LoadProgress | null>(null);
   /** What is loading around the camera, for the status line; empty when nothing. */
   const [streaming, setStreaming] = useState('');
+  /** Size of the map's files and of what was read from archives. */
+  const [loadedBytes, setLoadedBytes] = useState(0);
+  const mapBytesRef = useRef(0);
   const [buildingsShown, setBuildingsShown] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -108,6 +112,7 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
         .map(([what, count]) => `${what} ${count}`)
         .join(' · '),
     );
+    setLoadedBytes(mapBytesRef.current + current.archivesLoaded);
     clearTimeout(urlTimer.current);
     urlTimer.current = setTimeout(() => writeUrl(current.camera.view, selectedIdRef.current), URL_DELAY_MS);
   }
@@ -117,11 +122,13 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
   useEffect(() => {
     let active = true;
     let created: MapWorld | null = null;
+    const countBytes = ({ bytes }: LoadProgress) => { if (active) mapBytesRef.current = bytes; };
     (async () => {
       const [wasm, overview] = await Promise.all([
         initWasm(resolveCDN()),
         call<MapOverview>({ type: 'open', name, files, maxCells: OVERVIEW_CELLS }, [], (next) => {
           if (active) setProgress(next);
+          countBytes(next);
         }),
       ]);
       if (!active) return;
@@ -131,8 +138,8 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
         name,
         map: overview,
         source: {
-          terrainBlock: (row, col) => call({ type: 'terrainBlock', row, col }),
-          ground: (row, col) => call({ type: 'ground', row, col }),
+          terrainBlock: (row, col) => call({ type: 'terrainBlock', row, col }, [], countBytes),
+          ground: (row, col) => call({ type: 'ground', row, col }, [], countBytes),
           mergeBuildings: (models) =>
             call({ type: 'buildings', models }, [...new Set(models.map((m) => m.data.buffer as ArrayBuffer))]),
         },
@@ -221,10 +228,11 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
 
   const notice = error ?? connectionError ?? archives.error;
   const state = error ? 'error' : !world ? 'loading' : archives.error ? 'partial' : 'ready';
-  let status = `${map?.buildings.length.toLocaleString('en')} buildings`;
+  const loaded = formatSize(loadedBytes);
+  let status = `${loaded} loaded`;
   if (!world) status = 'Opening the map…';
-  else if (!archives.ready) status = 'Loading archives…';
-  else if (streaming) status = `Loading ${streaming}`;
+  else if (!archives.ready) status = `Loading archives · ${loaded}`;
+  else if (streaming) status = `Loading ${streaming} · ${loaded}`;
 
   return (
     <main
@@ -308,7 +316,12 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
       <footer className={styles.status} data-busy={(world && (!archives.ready || streaming !== '')) || undefined}>
         <span ref={cameraRef} className={styles.camera} />
         {notice && <span className={styles.notice} role="alert">{notice}</span>}
-        {!error && <span className={styles.progress}>{status}</span>}
+        {!error && (
+          <span className={styles.progress}>
+            {map && <span className={styles.count}>{map.buildings.length.toLocaleString('en')} buildings · </span>}
+            {status}
+          </span>
+        )}
       </footer>
     </main>
   );

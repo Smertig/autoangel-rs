@@ -28,14 +28,29 @@ async function initWasm(cdn: string): Promise<AutoangelModule> {
 
 type OnProgress = (progress: LoadProgress) => void;
 
-async function bytes(files: MapFiles, name: string, onFraction?: (fraction: number) => void): Promise<Uint8Array> {
-  const file = files.get(name.toLowerCase());
-  if (!file) throw new Error(`${name} is missing`);
-  if (typeof file !== 'string') return new Uint8Array(await file.arrayBuffer());
-  const response = await fetch(file);
-  if (!response.ok) throw new Error(`${name}: the host replied ${response.status}`);
-  const size = responseSize(response);
-  return readBody(response, (received) => { if (size) onFraction?.(received / size); });
+/** Files of one map; counts how much of them has been read. */
+class CountedFiles {
+  loaded = 0;
+
+  constructor(private readonly files: MapFiles) {}
+
+  has(name: string): boolean {
+    return this.files.has(name.toLowerCase());
+  }
+
+  async read(name: string, onFraction?: (fraction: number) => void): Promise<Uint8Array> {
+    const file = this.files.get(name.toLowerCase());
+    if (!file) throw new Error(`${name} is missing`);
+    const response = typeof file === 'string' ? await fetch(file) : new Response(file);
+    if (!response.ok) throw new Error(`${name}: the host replied ${response.status}`);
+    const size = typeof file === 'string' ? responseSize(response) : file.size;
+    let before = 0;
+    return readBody(response, (received) => {
+      this.loaded += received - before;
+      before = received;
+      if (size) onFraction?.(received / size);
+    });
+  }
 }
 
 class MapReader {
@@ -47,15 +62,16 @@ class MapReader {
 
   private constructor(
     private readonly wasm: AutoangelModule,
-    private readonly files: MapFiles,
+    private readonly files: CountedFiles,
     private readonly terrain: Terrain,
     private readonly buildings: BuildingInfo[],
   ) {}
 
-  static async open(wasm: AutoangelModule, name: string, files: MapFiles, onProgress: OnProgress): Promise<MapReader> {
-    onProgress({ step: 'Building list', fraction: null });
+  static async open(wasm: AutoangelModule, name: string, mapFiles: MapFiles, onProgress: OnProgress): Promise<MapReader> {
+    onProgress({ step: 'Building list', fraction: null, bytes: 0 });
+    const files = new CountedFiles(mapFiles);
     const [trn2, ecwld, ecbsd] = await Promise.all(
-      ['trn2', 'ecwld', 'ecbsd'].map((ext) => bytes(files, `${name}.${ext}`)),
+      ['trn2', 'ecwld', 'ecbsd'].map((ext) => files.read(`${name}.${ext}`)),
     );
     const buildings = wasm.parseMapScene(ecwld, ecbsd).buildings.map((b) => ({
       id: b.export_id,
@@ -63,6 +79,11 @@ class MapReader {
       pos: [b.pos[0], b.pos[1], -b.pos[2]] as [number, number, number],
     }));
     return new MapReader(wasm, files, wasm.parseTerrain(trn2), buildings);
+  }
+
+  /** Size of the map's files read so far. */
+  get bytesRead(): number {
+    return this.files.loaded;
   }
 
   /** Heights of the whole map on a grid with at most `maxCells` cells along a side. */
@@ -82,6 +103,7 @@ class MapReader {
       onProgress({
         step: fractions.length > 1 ? `Terrain ${loaded}/${fractions.length}` : 'Terrain',
         fraction: fractions.reduce((sum, f) => sum + f, 0) / fractions.length,
+        bytes: this.bytesRead,
       });
     });
     for (let i = 0; i < sub_terrain_names.length; i++) {
@@ -148,7 +170,7 @@ class MapReader {
 
     const [masks, lightMaps] = await Promise.all([
       this.file(this.masks, `${name}.t2mk`, (data) => this.wasm.GroundMasks.open(data)),
-      this.files.has(`${name}.t2lm`.toLowerCase())
+      this.files.has(`${name}.t2lm`)
         ? this.file(this.lightMaps, `${name}.t2lm`, (data) => this.wasm.GroundLightMaps.open(data))
         : null,
     ]);
@@ -179,7 +201,7 @@ class MapReader {
     if (this.freed) return Promise.reject(new Error('The map is closed'));
     let file = opened.get(name);
     if (!file) {
-      file = bytes(this.files, name, onFraction).then(open);
+      file = this.files.read(name, onFraction).then(open);
       // Let a later request try again.
       file.catch(() => opened.delete(name));
       opened.set(name, file);
@@ -196,7 +218,7 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
   }
 
   if (request.type === 'preview' || request.type === 'open') {
-    onProgress({ step: 'File parser', fraction: null });
+    onProgress({ step: 'File parser', fraction: null, bytes: 0 });
   }
   const wasm = await wasmReady;
   switch (request.type) {
@@ -217,12 +239,16 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
     }
     case 'terrainBlock': {
       if (!opened) throw new Error('No map is open');
-      const result = await (await opened).terrainBlock(request.row, request.col);
+      const reader = await opened;
+      const result = await reader.terrainBlock(request.row, request.col);
+      onProgress({ step: 'Terrain', fraction: null, bytes: reader.bytesRead });
       return { result, transfer: [result.heights.buffer, result.normals.buffer] };
     }
     case 'ground': {
       if (!opened) throw new Error('No map is open');
-      const result = await (await opened).ground(request.row, request.col);
+      const reader = await opened;
+      const result = await reader.ground(request.row, request.col);
+      onProgress({ step: 'Ground', fraction: null, bytes: reader.bytesRead });
       const transfer: Transferable[] = result.masks.map((mask) => mask.buffer);
       if (result.light) transfer.push(result.light.buffer);
       return { result, transfer };
@@ -243,7 +269,7 @@ self.onmessage = async (e: MessageEvent<WorkerRequest & { id: number }>) => {
     let last: LoadProgress | null = null;
     const { result, transfer } = await handle(e.data, (progress) => {
       const advanced = (progress.fraction ?? 0) - (last?.fraction ?? 0) >= 0.01;
-      if (progress.step === last?.step && !advanced) return;
+      if (progress.step === last?.step && !advanced && progress.fraction !== 1) return;
       last = progress;
       self.postMessage({ id, type: 'progress', progress });
     });

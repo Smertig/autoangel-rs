@@ -82,6 +82,7 @@ export class MapWorld {
   private readonly buildingMeshes = new Set<ThreeModule.Object3D>();
   private buildings: BlockStreamer<BuildingBlock> | null = null;
   private materials: BuildingMaterials | null = null;
+  private archiveBytes = 0;
   private streamed: ThreeModule.Vector2 | null = null;
   private disposed = false;
 
@@ -165,13 +166,26 @@ export class MapWorld {
     };
   }
 
+  /** Size of the files read from archives, unpacked. */
+  get archivesLoaded(): number {
+    return this.archiveBytes;
+  }
+
   /** Start drawing buildings and ground textures once their archives have loaded. */
-  async showArchives(pkg: PackageView): Promise<void> {
+  async showArchives(archives: PackageView): Promise<void> {
     const { DDSLoader } = await import('three/addons/loaders/DDSLoader.js');
     if (this.disposed || this.buildings) return;
     const { map, name, source, wasm } = this.options;
     const { viewer: v, THREE } = this;
 
+    const pkg: PackageView = {
+      ...archives,
+      read: async (path) => {
+        const data = await archives.read(path);
+        this.archiveBytes += data?.length ?? 0;
+        return data;
+      },
+    };
     const textures = new TextureLoader(THREE, DDSLoader, v.renderer, wasm, pkg);
     const materials = new BuildingMaterials(THREE, textures, () => v.requestRender());
     this.ground.start(textures);

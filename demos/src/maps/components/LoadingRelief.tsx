@@ -1,3 +1,4 @@
+import { formatSize } from '@shared/util/files';
 import type { LoadProgress } from '../worker-protocol';
 import styles from './LoadingRelief.module.css';
 
@@ -30,7 +31,13 @@ export function LoadingRelief({ progress }: LoadingReliefProps) {
           <path key={d} d={d} pathLength={1} style={{ animationDelay: `${i * 0.22}s` }} />
         ))}
       </svg>
-      <span>{progress?.step}{percent !== null && ` · ${percent}%`}</span>
+      <span>{progress?.step}</span>
+      <span>
+        {[
+          percent !== null && `${percent}%`,
+          progress && progress.bytes > 0 && formatSize(progress.bytes),
+        ].filter(Boolean).join(' · ')}
+      </span>
     </div>
   );
 }

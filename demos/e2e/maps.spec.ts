@@ -24,7 +24,7 @@ for (const [device, viewport] of [
     await openFolder(page);
     await page.locator('[data-map=hill]').click();
     await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
-    await expect(page.locator('footer')).toContainText('2 buildings');
+    await expect(page.locator('footer')).toContainText(device === 'phone' ? /KB loaded/ : /2 buildings · .* KB loaded/);
 
     await page.getByTestId('map-search').fill('tower');
     await page.getByTestId('map-result').click();

@@ -205,7 +205,7 @@ function RemoteMapsPage({ hash, call, relayUrl, roomCode }: {
       <h1>World atlas</h1>
       {maps
         ? <p>The host has not opened a folder yet.</p>
-        : <LoadingRelief progress={{ step: 'Connecting to the host', fraction: null }} />}
+        : <LoadingRelief progress={{ step: 'Connecting to the host', fraction: null, bytes: 0 }} />}
       {error && <p className={styles.error} role="alert">{error} Reconnecting…</p>}
     </main>
   );
