@@ -9,6 +9,7 @@ import type { MapFiles } from '../client-files';
 import { flipZ, formatLocation, type MapLocation } from '../location';
 import type { CameraView } from '../map-camera';
 import { MapWorld } from '../map-world';
+import type { Previews } from '../previews';
 import type { ArchivesState } from '../share';
 import { useTheme } from '../useTheme';
 import type { BuildingInfo, LoadProgress, MapOverview } from '../worker-protocol';
@@ -47,12 +48,13 @@ interface MapViewProps {
   location: MapLocation;
   files: MapFiles;
   archives: Archives;
+  previews: Previews;
   call: CallWorker;
   /** The host of shared maps is not reachable now. */
   connectionError: string | null;
 }
 
-export function MapView({ location, files, archives, call, connectionError }: MapViewProps) {
+export function MapView({ location, files, archives, previews, call, connectionError }: MapViewProps) {
   const name = location.map;
   const theme = useTheme();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -301,7 +303,15 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
             buildings={map.buildings}
             onSelect={(id) => { select(id); world.frame(id); }}
           />
-          <Plan ref={planRef} map={map} revision={revision} view={world.camera.view} onJump={(x, z) => world.camera.jumpTo(x, z)} />
+          <Plan
+            ref={planRef}
+            name={name}
+            map={map}
+            revision={revision}
+            previews={previews}
+            view={world.camera.view}
+            onJump={(x, z) => world.camera.jumpTo(x, z)}
+          />
           <div className={styles.tools}>
             <label className={`${styles.panel} ${styles.height}`} title="Camera height (Q, E)">
               <input

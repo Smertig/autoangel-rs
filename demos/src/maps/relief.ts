@@ -157,6 +157,7 @@ export function drawRelief(canvas: HTMLCanvasElement | OffscreenCanvas, map: Map
   for (const { pos } of map.buildings) {
     const x = (pos[0] / map.width + 0.5) * canvas.width;
     const y = (pos[2] / map.length + 0.5) * canvas.height;
+    if (Number.isNaN(heights[Math.floor(y) * cols + Math.floor(x)])) continue;
     context.fillRect(x - dot / 2, y - dot / 2, dot, dot);
   }
   context.globalAlpha = 1;

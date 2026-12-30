@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, type PointerEvent, type Ref } from 'react';
 import type { CameraView } from '../map-camera';
+import { showPreview, type Previews } from '../previews';
 import { drawRelief } from '../relief';
 import { useTheme } from '../useTheme';
 import type { MapOverview } from '../worker-protocol';
@@ -14,18 +15,21 @@ export interface PlanHandle {
 
 interface PlanProps {
   ref: Ref<PlanHandle>;
+  name: string;
   map: MapOverview;
   /** Changes when more of the map has loaded. */
   revision: number;
+  previews: Previews;
   view: CameraView;
   /** A point of the plan was pressed, in scene space. */
   onJump: (x: number, z: number) => void;
 }
 
 /** The map from above with the camera on it. */
-export function Plan({ ref, map, revision, view, onJump }: PlanProps) {
+export function Plan({ ref, name, map, revision, previews, view, onJump }: PlanProps) {
   const theme = useTheme();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const previewRef = useRef<HTMLCanvasElement>(null);
   const markerRef = useRef<SVGGElement>(null);
   const scale = Math.min(MAX_WIDTH / map.width, MAX_HEIGHT / map.length);
   const width = map.width * scale;
@@ -44,6 +48,16 @@ export function Plan({ ref, map, revision, view, onJump }: PlanProps) {
 
   useEffect(() => { drawRelief(canvasRef.current!, map, theme); }, [map, revision, theme]);
 
+  useEffect(() => {
+    if (!previews.isCheap(name)) return;
+    let active = true;
+    previews.load(name, theme).then(
+      (preview) => { if (active) showPreview(previewRef.current!, preview); },
+      (e) => console.warn(`[maps] Preview of ${name} failed:`, e),
+    );
+    return () => { active = false; };
+  }, [previews, name, theme]);
+
   function jump(e: PointerEvent) {
     const rect = canvasRef.current!.getBoundingClientRect();
     const clamp = (v: number) => Math.min(0.5, Math.max(-0.5, v));
@@ -59,6 +73,8 @@ export function Plan({ ref, map, revision, view, onJump }: PlanProps) {
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); jump(e); }}
       onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) jump(e); }}
     >
+      {/* Seen where the relief is not loaded yet. */}
+      <canvas ref={previewRef} data-testid="plan-preview" className={styles.preview} style={{ width, height }} />
       <canvas ref={canvasRef} style={{ width, height }} />
       <svg width={width} height={height}>
         <g ref={markerRef} transform={markerTransform(view)}>

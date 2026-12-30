@@ -63,7 +63,7 @@ describe('remotePreviews', () => {
     vi.stubGlobal('fetch', fetchImpl);
     vi.stubGlobal('createImageBitmap', (blob: Blob) => blob.text());
 
-    const load = remotePreviews(room);
+    const { load } = remotePreviews(room);
     await expect(load('a1', 'dark')).rejects.toThrow('504');
     online = true;
     const [dark, again] = await Promise.all([load('a1', 'dark'), load('a1', 'dark')]);
@@ -75,7 +75,7 @@ describe('remotePreviews', () => {
     expect(drawn.mock.calls.every(([map]) => map === 'a1')).toBe(true);
 
     // Other guests get the same pictures.
-    await remotePreviews(room)('a1', 'dark');
+    await remotePreviews(room).load('a1', 'dark');
     expect(drawn).toHaveBeenCalledTimes(2);
   });
 
@@ -88,7 +88,7 @@ describe('remotePreviews', () => {
       replies.push(() => resolve(new Response(body)));
     })));
     vi.stubGlobal('createImageBitmap', (blob: Blob) => blob.text());
-    const load = remotePreviews(room);
+    const { load } = remotePreviews(room);
     const all = Promise.all(Array.from({ length: 6 }, (_, i) => load(`a${i}`, 'light')));
     expect(replies).toHaveLength(4);
     replies[0]();

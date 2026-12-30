@@ -14,7 +14,7 @@ import { Gallery } from './components/Gallery';
 import { LoadingRelief } from './components/LoadingRelief';
 import { MapView, type Archives } from './components/MapView';
 import { parseLocation } from './location';
-import { drawnPreviews, type LoadPreview } from './previews';
+import { drawnPreviews, type Previews } from './previews';
 import { createMapsRelayHandler, type ArchivesState } from './share';
 import { useRemoteMaps } from './useRemoteMaps';
 import type { LoadProgress, WorkerRequest } from './worker-protocol';
@@ -42,14 +42,14 @@ interface AtlasProps {
   hash: string;
   call: CallWorker;
   maps: Map<string, MapFiles>;
-  loadPreview: LoadPreview;
+  previews: Previews;
   archives: Archives;
   error: string | null;
   onChangeFolder?: () => void;
 }
 
 /** The list of maps, or the one that the address names. */
-function Atlas({ hash, call, maps, loadPreview, archives, error, onChangeFolder }: AtlasProps) {
+function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder }: AtlasProps) {
   const location = useMemo(() => parseLocation(hash), [hash]);
 
   const files = location && maps.get(location.map);
@@ -60,6 +60,7 @@ function Atlas({ hash, call, maps, loadPreview, archives, error, onChangeFolder 
         location={location}
         files={files}
         archives={archives}
+        previews={previews}
         call={call}
         connectionError={error}
       />
@@ -68,7 +69,7 @@ function Atlas({ hash, call, maps, loadPreview, archives, error, onChangeFolder 
   return (
     <Gallery
       maps={[...maps.keys()]}
-      loadPreview={loadPreview}
+      loadPreview={previews.load}
       onChangeFolder={onChangeFolder}
       error={error ?? (location ? `There is no map “${location.map}” here.` : null)}
     />
@@ -97,10 +98,10 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
 
   const sharedRef = useRef({ client, archives: archivesState });
   sharedRef.current = { client, archives: archivesState };
-  const loadPreview = useMemo(() => drawnPreviews(client?.maps ?? new Map(), call), [client, call]);
+  const previews = useMemo(() => drawnPreviews(client?.maps ?? new Map(), call), [client, call]);
   const handler = useMemo(
-    () => createMapsRelayHandler(() => sharedRef.current, pkg, loadPreview),
-    [pkg, loadPreview],
+    () => createMapsRelayHandler(() => sharedRef.current, pkg, previews.load),
+    [pkg, previews],
   );
   const share = useShareHost({ relayUrl: RELAY_BASE_URL, handler });
   useEffect(() => {
@@ -152,7 +153,7 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
             hash={hash}
             call={call}
             maps={client.maps}
-            loadPreview={loadPreview}
+            previews={previews}
             archives={archives}
             error={folderError}
             onChangeFolder={chooseFolder}
@@ -188,7 +189,7 @@ function RemoteMapsPage({ hash, call, relayUrl, roomCode }: {
 }) {
   // Only the invite link has the name; addresses of maps do not.
   const [guestName] = useState(() => parseGuestNameFromHash(hash));
-  const { maps, loadPreview, pkg, archives: state, error } = useRemoteMaps(relayUrl, roomCode, guestName);
+  const { maps, previews, pkg, archives: state, error } = useRemoteMaps(relayUrl, roomCode, guestName);
   const { ready, error: archivesError } = state;
   const archives = useMemo<Archives>(
     () => ({ pkg, ready, error: archivesError }),
@@ -200,7 +201,7 @@ function RemoteMapsPage({ hash, call, relayUrl, roomCode }: {
         hash={hash}
         call={call}
         maps={maps}
-        loadPreview={loadPreview}
+        previews={previews}
         archives={archives}
         error={error && `${error} Reconnecting…`}
       />
