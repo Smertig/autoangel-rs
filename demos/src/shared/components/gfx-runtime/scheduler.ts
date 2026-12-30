@@ -14,8 +14,8 @@ export interface GfxEventScheduler {
   tickToClipTime(tSec: number): void;
   /** Per-frame dt advance for active runtimes; disposes any that report finished. */
   tickRuntimes(dtSec: number): void;
-  /** Mark a loop boundary — non-once events become re-eligible. */
-  onLoop(): void;
+  /** Mark a loop boundary — non-once events from `fromSec` on become re-eligible, all by default. */
+  onLoop(fromSec?: number): void;
   /**
    * Register one more runtime of the effect of `ev`, for ticking and disposal:
    * an effect has a runtime per element, while `spawn` returns only one. The
@@ -65,10 +65,11 @@ export function createGfxEventScheduler(args: SchedulerArgs): GfxEventScheduler 
         }
       }
     },
-    onLoop() {
-      // Reset to the same "before any possible startTime" sentinel as init
+    onLoop(fromSec = -Infinity) {
+      // By default, reset to the same "before any possible startTime" sentinel as init
       // so events at startTime=0 re-fire on the next iteration's first tick.
-      last = -Infinity;
+      // An event at `fromSec` itself is among them, though files keep whole milliseconds.
+      last = (Math.floor(fromSec * 1000) - 0.5) / 1000;
       // Non-once events auto-eligible — firedOnce only retains once=true.
     },
     attachRuntime(ev, rt) {

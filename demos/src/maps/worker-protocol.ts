@@ -35,8 +35,24 @@ export interface EffectPlace {
 export interface EffectKind {
   /** `.gfx` path as in the game's files, without the folder of effects. */
   path: string;
-  /** In the game's coordinates, unlike everything else: so are the files. */
+  /** In the game's coordinates, unlike buildings and trees: so are the files. */
   places: EffectPlace[];
+}
+
+export interface ModelPlace {
+  pos: Vec3;
+  /** Where the Z axis of the model points. */
+  dir: Vec3;
+  up: Vec3;
+}
+
+/** Animated models that play the same action. */
+export interface ModelKind {
+  /** `.ecm` path in the archives. */
+  path: string;
+  action: string;
+  /** In the game's coordinates, as places of effects. */
+  places: ModelPlace[];
 }
 
 export interface MapOverview {
@@ -57,6 +73,7 @@ export interface MapOverview {
   buildings: BuildingInfo[];
   trees: TreeKind[];
   effects: EffectKind[];
+  models: ModelKind[];
   /** Empty until it is loaded. */
   water: WaterRect[];
 }

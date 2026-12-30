@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-30-maps-models',
+    date: '2026-12-30',
+    scope: 'maps',
+    title: 'Animated models on maps',
+    body: 'Windmills turn, sails flutter and fish swim where the map places them.',
+  },
+  {
     id: '2026-12-30-pck-hover-effects',
     date: '2026-12-30',
     scope: 'pck',

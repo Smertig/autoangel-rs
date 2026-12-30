@@ -2,7 +2,7 @@ import { copyFileSync, truncateSync } from 'fs';
 import { join } from 'path';
 import { expect, test, type Page } from '@playwright/test';
 import { gotoPath } from './helpers';
-import { EFFECT, writeMapFixture } from './map-fixture';
+import { EFFECT, MODEL, writeMapFixture } from './map-fixture';
 import { MockRelay } from './share-relay-mock';
 
 let folder: string;
@@ -85,6 +85,28 @@ test('plays an effect where the map places it', async ({ page }) => {
   await page.getByTestId('maps-folder').setInputFiles(folder);
   await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
   await expect.poll(redness, { timeout: 10000 }).toBeGreaterThan(150);
+});
+
+test('animates a model where the map places it', async ({ page }) => {
+  /** Pixels in the middle of the picture, where the model covers the sky. */
+  const middle = () => page.getByTestId('map-canvas').locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = [canvas.width, canvas.height];
+    const context = copy.getContext('2d')!;
+    context.drawImage(canvas, 0, 0);
+    const side = Math.round(canvas.height / 2);
+    const { data } = context.getImageData((canvas.width - side) / 2, (canvas.height - side) / 2, side, side);
+    const pixels = Array.from({ length: side * side }, (_, i) => data.slice(i * 4, i * 4 + 3).join());
+    return { covered: pixels.filter((pixel) => pixel !== pixels[0]).length / pixels.length, picture: pixels.join(' ') };
+  });
+  const [x, y, z] = MODEL;
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'placed_npc.pck'), join(folder, 'models.pck'));
+  await page.goto(gotoPath('/maps/') + `#map=hill&eye=${x},${y + 1},${z - 4}&target=${x},${y + 1},${z}`);
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  await expect.poll(async () => (await middle()).covered, { timeout: 10000 }).toBeGreaterThan(0.1);
+  const { picture } = await middle();
+  await expect.poll(async () => (await middle()).picture, { timeout: 10000 }).not.toBe(picture);
 });
 
 test('guest opens a shared map', async ({ context }) => {
