@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GrassWind, Noise, SWAY_FRAMES } from '../wind';
+import { GrassWind, Noise, SWAY_FRAMES, TreeWind } from '../wind';
 
 // All expected values were printed by the game's own classes.
 describe('Noise', () => {
@@ -9,6 +9,18 @@ describe('Noise', () => {
   ])('is the same as in the game at %d', (x, grass, trees) => {
     expect(new Noise(0.95).at(x)).toBeCloseTo(grass, 5);
     expect(new Noise(0.999).at(x)).toBeCloseTo(trees, 5);
+  });
+});
+
+describe('TreeWind', () => {
+  it('follows the noise of the game', () => {
+    const wind = new TreeWind();
+    const { windThrow, windPhase } = wind.uniforms;
+    for (let frame = 0; frame < 100; frame++) wind.advance(0.01);
+    expect(windThrow.value).toBeCloseTo(Math.PI * 0.378417, 4);
+    // The noise goes down from 0.386 to 0.378 in this second.
+    expect(windPhase.value).toBeGreaterThan(8 * 0.378);
+    expect(windPhase.value).toBeLessThan(8 * 0.387);
   });
 });
 

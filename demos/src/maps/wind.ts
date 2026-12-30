@@ -1,6 +1,8 @@
 /** Numbers in the random sequence of the noise. It repeats after them. */
 const LENGTH = 256;
 const OCTAVES = 8;
+/** The time since the last frame is long when nothing moved before. */
+const MAX_STEP = 0.1;
 
 /** The game's Perlin noise, with the settings common to all its winds: values from 0 to 1. */
 export class Noise {
@@ -35,6 +37,27 @@ export class Noise {
   }
 }
 
+/** Wind that turns leaves of trees as in the game, in the plane of the screen. */
+export class TreeWind {
+  readonly uniforms = {
+    /** Leaves turn by up to this angle multiplied by their throw, in radians. */
+    windThrow: { value: 0 },
+    /** Phase of leaves whose frequency is 1. */
+    windPhase: { value: 0 },
+  };
+  private readonly noise = new Noise(0.999);
+  private time = 0;
+
+  advance(seconds: number): void {
+    const step = Math.min(MAX_STEP, seconds);
+    const { windThrow, windPhase } = this.uniforms;
+    this.time += step;
+    const strength = this.noise.at(this.time);
+    windThrow.value = Math.PI * strength;
+    windPhase.value += 8 * strength * step;
+  }
+}
+
 /** Tufts of grass repeat the movement of one spring, up to this many frames later. */
 export const SWAY_FRAMES = 80;
 
@@ -48,8 +71,7 @@ export class GrassWind {
   private velocity = 0;
 
   advance(seconds: number): void {
-    // The time since the last frame is long when nothing moved before.
-    const step = Math.min(0.1, seconds);
+    const step = Math.min(MAX_STEP, seconds);
     this.time += step;
     const force = this.noise.at(this.time * 20);
     const pull = force - 2 * (this.position + this.velocity * step) - 0.1 * this.velocity;
