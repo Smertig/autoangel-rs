@@ -1,8 +1,9 @@
+use super::sub_terrain::SubTerrainData;
 use super::{read_f32, read_u32};
 use crate::model::bindable;
-use crate::model::common::{detect_moxb_offset, read_count};
+use crate::model::common::read_count;
 use crate::util::data_source::{DataReader, DataSource};
-use eyre::{Result, WrapErr, eyre};
+use eyre::{Result, WrapErr};
 use macro_rules_attribute::apply;
 
 const CELL_VISIBLE: u8 = 0x01;
@@ -25,43 +26,25 @@ pub struct WaterArea {
 /// Water in the data of one sub-terrain (`bsdata\<number>.dat`), found by the references
 /// in `MapScene::waters`.
 pub struct WaterAreas<R: DataReader> {
-    data: DataSource<R>,
-    /// Where the list of offsets starts; it ends the file together with their number.
-    offsets: u64,
-    count: usize,
+    file: SubTerrainData<R>,
 }
 
 impl<R: DataReader> WaterAreas<R> {
     pub async fn open(data: DataSource<R>) -> Result<Self> {
-        let version = read_u32(&data, detect_moxb_offset(&data).await?).await?;
-        if !(1..=2).contains(&version) {
-            eyre::bail!("bsdata: unsupported version {version}");
-        }
-        let end = data.size() - 4;
-        let count = read_count(&data, end).await?;
-        let offsets = end
-            .checked_sub(count as u64 * 4)
-            .ok_or_else(|| eyre!("bsdata: no space for {count} offsets"))?;
-        Ok(Self {
-            data,
-            offsets,
-            count,
-        })
+        let file = SubTerrainData::open(data).await?;
+        Ok(Self { file })
     }
 
     /// Fails if the entry is not water: the file also keeps grass.
     pub async fn read(&self, index: usize) -> Result<WaterArea> {
-        if index >= self.count {
-            eyre::bail!("bsdata: no entry {index}");
-        }
-        let offset = read_u32(&self.data, self.offsets + index as u64 * 4).await?;
-        self.read_at(offset as u64)
+        let offset = self.file.offset(index).await?;
+        self.read_at(offset)
             .await
             .wrap_err_with(|| format!("bsdata: entry {index}"))
     }
 
     async fn read_at(&self, offset: u64) -> Result<WaterArea> {
-        let data = &self.data;
+        let data = &self.file.data;
         // The version and the ID are followed by a color, which the game does not use.
         let version = read_u32(data, offset).await?;
         let (height_at, grid_at, cells_at) = match version {
