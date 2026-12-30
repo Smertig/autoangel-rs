@@ -25,9 +25,9 @@ const MOVE_KEYS = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight',
 ]);
 const HELP = [
-  ['Drag', 'Move'],
-  ['Right drag, two fingers', 'Turn'],
-  ['Wheel, pinch', 'Zoom'],
+  ['Drag', 'Pull the map'],
+  ['Right drag, two fingers', 'Turn around the point'],
+  ['Wheel, pinch', 'Zoom to the point'],
   ['W A S D', 'Fly'],
   ['Q E', 'Down, up'],
   ['Shift', 'Faster'],
@@ -241,12 +241,14 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
         onPointerDown={(e) => {
           pointerRef.current = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
         }}
-        onPointerUp={(e) => {
+        onPointerMove={(e) => {
           const start = pointerRef.current;
+          if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_DISTANCE) pointerRef.current = null;
+        }}
+        onPointerCancel={() => { pointerRef.current = null; }}
+        onPointerUp={(e) => {
+          if (pointerRef.current && world) select(world.pick(e.clientX, e.clientY));
           pointerRef.current = null;
-          if (!start || !world) return;
-          if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > CLICK_DISTANCE) return;
-          select(world.pick(e.clientX, e.clientY));
         }}
       />
       <div ref={bracketsRef} className={styles.brackets} hidden><i /><i /><i /><i /></div>
