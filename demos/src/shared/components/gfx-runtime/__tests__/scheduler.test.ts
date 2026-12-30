@@ -110,7 +110,7 @@ describe('createGfxEventScheduler', () => {
     expect(dispose).toHaveBeenCalled();
   });
 
-  it('_activeCount tracks spawn → finished → disposeAll lifecycle', () => {
+  it('activeCount tracks spawn → finished → disposeAll lifecycle', () => {
     let finishedFlag = false;
     const spawn = () => ({
       root: new THREE.Group(),
@@ -123,15 +123,15 @@ describe('createGfxEventScheduler', () => {
       spawn,
       bones: [], sceneRoot: new THREE.Group(),
     });
-    expect(s._activeCount()).toBe(0);
+    expect(s.activeCount()).toBe(0);
     s.tickToClipTime(0.2); // crosses both 50 ms and 100 ms
-    expect(s._activeCount()).toBe(2);
+    expect(s.activeCount()).toBe(2);
     finishedFlag = true;
     s.tickRuntimes(0.016); // runtimes report finished → removed
-    expect(s._activeCount()).toBe(0);
+    expect(s.activeCount()).toBe(0);
     // disposeAll on an empty scheduler is a no-op.
     s.disposeAll();
-    expect(s._activeCount()).toBe(0);
+    expect(s.activeCount()).toBe(0);
   });
 
   it('re-attached runtime ticks normally after a disposeAll cycle (toggle off → on)', () => {
