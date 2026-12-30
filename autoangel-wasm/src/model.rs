@@ -141,6 +141,21 @@ impl EcmModel {
             .map(|b| b.name.clone())
     }
 
+    /// How many times the base action at (action_idx, base_idx) plays before the next one,
+    /// or -1 to repeat it forever. The smallest number when the file gives a range.
+    #[wasm_bindgen(js_name = "combineActionBaseActionLoopCount")]
+    pub fn combine_action_base_action_loop_count(
+        &self,
+        action_idx: usize,
+        base_idx: usize,
+    ) -> Option<i32> {
+        self.inner
+            .combine_actions
+            .get(action_idx)
+            .and_then(|a| a.base_actions.get(base_idx))
+            .map(|b| b.loop_count)
+    }
+
     // Events within combined actions (double-indexed)
 
     /// Returns `undefined` if either index is out of bounds.
