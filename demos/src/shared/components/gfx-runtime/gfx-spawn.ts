@@ -72,7 +72,7 @@ export function createPreloadedScheduler(opts: PreloadedSchedulerOptions): GfxEv
         hookRot: ev.hookRot,
         bindParent: ev.bindParent,
       }, findAttachPoint, sceneRoot);
-      scheduler.attachRuntime(rt);
+      scheduler.attachRuntime(ev, rt);
     }
     return createNoopRuntime(THREE);
   };

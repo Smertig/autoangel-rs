@@ -31,15 +31,80 @@ describe('createGfxEventScheduler', () => {
   it('refires startTime=0 event after onLoop', () => {
     // onLoop resets `last` to the -Infinity sentinel, not 0; otherwise the
     // next iteration's first tick would skip startTime=0 events the same way.
-    const spawn = vi.fn(() => ({ root: new THREE.Group(), tick() {}, dispose() {} }));
+    const spawn = vi.fn(() => ({ root: new THREE.Group(), tick() {}, dispose() {}, finished: () => true }));
     const s = createGfxEventScheduler({
       events: [fakeEvent({ startTime: 0, once: false })],
       spawn,
       bones: [], sceneRoot: new THREE.Group(),
     });
     s.tickToClipTime(0.1);
+    s.tickRuntimes(0.016);
     s.onLoop();
     s.tickToClipTime(0.1);
+    expect(spawn).toHaveBeenCalledTimes(2);
+  });
+
+  /** Plays an effect at 0.5 s of a one-second clip. */
+  function loopEffect() {
+    const event = fakeEvent();
+    const effect = { finished: false };
+    const dispose = vi.fn();
+    const spawn = vi.fn(() => ({ root: new THREE.Group(), tick() {}, dispose, finished: () => effect.finished }));
+    const s = createGfxEventScheduler({ events: [event], spawn, bones: [], sceneRoot: new THREE.Group() });
+    const playLoop = () => {
+      for (const t of [0.4, 0.6, 1]) {
+        s.tickToClipTime(t);
+        s.tickRuntimes(0.3);
+      }
+      s.onLoop();
+    };
+    return { s, event, effect, spawn, dispose, playLoop };
+  }
+
+  it('leaves an effect that still plays alone on the next loops', () => {
+    const { s, spawn, dispose, playLoop } = loopEffect();
+    for (let i = 0; i < 3; i++) playLoop();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(s.activeCount()).toBe(1);
+    expect(dispose).not.toHaveBeenCalled();
+  });
+
+  it('starts an effect again after it has finished', () => {
+    const { s, effect, spawn, playLoop } = loopEffect();
+    playLoop();
+    playLoop();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    effect.finished = true;
+    s.tickRuntimes(0.1);
+    playLoop();
+    playLoop();
+    expect(spawn).toHaveBeenCalledTimes(3);
+  });
+
+  it('starts an endless effect again after disposeAll', () => {
+    const { s, spawn, dispose, playLoop } = loopEffect();
+    playLoop();
+    s.disposeAll();
+    playLoop();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(s.activeCount()).toBe(1);
+  });
+
+  it('waits for every element of an effect', () => {
+    const { s, event, effect, spawn, playLoop } = loopEffect();
+    const element = { finished: false };
+    effect.finished = true;
+    spawn.mockImplementationOnce(() => {
+      s.attachRuntime(event, { root: new THREE.Group(), tick() {}, dispose() {}, finished: () => element.finished });
+      return { root: new THREE.Group(), tick() {}, dispose: vi.fn(), finished: () => true };
+    });
+    playLoop();
+    playLoop();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    element.finished = true;
+    s.tickRuntimes(0.1);
+    playLoop();
     expect(spawn).toHaveBeenCalledTimes(2);
   });
 
@@ -70,13 +135,14 @@ describe('createGfxEventScheduler', () => {
   });
 
   it('refires non-once event after onLoop', () => {
-    const spawn = vi.fn(() => ({ root: new THREE.Group(), tick() {}, dispose() {} }));
+    const spawn = vi.fn(() => ({ root: new THREE.Group(), tick() {}, dispose() {}, finished: () => true }));
     const s = createGfxEventScheduler({
       events: [fakeEvent({ startTime: 100, once: false })],
       spawn,
       bones: [], sceneRoot: new THREE.Group(),
     });
     s.tickToClipTime(0.2);
+    s.tickRuntimes(0.016);
     s.onLoop();
     s.tickToClipTime(0.2);
     expect(spawn).toHaveBeenCalledTimes(2);
@@ -103,7 +169,7 @@ describe('createGfxEventScheduler', () => {
       events: [], spawn, bones: [], sceneRoot: new THREE.Group(),
     });
     const extRt = { root: new THREE.Group(), tick, dispose, finished: () => false };
-    s.attachRuntime(extRt);
+    s.attachRuntime(fakeEvent(), extRt);
     s.tickRuntimes(0.016);
     expect(tick).toHaveBeenCalledWith(0.016);
     s.disposeAll();
@@ -145,7 +211,7 @@ describe('createGfxEventScheduler', () => {
       events: [], spawn: () => ({ root: new THREE.Group(), tick() {}, dispose() {} }),
       bones: [], sceneRoot: new THREE.Group(),
     });
-    s1.attachRuntime({
+    s1.attachRuntime(fakeEvent(), {
       root: new THREE.Group(), tick: firstTick, dispose: firstDispose,
       finished: () => false,
     });
@@ -164,7 +230,7 @@ describe('createGfxEventScheduler', () => {
       events: [], spawn: () => ({ root: new THREE.Group(), tick() {}, dispose() {} }),
       bones: [], sceneRoot: new THREE.Group(),
     });
-    s2.attachRuntime({
+    s2.attachRuntime(fakeEvent(), {
       root: new THREE.Group(), tick: secondTick, dispose: secondDispose,
       finished: () => false,
     });
