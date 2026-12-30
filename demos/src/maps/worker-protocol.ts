@@ -55,6 +55,22 @@ export interface ModelKind {
   places: ModelPlace[];
 }
 
+/** Tufts of grass that look the same but for their size. */
+export interface GrassKind {
+  /** `.mox` path in the archives. */
+  model: string;
+  /** Opacity falls to zero at this distance from the camera, in meters. */
+  range: number;
+}
+
+/** Grass of a kind on one block of the terrain. */
+export interface GrassPatch {
+  /** Index in `MapOverview.grass`. */
+  kind: number;
+  /** For each tuft: position in scene space, cosine and sine of its angle multiplied by its scale. */
+  tufts: Float32Array<ArrayBuffer>;
+}
+
 export interface MapOverview {
   width: number;
   length: number;
@@ -74,6 +90,7 @@ export interface MapOverview {
   trees: TreeKind[];
   effects: EffectKind[];
   models: ModelKind[];
+  grass: GrassKind[];
   /** Empty until it is loaded. */
   water: WaterRect[];
 }
@@ -155,6 +172,8 @@ export type WorkerRequest =
   | { type: 'relief'; row: number; col: number }
   | { type: 'water' }
   | { type: 'terrainBlock'; row: number; col: number }
+  /** Tufts on a block of the terrain. */
+  | { type: 'grass'; row: number; col: number }
   /** Row and column of a square of `groundBlocks` × `groundBlocks` blocks. */
   | { type: 'ground'; row: number; col: number }
   | { type: 'buildings'; models: BuildingModel[] }
