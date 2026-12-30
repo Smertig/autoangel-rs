@@ -6,6 +6,7 @@ import type { AutoangelModule } from '../types/autoangel';
 import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
 import { MapCamera, type CameraView } from './map-camera';
+import { MapGestures } from './map-gestures';
 import { heightRange, PALETTES, type Theme } from './relief';
 import { GroundMaterials } from './ground-materials';
 import { createTerrainMaterial, setTerrainTheme } from './terrain-material';
@@ -72,6 +73,7 @@ export class MapWorld {
   private readonly viewer: Viewer;
   private readonly scene: ThreeModule.Scene;
   readonly camera: MapCamera;
+  private readonly gestures: MapGestures;
   private readonly terrainMaterial: ThreeModule.ShaderMaterial;
   private readonly ground: GroundMaterials;
   private readonly terrain: BlockStreamer<TerrainMesh>;
@@ -89,7 +91,7 @@ export class MapWorld {
   }
 
   private constructor(private readonly options: MapWorldOptions) {
-    const { THREE, OrbitControls } = getThree();
+    const { THREE } = getThree();
     this.THREE = THREE;
     const { container, map, source, theme } = options;
     this.buildingsById = new Map(map.buildings.map((b) => [b.id, b]));
@@ -111,7 +113,18 @@ export class MapWorld {
     this.scene.add(this.createDistantTerrain());
 
     v.scene = this.scene;
-    this.camera = new MapCamera(THREE, OrbitControls, v, container, map);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const requestRender = () => v.requestRender();
+    this.camera = new MapCamera(THREE, {
+      map, reducedMotion, requestRender,
+      aspect: (container.clientWidth || 1) / (container.clientHeight || 1),
+    });
+    v.camera = this.camera.object;
+    this.gestures = new MapGestures(
+      THREE, v.renderer.domElement, this.camera, (ray) => this.surface(ray),
+      { smooth: !reducedMotion, requestRender },
+    );
+    v.isAuxAnimating = () => this.camera.active || this.gestures.active;
     v.onFrameUpdate = () => this.update();
 
     this.ground = new GroundMaterials(THREE, {
@@ -253,12 +266,26 @@ export class MapWorld {
       ),
       this.camera.object,
     );
-    // Only meshes close to the ray are tested by triangle, so this stays cheap.
-    const [hit] = raycaster.intersectObjects([...this.buildingMeshes], false);
+    const hit = this.hitBuilding(raycaster);
     if (!hit) return null;
     const owners = hit.object.userData.owners as Array<{ firstTriangle: number; id: number }>;
     const next = owners.findIndex((o) => o.firstTriangle > hit.faceIndex!);
     return owners[next === -1 ? owners.length - 1 : next - 1].id;
+  }
+
+  private hitBuilding(raycaster: ThreeModule.Raycaster): ThreeModule.Intersection | undefined {
+    // Only meshes close to the ray are tested by triangle, so this stays cheap.
+    return raycaster.intersectObjects([...this.buildingMeshes], false)[0];
+  }
+
+  /** The nearest building or ground on a ray. */
+  private surface(ray: ThreeModule.Ray): ThreeModule.Vector3 | null {
+    const { THREE } = this;
+    const building = this.hitBuilding(new THREE.Raycaster(ray.origin, ray.direction, this.camera.object.near));
+    const { width, length } = this.options.map;
+    const limit = building?.distance ?? 3 * Math.max(width, length);
+    const ground = this.camera.groundDistance(ray.origin, ray.direction, limit);
+    return ground === null ? building?.point ?? null : ray.at(ground, new THREE.Vector3());
   }
 
   /** Bounds of a loaded building in CSS pixels of the container; null when it is not visible. */
@@ -283,28 +310,30 @@ export class MapWorld {
 
   dispose(): void {
     this.disposed = true;
+    this.gestures.dispose();
     this.terrain.dispose();
     this.buildings?.dispose();
     this.viewer.dispose();
   }
 
   private update(): void {
-    this.camera.update();
+    this.camera.update(this.viewer.lastDt);
+    this.gestures.update(this.viewer.lastDt);
 
-    const { target } = this.viewer.controls;
-    const distance = this.camera.object.position.distanceTo(target);
+    const [x, , z] = this.camera.view.target;
+    const distance = this.camera.focusDistance;
     const fog = this.scene.fog as ThreeModule.Fog;
     fog.near = 900 + distance * 2;
     fog.far = 4500 + distance * 4;
 
-    if (!this.streamed || Math.hypot(target.x - this.streamed.x, target.z - this.streamed.y) > STREAM_STEP) {
-      this.streamed = new this.THREE.Vector2(target.x, target.z);
-      this.terrainMaterial.uniforms.textured.value.set(target.x, target.z, TERRAIN_RADIUS);
+    if (!this.streamed || Math.hypot(x - this.streamed.x, z - this.streamed.y) > STREAM_STEP) {
+      this.streamed = new this.THREE.Vector2(x, z);
+      this.terrainMaterial.uniforms.textured.value.set(x, z, TERRAIN_RADIUS);
       // The streamer takes the game's coordinates.
-      this.terrain.moveTo(target.x, -target.z);
-      this.buildings?.moveTo(target.x, -target.z);
+      this.terrain.moveTo(x, -z);
+      this.buildings?.moveTo(x, -z);
     }
-    // The camera still moves by damping after this callback, before the render.
+    // The render after this callback updates the camera's matrices.
     queueMicrotask(() => { if (!this.disposed) this.options.onFrame(); });
   }
 

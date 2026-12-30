@@ -1,80 +1,120 @@
 import type * as ThreeModule from 'three';
-import type { OrbitControls as OrbitControlsCtor } from 'three/addons/controls/OrbitControls.js';
-import type { Viewer } from '@shared/components/model-viewer/internal/viewer';
 import type { MapOverview, Vec3 } from './worker-protocol';
 
 const FLIGHT_MS = 450;
 /** Farther jumps are instant: flying would cross blocks that are not loaded. */
 const MAX_FLIGHT = 1200;
+const MAX_PITCH = (89 * Math.PI) / 180;
+/** The camera stays this high above the ground, in meters. */
+const CLEARANCE = 2;
 
 export interface CameraView {
   eye: Vec3;
   target: Vec3;
 }
 
-/** The camera over a map: moved by pointer, keys and flights, it follows the terrain. */
+export interface MapCameraOptions {
+  map: MapOverview;
+  /** Width of the view divided by its height. */
+  aspect: number;
+  reducedMotion: boolean;
+  requestRender: () => void;
+}
+
+/** The camera over a map: its place and direction, flights and movement by keys. */
 export class MapCamera {
   readonly object: ThreeModule.PerspectiveCamera;
   private readonly keys = new Set<string>();
-  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  private lastGround = 0;
   private flight: { from: CameraView; to: CameraView; start: number } | null = null;
 
-  constructor(
-    private readonly THREE: typeof ThreeModule,
-    OrbitControls: typeof OrbitControlsCtor,
-    private readonly viewer: Viewer,
-    container: HTMLElement,
-    private readonly map: MapOverview,
-  ) {
-    this.object = new THREE.PerspectiveCamera(
-      48, (container.clientWidth || 1) / (container.clientHeight || 1), 1, 30000,
-    );
-    viewer.camera = this.object;
-    const controls = new OrbitControls(this.object, viewer.renderer.domElement);
-    controls.screenSpacePanning = false;
-    controls.enableDamping = !this.reducedMotion.matches;
-    controls.dampingFactor = 0.12;
-    controls.maxPolarAngle = Math.PI * 0.495;
-    controls.minDistance = 4;
-    controls.maxDistance = Math.max(map.width, map.length) * 1.3;
-    controls.mouseButtons = {
-      LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE,
-    };
-    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
-    controls.addEventListener('start', () => { this.flight = null; });
-    viewer.setControls(controls);
-    viewer.isAuxAnimating = () => this.keys.size > 0 || this.flight !== null;
+  constructor(private readonly THREE: typeof ThreeModule, private readonly options: MapCameraOptions) {
+    this.object = new THREE.PerspectiveCamera(48, options.aspect, 1, 30000);
+    this.object.rotation.order = 'YXZ';
   }
 
+  /** Whether the camera moves by itself. */
+  get active(): boolean {
+    return this.keys.size > 0 || this.flight !== null;
+  }
+
+  /** Turn to the left from the direction of -Z, in radians. */
+  get yaw(): number {
+    return this.object.rotation.y;
+  }
+
+  /** Angle above the horizon, in radians. */
+  get pitch(): number {
+    return this.object.rotation.x;
+  }
+
+  /** The target is on the ground in the middle of the view, or closer when it is too far away. */
   get view(): CameraView {
-    return { eye: this.object.position.toArray(), target: this.viewer.controls.target.toArray() };
+    const { position } = this.object;
+    const direction = this.object.getWorldDirection(new this.THREE.Vector3());
+    // What is around the target gets loaded, so it must not go to the horizon.
+    const reach = Math.max(300, 2 * (position.y - this.groundAt(position.x, position.z)));
+    const limit = Math.min(3 * reach, reach / Math.hypot(direction.x, direction.z));
+    const distance = this.groundDistance(position, direction, limit) ?? limit;
+    return { eye: position.toArray(), target: direction.multiplyScalar(distance).add(position).toArray() };
+  }
+
+  get focusDistance(): number {
+    const { eye, target } = this.view;
+    return Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]);
   }
 
   /** Advance flights and movement by keys; called before each frame. */
-  update(): void {
+  update(seconds: number): void {
     this.applyFlight();
-    this.applyKeys();
-    this.followGround();
+    this.applyKeys(seconds);
   }
 
-  setView({ eye, target }: CameraView): void {
+  /** Stop a flight, because the user moves the camera. */
+  interrupt(): void {
     this.flight = null;
-    this.object.position.set(...eye);
-    this.viewer.controls.target.set(...target);
-    this.lastGround = this.groundAt(target[0], target[2]);
-    this.viewer.requestRender();
+  }
+
+  setPose(eye: ThreeModule.Vector3, yaw = this.yaw, pitch = this.pitch): void {
+    const { width, length } = this.options.map;
+    const margin = Math.max(width, length);
+    const clamp = this.THREE.MathUtils.clamp;
+    const x = clamp(eye.x, -margin, margin);
+    const z = clamp(eye.z, -margin, margin);
+    this.object.position.set(
+      x, clamp(eye.y, this.groundAt(x, z) + CLEARANCE, Math.max(margin * 1.3, this.groundAt(x, z) + CLEARANCE)), z,
+    );
+    this.object.rotation.set(clamp(pitch, -MAX_PITCH, MAX_PITCH), yaw, 0);
+    this.object.updateMatrixWorld();
+  }
+
+  /** Turn from a given pose around a point, which keeps its place on the screen. */
+  orbit(
+    pivot: ThreeModule.Vector3, eye: ThreeModule.Vector3, yaw: number, pitch: number, left: number, up: number,
+  ): void {
+    const { THREE } = this;
+    const rotation = (p: number, y: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(p, y, 0, 'YXZ'));
+    const nextPitch = THREE.MathUtils.clamp(pitch + up, -MAX_PITCH, MAX_PITCH);
+    const offset = eye.clone().sub(pivot)
+      .applyQuaternion(rotation(pitch, yaw).invert())
+      .applyQuaternion(rotation(nextPitch, yaw + left));
+    this.setPose(offset.add(pivot), yaw + left, nextPitch);
+  }
+
+  setView(view: CameraView): void {
+    this.flight = null;
+    this.look(view);
+    this.options.requestRender();
   }
 
   flyTo(view: CameraView): void {
     const from = this.view;
     const distance = Math.hypot(view.target[0] - from.target[0], view.target[2] - from.target[2]);
-    if (distance > MAX_FLIGHT || this.reducedMotion.matches) {
+    if (distance > MAX_FLIGHT || this.options.reducedMotion) {
       this.setView(view);
       return;
     }
     this.flight = { from, to: view, start: performance.now() };
-    this.viewer.requestRender();
+    this.options.requestRender();
   }
 
   /** Move over a point of the map, keeping the angle and the distance. */
@@ -92,15 +132,41 @@ export class MapCamera {
     if (pressed) this.keys.add(code);
     else this.keys.delete(code);
     this.flight = null;
-    this.viewer.requestRender();
+    this.options.requestRender();
   }
 
   releaseKeys(): void {
     this.keys.clear();
   }
 
+  /** Distance along a ray to the ground; null when there is none within the limit. */
+  groundDistance(origin: ThreeModule.Vector3, direction: ThreeModule.Vector3, limit: number): number | null {
+    const { width, cols } = this.options.map;
+    const cell = width / (cols - 1);
+    const clearance = (t: number) =>
+      origin.y + direction.y * t - this.groundAt(origin.x + direction.x * t, origin.z + direction.z * t);
+    let above = 0;
+    let height = clearance(0);
+    while (above < limit) {
+      // Far above the ground it cannot be missed by a longer step.
+      const next = Math.min(limit, above + Math.max(cell / 2, height / 3));
+      height = clearance(next);
+      if (height <= 0) {
+        let below = next;
+        for (let i = 0; i < 20; i++) {
+          const middle = (above + below) / 2;
+          if (clearance(middle) > 0) above = middle;
+          else below = middle;
+        }
+        return below;
+      }
+      above = next;
+    }
+    return null;
+  }
+
   private groundAt(x: number, z: number): number {
-    const { heights, rows, cols, width, length } = this.map;
+    const { heights, rows, cols, width, length } = this.options.map;
     const c = Math.min(cols - 1.001, Math.max(0, (x / width + 0.5) * (cols - 1)));
     const r = Math.min(rows - 1.001, Math.max(0, (z / length + 0.5) * (rows - 1)));
     const i = Math.floor(r) * cols + Math.floor(c);
@@ -125,44 +191,34 @@ export class MapCamera {
     };
   }
 
+  private look({ eye, target }: CameraView): void {
+    const [x, y, z] = target.map((value, k) => value - eye[k]);
+    this.setPose(new this.THREE.Vector3(...eye), Math.atan2(-x, -z), Math.atan2(y, Math.hypot(x, z)));
+  }
+
   private applyFlight(): void {
     if (!this.flight) return;
     const { from, to, start } = this.flight;
     const t = Math.min(1, (performance.now() - start) / FLIGHT_MS);
     const eased = 1 - (1 - t) ** 3;
     const mix = (a: Vec3, b: Vec3) => a.map((value, k) => value + (b[k] - value) * eased) as Vec3;
-    this.object.position.set(...mix(from.eye, to.eye));
-    this.viewer.controls.target.set(...mix(from.target, to.target));
-    this.lastGround = this.groundAt(this.viewer.controls.target.x, this.viewer.controls.target.z);
+    this.look({ eye: mix(from.eye, to.eye), target: mix(from.target, to.target) });
     if (t === 1) this.flight = null;
   }
 
-  private applyKeys(): void {
+  private applyKeys(seconds: number): void {
     if (this.keys.size === 0) return;
-    const { THREE, object: camera } = this;
-    const { target } = this.viewer.controls;
     const axis = (plus: string, minus: string) => Number(this.keys.has(plus)) - Number(this.keys.has(minus));
-    const distance = camera.position.distanceTo(target);
+    const eye = this.object.position.clone();
+    const height = eye.y - this.groundAt(eye.x, eye.z);
     const fast = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? 3 : 1;
-    const step = Math.min(150, Math.max(4, distance * 0.65)) * fast * Math.min(0.05, this.viewer.lastDt);
+    const step = Math.min(150, Math.max(8, height * 1.2)) * fast * Math.min(0.05, seconds);
 
-    const forward = new THREE.Vector3().subVectors(target, camera.position).setY(0).normalize();
-    const right = new THREE.Vector3(-forward.z, 0, forward.x);
-    const move = forward.multiplyScalar(axis('KeyW', 'KeyS')).addScaledVector(right, axis('KeyD', 'KeyA'));
-    move.y = axis('KeyE', 'KeyQ');
-    move.multiplyScalar(step);
-    camera.position.add(move);
-    target.add(move);
-  }
-
-  /** Raise and lower the camera with the terrain it moves over, and keep it above ground. */
-  private followGround(): void {
-    const { target } = this.viewer.controls;
-    const ground = this.groundAt(target.x, target.z);
-    const change = ground - this.lastGround;
-    this.lastGround = ground;
-    target.y += change;
-    const { position } = this.object;
-    position.y = Math.max(position.y + change, this.groundAt(position.x, position.z) + 2);
+    const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    const [forward, right] = [axis('KeyW', 'KeyS') * step, axis('KeyD', 'KeyA') * step];
+    eye.x += -sin * forward + cos * right;
+    eye.y += axis('KeyE', 'KeyQ') * step;
+    eye.z += -cos * forward - sin * right;
+    this.setPose(eye);
   }
 }

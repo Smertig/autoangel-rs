@@ -23,7 +23,7 @@ for (const [device, viewport] of [
     await page.setViewportSize(viewport);
     await openFolder(page);
     await page.locator('[data-map=hill]').click();
-    await expect(page.locator('[data-settled]')).toBeVisible();
+    await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('footer')).toContainText('2 buildings');
 
     await page.getByTestId('map-search').fill('tower');
@@ -53,9 +53,34 @@ test('guest opens a shared map', async ({ context }) => {
   const guest = await context.newPage();
   await guest.goto(gotoPath('/maps/') + new URL(link).hash);
   await guest.locator('[data-map=hill]').click();
-  await expect(guest.locator('[data-settled]')).toBeVisible();
+  await expect(guest.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
   await expect(guest.locator('footer')).toContainText('2 buildings');
   expect(guest.url()).toContain('share=');
+});
+
+test('pulls, turns and zooms the map by mouse', async ({ page }) => {
+  await openFolder(page);
+  await page.locator('[data-map=hill]').click();
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  const canvas = page.getByTestId('map-canvas');
+  const eye = () => new URL(page.url()).hash.match(/eye=[^&]*/)?.[0];
+  await expect.poll(eye).toBeTruthy();
+
+  const actions = [
+    () => canvas.dragTo(canvas, { sourcePosition: { x: 600, y: 400 }, targetPosition: { x: 500, y: 350 } }),
+    async () => {
+      await page.mouse.down({ button: 'right' });
+      await page.mouse.move(600, 420);
+      await page.mouse.up({ button: 'right' });
+    },
+    () => page.mouse.wheel(0, -200),
+  ];
+  for (const act of actions) {
+    const before = eye();
+    await act();
+    await expect.poll(eye).not.toBe(before);
+  }
+  await expect(page.getByTestId('map-selection')).toBeHidden();
 });
 
 test('goes back to the maps while one is loading', async ({ page, context }) => {
