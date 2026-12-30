@@ -3,7 +3,7 @@
 import { EMPTY_PACKAGE_VIEW, type PackageView } from '@shared/package';
 import { fetchRelay, relayRequestUrl, type ShareHostHandler } from '@shared/share/relay';
 import type { ClientFiles, MapFiles } from './client-files';
-import { cached, type LoadPreview, type MapPreview } from './previews';
+import { cached, type LoadPreview, type MapPreview, type Previews } from './previews';
 import type { Theme } from './relief';
 
 const OP_MAPS = 'maps';
@@ -169,7 +169,7 @@ export function remoteMaps(
 }
 
 /** Previews drawn by the host. */
-export function remotePreviews({ relayUrl, roomCode, guestId }: GuestRoom): LoadPreview {
+export function remotePreviews({ relayUrl, roomCode, guestId }: GuestRoom): Previews {
   const waiting: Array<() => void> = [];
   let active = 0;
 
@@ -192,7 +192,7 @@ export function remotePreviews({ relayUrl, roomCode, guestId }: GuestRoom): Load
     const { width, length } = JSON.parse(new TextDecoder().decode(size!)) as { width: number; length: number };
     return { width, length, picture: await createImageBitmap(new Blob([image as Uint8Array<ArrayBuffer>])) };
   });
-  return (map, theme) => load(`${theme}:${map}`, map, theme);
+  return { load: (map, theme) => load(`${theme}:${map}`, map, theme), isCheap: () => true };
 }
 
 interface Read {

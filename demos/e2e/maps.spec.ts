@@ -120,6 +120,10 @@ test('shows the ground before the water, and opens when the water comes first', 
   const dry = await openWithout('bsdata/1.dat');
   await expect(dry.guest.locator('main[data-state=partial]')).toBeVisible({ timeout: 15000 });
   await expect(dry.guest.locator('footer')).toContainText('Loading water');
+  // The host's picture is under the parts of the plan that are not loaded.
+  const opacity = () => dry.guest.getByTestId('plan-preview').evaluate((canvas: HTMLCanvasElement) =>
+    canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3]);
+  await expect.poll(opacity).toBe(255);
   dry.release();
   await expect(dry.guest.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
 

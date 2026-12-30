@@ -143,9 +143,15 @@
 }
 
 .plan canvas {
+  position: relative;
   border-radius: 2px;
 }
 
+.preview {
+  opacity: 0.45;
+}
+
+.plan .preview,
 .plan svg {
   position: absolute;
   left: 7px;

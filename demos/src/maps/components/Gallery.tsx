@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatLocation } from '../location';
-import type { LoadPreview, MapPreview } from '../previews';
+import { showPreview, type LoadPreview, type MapPreview } from '../previews';
 import { LoadingRelief } from './LoadingRelief';
 import { useTheme } from '../useTheme';
 import type { LoadProgress } from '../worker-protocol';
@@ -76,10 +76,7 @@ function Entry({ name, loadPreview }: EntryProps) {
     loadPreview(name, theme, setProgress).then(
       (preview) => {
         if (!active) return;
-        const canvas = canvasRef.current!;
-        canvas.width = preview.picture.width;
-        canvas.height = preview.picture.height;
-        canvas.getContext('2d')!.drawImage(preview.picture, 0, 0);
+        showPreview(canvasRef.current!, preview);
         setFailed(false);
         setMap(preview);
       },
