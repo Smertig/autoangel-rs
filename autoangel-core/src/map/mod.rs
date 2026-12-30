@@ -1,12 +1,15 @@
-//! Client map files (`maps/<name>/`): object placement, terrain, its textures, water and grass.
+//! Client map files (`maps/<name>/`): object placement, zones, terrain, its textures, water and grass.
 
+pub mod critters;
 pub mod grass;
 pub mod ground;
 pub mod scene;
 mod sub_terrain;
 pub mod terrain;
 pub mod water;
+pub mod zone;
 
+use crate::model::common::{read_astring, read_count};
 use crate::util::data_source::{DataReader, DataSource};
 use eyre::{Result, eyre};
 use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
@@ -29,6 +32,46 @@ async fn read_vec3<R: DataReader>(data: &DataSource<R>, offset: u64) -> Result<[
         read_f32(data, offset + 4).await?,
         read_f32(data, offset + 8).await?,
     ])
+}
+
+/// Reads values that go one after another.
+struct Cursor<'a, R: DataReader> {
+    data: &'a DataSource<R>,
+    offset: u64,
+}
+
+impl<'a, R: DataReader> Cursor<'a, R> {
+    fn new(data: &'a DataSource<R>, offset: u64) -> Self {
+        Self { data, offset }
+    }
+
+    /// Move past `size` bytes. Returns where they start.
+    fn skip(&mut self, size: u64) -> u64 {
+        self.offset += size;
+        self.offset - size
+    }
+
+    async fn u32(&mut self) -> Result<u32> {
+        read_u32(self.data, self.skip(4)).await
+    }
+
+    async fn f32(&mut self) -> Result<f32> {
+        read_f32(self.data, self.skip(4)).await
+    }
+
+    async fn vec3(&mut self) -> Result<[f32; 3]> {
+        read_vec3(self.data, self.skip(12)).await
+    }
+
+    async fn count(&mut self) -> Result<usize> {
+        read_count(self.data, self.skip(4)).await
+    }
+
+    async fn string(&mut self) -> Result<String> {
+        let (text, size) = read_astring(&self.data.get(self.offset..)?).await?;
+        self.offset += size;
+        Ok(text)
+    }
 }
 
 /// Check the identity and version that start every map file. Returns the version.
