@@ -3,9 +3,16 @@
 import { EMPTY_PACKAGE_VIEW, type PackageView } from '@shared/package';
 import { fetchRelay, relayRequestUrl, type ShareHostHandler } from '@shared/share/relay';
 import type { ClientFiles, MapFiles } from './client-files';
+import { cached, type LoadPreview, type MapPreview } from './previews';
+import type { Theme } from './relief';
 
 const OP_MAPS = 'maps';
 const OP_MAP_FILE = 'map-file';
+/**
+ * A picture of a map for the atlas, in the colors of `theme`. The reply is packed like
+ * `archive-files`: JSON with the map's size, then the image.
+ */
+const OP_MAP_PREVIEW = 'map-preview';
 /**
  * Several files from archives at once: `paths` separated by newlines. The reply is the size
  * of each as a little-endian int32, -1 for a missing one, then their contents in a row.
@@ -17,6 +24,8 @@ const OP_ARCHIVE_FILES = 'archive-files';
 const MAX_QUERY_LENGTH = 6000;
 /** The relay caps concurrent requests per room, shared by all guests. */
 const MAX_REQUESTS = 6;
+/** Fewer, because the host reads whole maps for them and the relay does not wait long. */
+const MAX_PREVIEW_REQUESTS = 4;
 
 /** How loading of the archives ended; `ready` also when it failed. */
 export interface ArchivesState {
@@ -43,7 +52,10 @@ export function isValidManifest(raw: unknown): raw is MapsManifest {
 export function createMapsRelayHandler(
   getShared: () => { client: ClientFiles | null; archives: ArchivesState },
   pkg: PackageView,
+  loadPreview: LoadPreview,
 ): ShareHostHandler {
+  const packedPreview = cached(async (_key: string, map: string, theme: Theme) =>
+    packPreview(await loadPreview(map, theme)));
   return async (op, query) => {
     const { client, archives } = getShared();
     switch (op) {
@@ -66,6 +78,13 @@ export function createMapsRelayHandler(
           body: new Uint8Array(await file.arrayBuffer()),
           target,
         };
+      }
+      case OP_MAP_PREVIEW: {
+        const target = `preview of ${query.map}`;
+        if (!client?.maps.has(query.map)) return { status: 404, error: `${query.map} is not open`, target };
+        const theme = query.theme === 'dark' ? 'dark' : 'light';
+        const body = await packedPreview(`${theme}:${query.map}`, query.map, theme);
+        return { contentType: 'application/octet-stream', body, target };
       }
       case OP_ARCHIVE_FILES: {
         if (!query.paths) return { status: 400, error: 'No paths requested' };
@@ -110,6 +129,14 @@ export function unpackFiles(body: ArrayBuffer, count: number): Array<Uint8Array 
   });
 }
 
+async function packPreview({ width, length, picture }: MapPreview): Promise<Uint8Array> {
+  const image = await (picture as OffscreenCanvas).convertToBlob({ type: 'image/webp' });
+  return packFiles([
+    new TextEncoder().encode(JSON.stringify({ width, length })),
+    new Uint8Array(await image.arrayBuffer()),
+  ]);
+}
+
 export interface GuestRoom {
   relayUrl: string;
   roomCode: string;
@@ -139,6 +166,33 @@ export function remoteMaps(
       ])),
     ]),
   );
+}
+
+/** Previews drawn by the host. */
+export function remotePreviews({ relayUrl, roomCode, guestId }: GuestRoom): LoadPreview {
+  const waiting: Array<() => void> = [];
+  let active = 0;
+
+  async function request(map: string, theme: Theme): Promise<ArrayBuffer> {
+    if (active < MAX_PREVIEW_REQUESTS) active++;
+    else await new Promise<void>((start) => { waiting.push(start); });
+    try {
+      const response = await fetchRelay(relayUrl, roomCode, OP_MAP_PREVIEW, { map, theme }, { guestId });
+      return await response.arrayBuffer();
+    } finally {
+      // The latest are what the guest looks at now.
+      const next = waiting.pop();
+      if (next) next();
+      else active--;
+    }
+  }
+
+  const load = cached(async (_key: string, map: string, theme: Theme): Promise<MapPreview> => {
+    const [size, image] = unpackFiles(await request(map, theme), 2);
+    const { width, length } = JSON.parse(new TextDecoder().decode(size!)) as { width: number; length: number };
+    return { width, length, picture: await createImageBitmap(new Blob([image as Uint8Array<ArrayBuffer>])) };
+  });
+  return (map, theme) => load(`${theme}:${map}`, map, theme);
 }
 
 interface Read {

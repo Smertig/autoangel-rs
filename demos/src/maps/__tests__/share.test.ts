@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EMPTY_PACKAGE_VIEW, type PackageView } from '@shared/package';
 import type { ClientFiles } from '../client-files';
-import { createMapsRelayHandler, createRemotePackage, isValidManifest, packFiles, unpackFiles } from '../share';
+import type { LoadPreview } from '../previews';
+import {
+  createMapsRelayHandler, createRemotePackage, isValidManifest, packFiles, remotePreviews, unpackFiles,
+} from '../share';
 
 const room = { relayUrl: 'https://relay.test', roomCode: 'ABCDEFGHJ', guestId: 'guest' };
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -10,11 +13,11 @@ const pkg: PackageView = {
   read: async (path) => (path.startsWith('missing') ? null : bytes(path)),
 };
 
-function host() {
+function host(loadPreview: LoadPreview = vi.fn()) {
   const file = new File([bytes('terrain')], 'a1.trn2');
   const client = { maps: new Map([['a1', new Map([['a1.trn2', file]])]]), packages: [] };
   const handler = createMapsRelayHandler(
-    () => ({ client: client as unknown as ClientFiles, archives: { ready: true, error: null } }), pkg,
+    () => ({ client: client as unknown as ClientFiles, archives: { ready: true, error: null } }), pkg, loadPreview,
   );
   return (op: string, query: Record<string, string>) => handler(op, query, new AbortController().signal);
 }
@@ -37,6 +40,64 @@ describe('maps host', () => {
     expect(manifest.maps).toEqual({ a1: ['a1.trn2'] });
     expect(await handle('map-file', { map: 'a1', name: 'a1.trn2' })).toMatchObject({ body: bytes('terrain') });
     expect(await handle('map-file', { map: 'a1', name: 'secret' })).toMatchObject({ status: 404 });
+  });
+});
+
+describe('remotePreviews', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('gets the picture that the host drew, once per theme, and asks again after a failure', async () => {
+    const drawn = vi.fn<LoadPreview>(async (_map, theme) => ({
+      width: 4000, length: 2000,
+      picture: { convertToBlob: async () => new Blob([theme]) } as unknown as OffscreenCanvas,
+    }));
+    const handle = host(drawn);
+    let online = false;
+    const fetchImpl = vi.fn(async (url: string) => {
+      const { pathname, searchParams } = new URL(url);
+      const reply = await handle(pathname.split('/').pop()!, Object.fromEntries(searchParams)) as {
+        status?: number; body?: Uint8Array<ArrayBuffer>;
+      };
+      return new Response(reply.body, { status: online ? reply.status ?? 200 : 504 });
+    });
+    vi.stubGlobal('fetch', fetchImpl);
+    vi.stubGlobal('createImageBitmap', (blob: Blob) => blob.text());
+
+    const load = remotePreviews(room);
+    await expect(load('a1', 'dark')).rejects.toThrow('504');
+    online = true;
+    const [dark, again] = await Promise.all([load('a1', 'dark'), load('a1', 'dark')]);
+    expect(dark).toEqual({ width: 4000, length: 2000, picture: 'dark' });
+    expect(again).toBe(dark);
+    expect((await load('a1', 'light')).picture).toBe('light');
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    await expect(load('secret', 'light')).rejects.toThrow('404');
+    expect(drawn.mock.calls.every(([map]) => map === 'a1')).toBe(true);
+
+    // Other guests get the same pictures.
+    await remotePreviews(room)('a1', 'dark');
+    expect(drawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for a few pictures at a time, the latest first', async () => {
+    const replies: Array<() => void> = [];
+    const asked: string[] = [];
+    const body = packFiles([bytes('{"width":1,"length":1}'), bytes('x')]) as Uint8Array<ArrayBuffer>;
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise((resolve) => {
+      asked.push(new URL(url).searchParams.get('map')!);
+      replies.push(() => resolve(new Response(body)));
+    })));
+    vi.stubGlobal('createImageBitmap', (blob: Blob) => blob.text());
+    const load = remotePreviews(room);
+    const all = Promise.all(Array.from({ length: 6 }, (_, i) => load(`a${i}`, 'light')));
+    expect(replies).toHaveLength(4);
+    replies[0]();
+    await vi.waitFor(() => expect(replies).toHaveLength(5));
+    replies[1]();
+    await vi.waitFor(() => expect(replies).toHaveLength(6));
+    replies.forEach((reply) => reply());
+    expect(await all).toHaveLength(6);
+    expect(asked).toEqual(['a0', 'a1', 'a2', 'a3', 'a5', 'a4']);
   });
 });
 

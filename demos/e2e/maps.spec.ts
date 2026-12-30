@@ -79,8 +79,18 @@ test('guest opens a shared map', async ({ context }) => {
   const link = await host.getByLabel('Share invite link').inputValue();
 
   const guest = await context.newPage();
+  const files: string[] = [];
+  guest.on('request', (request) => { if (request.url().includes('/r/map-file')) files.push(request.url()); });
   await guest.goto(gotoPath('/maps/') + new URL(link).hash);
-  await guest.locator('[data-map=hill]').click();
+  const card = guest.locator('[data-map=hill]');
+  await expect(card).toContainText('0.3 × 0.3 km');
+  // The host drew the picture, so the map itself has not been downloaded.
+  expect(files).toEqual([]);
+  const picture = (page: Page) => page.locator('[data-map=hill] canvas').evaluate((canvas: HTMLCanvasElement) =>
+    [...canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data]);
+  const [seen, drawn] = [await picture(guest), await picture(host)];
+  seen.forEach((value, i) => expect(Math.abs(value - drawn[i])).toBeLessThan(20));
+  await card.click();
   await expect(guest.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
   await expect(guest.locator('footer')).toContainText('2 buildings');
   expect(guest.url()).toContain('share=');
