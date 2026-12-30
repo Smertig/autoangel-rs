@@ -21,3 +21,43 @@ it('moves straight between the ground and the highest place', () => {
   expect(camera.object.position.y).toBeCloseTo(200);
   expect([camera.yaw, camera.pitch]).toEqual([yaw, pitch]);
 });
+
+it('jumps over ground that is not loaded once it is, unless the user moves first', () => {
+  const heights = new Float32Array([10, 10, NaN, 10, 10, NaN]);
+  const map = { width: 200, length: 100, rows: 2, cols: 3, heights } as MapOverview;
+  const camera = new MapCamera(THREE, { map, aspect: 1, reducedMotion: true, requestRender: () => {} });
+  camera.setView({ eye: [-50, 40, 30], target: [-50, 10, 0] });
+
+  camera.jumpTo(50, 0);
+  camera.update(0.01);
+  expect(camera.object.position.toArray()).toEqual([-50, 40, 30]);
+  expect(camera.destination).toEqual({ x: 50, z: 0 });
+  camera.interrupt();
+  camera.jumpTo(50, 0);
+  heights.set([110], 2);
+  heights.set([110], 5);
+  camera.update(0.01);
+  expect(camera.object.position.x).toBeCloseTo(50);
+  expect(camera.object.position.y).toBeCloseTo(90);
+
+  heights.set([NaN], 2);
+  camera.jumpTo(60, 0);
+  camera.interrupt();
+  heights.set([110], 2);
+  camera.update(0.01);
+  expect(camera.object.position.x).toBeCloseTo(50);
+});
+
+it('forgets a jump over ground that is not loaded when it flies elsewhere', () => {
+  const heights = new Float32Array([10, 10, NaN, 10, 10, NaN]);
+  const map = { width: 200, length: 100, rows: 2, cols: 3, heights } as MapOverview;
+  const camera = new MapCamera(THREE, { map, aspect: 1, reducedMotion: false, requestRender: () => {} });
+  camera.setView({ eye: [-50, 40, 30], target: [-50, 10, 0] });
+  camera.jumpTo(50, 0);
+  camera.flyTo({ eye: [-60, 40, 30], target: [-60, 10, 0] });
+  heights.set([10], 2);
+  heights.set([10], 5);
+  camera.update(0.01);
+  expect(camera.active).toBe(true);
+  expect(camera.object.position.x).toBeLessThan(0);
+});

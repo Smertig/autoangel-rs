@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-30-maps-fast-open',
+    date: '2026-12-30',
+    scope: 'maps',
+    title: 'Maps open before all of their terrain is loaded',
+    body: 'Terrain and buildings around the camera load first, the rest of the map follows.',
+  },
+  {
     id: '2026-12-30-maps-water-trees',
     date: '2026-12-30',
     scope: 'maps',

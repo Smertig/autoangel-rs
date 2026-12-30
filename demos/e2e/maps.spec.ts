@@ -86,6 +86,40 @@ test('guest opens a shared map', async ({ context }) => {
   expect(guest.url()).toContain('share=');
 });
 
+test('shows the ground before the water, and opens when the water comes first', async ({ context }) => {
+  await MockRelay.install(context);
+  const host = await context.newPage();
+  await openFolder(host);
+  await host.getByTestId('share-toggle').click();
+  await host.getByTestId('share-start').click();
+  await host.getByTestId('share-confirm-start').click();
+  const link = await host.getByLabel('Share invite link').inputValue();
+  const address = gotoPath('/maps/') + new URL(link).hash + '&map=hill';
+
+  /** Open the map with one of its files held back until the returned function is called. */
+  async function openWithout(file: string) {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    const guest = await context.newPage();
+    const isHeld = (url: URL) => url.searchParams.get('name') === file;
+    await guest.route(isHeld, async (route) => { await released; await route.fallback(); });
+    await guest.goto(address);
+    return { guest, release };
+  }
+
+  const dry = await openWithout('bsdata/1.dat');
+  await expect(dry.guest.locator('main[data-state=partial]')).toBeVisible({ timeout: 15000 });
+  await expect(dry.guest.locator('footer')).toContainText('Loading water');
+  dry.release();
+  await expect(dry.guest.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+
+  const flat = await openWithout('hill.t2bk');
+  await flat.guest.waitForTimeout(1500);
+  await expect(flat.guest.locator('main[data-state=loading]')).toBeVisible();
+  flat.release();
+  await expect(flat.guest.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+});
+
 test('pulls, turns and zooms the map by mouse', async ({ page }) => {
   await openFolder(page);
   await page.locator('[data-map=hill]').click();

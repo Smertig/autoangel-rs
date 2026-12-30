@@ -64,6 +64,8 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
 
   const [map, setMap] = useState<MapOverview | null>(null);
+  /** Grows as the relief and water of `map` load. */
+  const [revision, setRevision] = useState(0);
   const [world, setWorld] = useState<MapWorld | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<LoadProgress | null>(null);
@@ -131,14 +133,17 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
   useEffect(() => {
     let active = true;
     let created: MapWorld | null = null;
+    let started = false;
+    const showProgress = (next: LoadProgress) => {
+      if (active && !started) setProgress(next);
+      countBytes(next);
+    };
+    const fail = (e: unknown) => { if (active) setError(e instanceof Error ? e.message : String(e)); };
     const countBytes = ({ bytes }: LoadProgress) => { if (active) mapBytesRef.current = bytes; };
     (async () => {
       const [wasm, overview] = await Promise.all([
         initWasm(resolveCDN()),
-        call<MapOverview>({ type: 'open', name, files, maxCells: OVERVIEW_CELLS }, [], (next) => {
-          if (active) setProgress(next);
-          countBytes(next);
-        }),
+        call<MapOverview>({ type: 'open', name, files, maxCells: OVERVIEW_CELLS }, [], showProgress),
       ]);
       if (!active) return;
       const next = await MapWorld.create({
@@ -146,7 +151,10 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
         wasm,
         name,
         map: overview,
+        start: location,
         source: {
+          relief: (row, col) => call({ type: 'relief', row, col }, [], showProgress),
+          water: () => call({ type: 'water' }, [], countBytes),
           terrainBlock: (row, col) => call({ type: 'terrainBlock', row, col }, [], countBytes),
           ground: (row, col) => call({ type: 'ground', row, col }, [], countBytes),
           mergeBuildings: (models) =>
@@ -154,16 +162,21 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
           growTree: (data) => call({ type: 'tree', data }, [data.buffer as ArrayBuffer]),
         },
         theme,
-        onFrame: () => { if (created) handleFrameRef.current(created); },
+        onFrame: () => { if (started) handleFrameRef.current(created!); },
+        onStart: () => {
+          started = true;
+          setMap(overview);
+          setWorld(created);
+        },
+        onRelief: () => setRevision((r) => r + 1),
+        onError: fail,
       });
       if (!active) {
         next.dispose();
         return;
       }
       created = next;
-      setMap(overview);
-      setWorld(next);
-    })().catch((e) => { if (active) setError(e instanceof Error ? e.message : String(e)); });
+    })().catch(fail);
     return () => {
       active = false;
       clearTimeout(urlTimer.current);
@@ -288,7 +301,7 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
             buildings={map.buildings}
             onSelect={(id) => { select(id); world.frame(id); }}
           />
-          <Plan ref={planRef} map={map} view={world.camera.view} onJump={(x, z) => world.camera.jumpTo(x, z)} />
+          <Plan ref={planRef} map={map} revision={revision} view={world.camera.view} onJump={(x, z) => world.camera.jumpTo(x, z)} />
           <div className={styles.tools}>
             <label className={`${styles.panel} ${styles.height}`} title="Camera height (Q, E)">
               <input

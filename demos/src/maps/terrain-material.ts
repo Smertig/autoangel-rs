@@ -97,7 +97,6 @@ const fragmentShader = /* glsl */ `
 
 export function createTerrainMaterial(
   THREE: typeof ThreeModule,
-  heightRange: [number, number],
   sun: ThreeModule.Vector3,
   pixelRatio: number,
 ): ThreeModule.ShaderMaterial {
@@ -109,7 +108,7 @@ export function createTerrainMaterial(
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
       ramp: { value: [] },
       stops: { value: RAMP_STOPS },
-      heightRange: { value: new THREE.Vector2(...heightRange) },
+      heightRange: { value: new THREE.Vector2(0, 1) },
       ink: { value: new THREE.Color() },
       contours: { value: new THREE.Vector2() },
       sun: { value: sun },

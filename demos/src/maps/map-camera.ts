@@ -25,6 +25,10 @@ export interface MapCameraOptions {
 export class MapCamera {
   readonly object: ThreeModule.PerspectiveCamera;
   private readonly keys = new Set<string>();
+  /** Height of the ground wherever it is not loaded yet. */
+  unknownGround = 0;
+  /** Where to jump as soon as the ground there is loaded. */
+  private jump: { x: number; z: number } | null = null;
   private flight: { from: CameraView; to: CameraView; start: number } | null = null;
 
   constructor(private readonly THREE: typeof ThreeModule, private readonly options: MapCameraOptions) {
@@ -58,6 +62,12 @@ export class MapCamera {
     return { eye: position.toArray(), target: direction.multiplyScalar(distance).add(position).toArray() };
   }
 
+  /** The point whose surroundings are needed first. */
+  get destination(): { x: number; z: number } {
+    const [x, , z] = this.view.target;
+    return this.jump ?? { x, z };
+  }
+
   get focusDistance(): number {
     const { eye, target } = this.view;
     return Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]);
@@ -75,7 +85,7 @@ export class MapCamera {
 
   /** Move straight up or down, through roofs too. */
   setElevation(elevation: number): void {
-    this.flight = null;
+    this.interrupt();
     this.releaseKeys();
     const eye = this.object.position.clone();
     const [low, high] = this.heightLimits(eye.x, eye.z);
@@ -84,14 +94,20 @@ export class MapCamera {
     this.options.requestRender();
   }
 
+  knowsGround(x: number, z: number): boolean {
+    return !Number.isNaN(this.loadedGroundAt(x, z));
+  }
+
   /** Advance flights and movement by keys; called before each frame. */
   update(seconds: number): void {
+    if (this.jump && this.knowsGround(this.jump.x, this.jump.z)) this.jumpTo(this.jump.x, this.jump.z);
     this.applyFlight();
     this.applyKeys(seconds);
   }
 
-  /** Stop a flight, because the user moves the camera. */
+  /** Stop a flight or a jump, because the user moves the camera. */
   interrupt(): void {
+    this.jump = null;
     this.flight = null;
   }
 
@@ -120,7 +136,7 @@ export class MapCamera {
   }
 
   setView(view: CameraView): void {
-    this.flight = null;
+    this.interrupt();
     this.look(view);
     this.options.requestRender();
   }
@@ -132,12 +148,19 @@ export class MapCamera {
       this.setView(view);
       return;
     }
+    this.interrupt();
     this.flight = { from, to: view, start: performance.now() };
     this.options.requestRender();
   }
 
-  /** Move over a point of the map, keeping the angle and the distance. */
+  /** Move over a point of the map, keeping the angle and the distance. Waits for the ground there. */
   jumpTo(x: number, z: number): void {
+    if (!this.knowsGround(x, z)) {
+      this.interrupt();
+      this.jump = { x, z };
+      this.options.requestRender();
+      return;
+    }
     const { eye, target } = this.view;
     const y = this.groundAt(x, z) + target[1] - this.groundAt(target[0], target[2]);
     this.setView({
@@ -150,7 +173,7 @@ export class MapCamera {
   setKey(code: string, pressed: boolean): void {
     if (pressed) this.keys.add(code);
     else this.keys.delete(code);
-    this.flight = null;
+    this.interrupt();
     this.options.requestRender();
   }
 
@@ -192,6 +215,11 @@ export class MapCamera {
   }
 
   private groundAt(x: number, z: number): number {
+    const height = this.loadedGroundAt(x, z);
+    return Number.isNaN(height) ? this.unknownGround : height;
+  }
+
+  private loadedGroundAt(x: number, z: number): number {
     const { heights, rows, cols, width, length } = this.options.map;
     const c = Math.min(cols - 1.001, Math.max(0, (x / width + 0.5) * (cols - 1)));
     const r = Math.min(rows - 1.001, Math.max(0, (z / length + 0.5) * (rows - 1)));
