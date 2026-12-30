@@ -1,10 +1,12 @@
-//! Client map files (`maps/<name>/`): object placement and terrain.
+//! Client map files (`maps/<name>/`): object placement, terrain and its textures.
 
+pub mod ground;
 pub mod scene;
 pub mod terrain;
 
 use crate::util::data_source::{DataReader, DataSource};
-use eyre::Result;
+use eyre::{Result, eyre};
+use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
 
 async fn read_u16<R: DataReader>(data: &DataSource<R>, offset: u64) -> Result<u16> {
     data.get_at(offset, 2)?.as_le().await
@@ -43,4 +45,26 @@ async fn read_version<R: DataReader>(
         eyre::bail!("{kind}: unsupported version {version}");
     }
     Ok(version)
+}
+
+/// Cells of a square grid. A side from a broken file could overflow sizes in bytes on
+/// 32-bit targets, so there must be space for 16 bytes per cell.
+fn square(side: usize) -> Result<usize> {
+    side.checked_pow(2)
+        .filter(|&cells| cells <= u32::MAX as usize / 16)
+        .ok_or_else(|| eyre!("Grid of {side} cells is too large"))
+}
+
+/// Decompress `bytes` if they are zipped and check that there are `size` of them.
+fn unpack(bytes: Vec<u8>, zipped: bool, size: usize) -> Result<Vec<u8>> {
+    let bytes = if zipped {
+        decompress_to_vec_zlib_with_limit(&bytes, size)
+            .map_err(|e| eyre!("Failed to decompress: {e}"))?
+    } else {
+        bytes
+    };
+    if bytes.len() != size {
+        eyre::bail!("Expected {size} bytes, got {}", bytes.len());
+    }
+    Ok(bytes)
 }
