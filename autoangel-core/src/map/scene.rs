@@ -1,4 +1,4 @@
-use super::{read_u16, read_u32, read_vec3, read_version};
+use super::{read_f32, read_u16, read_u32, read_vec3, read_version};
 use crate::model::bindable;
 use crate::model::common::{detect_moxb_offset, read_astring, read_count};
 use crate::util::data_source::{DataReader, DataSource};
@@ -14,7 +14,7 @@ const DATA_REF_SIZE: u64 = 8;
 /// `ECBSDFILEHEADER`, followed by the names of sub-terrain data files.
 const SHARED_HEADER_SIZE: u64 = 72;
 
-/// Trees, buildings and water of a map and the scene blocks buildings belong to
+/// Trees, buildings, water and effects of a map and the scene blocks buildings belong to
 /// (`.ecwld` with its `.ecbsd`).
 #[apply(bindable)]
 pub struct MapScene {
@@ -34,6 +34,7 @@ pub struct MapScene {
     /// Each water area once. Scenes before version 7 kept water in the `.ecbsd` itself,
     /// which is not supported: the list is empty.
     pub waters: Vec<WaterRef>,
+    pub effects: Vec<Effect>,
 }
 
 /// Where a water area is stored; `WaterAreas` reads it.
@@ -80,6 +81,25 @@ pub struct Tree {
     pub pos: [f32; 3],
 }
 
+/// A `.gfx` effect: fire, smoke, a waterfall, etc.
+#[apply(bindable)]
+pub struct Effect {
+    /// `.gfx` path relative to `gfx\`.
+    pub gfx_path: String,
+    pub pos: [f32; 3],
+    /// Where the Z axis of the effect points.
+    pub dir: [f32; 3],
+    /// Where its Y axis points.
+    pub up: [f32; 3],
+    pub scale: f32,
+    /// Multiplies the speed set in the file.
+    pub speed: f32,
+    /// Opacity, may be above 1.
+    pub alpha: f32,
+    /// When the game shows it: 0 is by day, 1 is at night, 2 is always.
+    pub valid_time: u32,
+}
+
 impl MapScene {
     pub async fn parse<R: DataReader, S: DataReader>(
         ecwld: &DataSource<R>,
@@ -112,11 +132,15 @@ impl MapScene {
         let mut index_by_id = HashMap::new();
         let mut waters = Vec::new();
         let mut water_ids = HashSet::new();
+        let mut effects = Vec::new();
         for i in 0..num_blocks as u64 {
             let block = read_u32(ecwld, SCENE_HEADER_SIZE + i * 4).await? as u64;
             let num_trees = read_count(ecwld, block + 4).await? as u64;
             let num_waters = read_count(ecwld, block + 8).await? as u64;
+            let num_grasses = read_count(ecwld, block + 12).await? as u64;
             let num_buildings = read_count(ecwld, block + 16).await? as u64;
+            let num_box_areas = read_count(ecwld, block + 20).await? as u64;
+            let num_effects = read_count(ecwld, block + 24).await?;
 
             let info_size = match version {
                 ..7 => 36,
@@ -174,6 +198,16 @@ impl MapScene {
                 block_buildings.push(index);
             }
 
+            let mut effect =
+                building_refs + (num_buildings + num_box_areas + num_grasses) * DATA_REF_SIZE;
+            for _ in 0..num_effects {
+                let (parsed, size) = read_effect(ecwld, effect, version)
+                    .await
+                    .wrap_err_with(|| format!("Effect at {effect}"))?;
+                effects.push(parsed);
+                effect += size;
+            }
+
             blocks.push(SceneBlock {
                 row: read_u16(ecwld, block).await?,
                 col: read_u16(ecwld, block + 2).await?,
@@ -194,6 +228,7 @@ impl MapScene {
             tree_kinds,
             trees,
             waters,
+            effects,
         })
     }
 }
@@ -252,6 +287,42 @@ async fn read_building<R: DataReader>(
     })
 }
 
+/// Read an effect. Returns it and its size in the file.
+async fn read_effect<R: DataReader>(
+    ecwld: &DataSource<R>,
+    offset: u64,
+    version: u32,
+) -> Result<(Effect, u64)> {
+    // `ECWDFILEEFFECT` starts with an export ID and grows from version to version.
+    let size = match version {
+        ..6 => 44,
+        6..8 => 48,
+        8..12 => 52,
+        _ => 60,
+    };
+    let (gfx_path, path_size) = read_astring(&ecwld.get(offset + size..)?).await?;
+    let effect = Effect {
+        gfx_path,
+        scale: read_f32(ecwld, offset + 4).await?,
+        pos: read_vec3(ecwld, offset + 8).await?,
+        dir: read_vec3(ecwld, offset + 20).await?,
+        up: read_vec3(ecwld, offset + 32).await?,
+        speed: match version {
+            ..6 => 1.0,
+            _ => read_f32(ecwld, offset + 44).await?,
+        },
+        valid_time: match version {
+            ..8 => 2,
+            _ => read_u32(ecwld, offset + 48).await?,
+        },
+        alpha: match version {
+            ..12 => 1.0,
+            _ => read_f32(ecwld, offset + 52).await?,
+        },
+    };
+    Ok((effect, size + path_size))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,8 +341,27 @@ mod tests {
         buf
     }
 
-    /// Two blocks: the first has a tree, water 5 and building 7, the second water 5 and
-    /// buildings 7 and 8.
+    fn effect_record(version: u32, path: &str) -> Vec<u8> {
+        let mut buf = vec![];
+        put(&mut buf, &[9]);
+        let floats = [1.5, 1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0f32];
+        put(&mut buf, &floats.map(f32::to_bits));
+        // Speed, time, opacity, then a flag with padding.
+        let rest = [0.5f32.to_bits(), 1, 0.25f32.to_bits(), 0xCCCCCC01];
+        let own = match version {
+            ..6 => 0,
+            6..8 => 1,
+            8..12 => 2,
+            _ => 4,
+        };
+        put(&mut buf, &rest[..own]);
+        put(&mut buf, &[path.len() as u32]);
+        buf.extend(path.as_bytes());
+        buf
+    }
+
+    /// Two blocks: the first has a tree, water 5 and building 7, the second water 5,
+    /// buildings 7 and 8, a box area, two grass areas and effects.
     fn scene_files(version: u32, shared_version: u32) -> (Vec<u8>, Vec<u8>) {
         // Newer files have the prefix.
         let mut ecbsd = if shared_version < 12 {
@@ -301,21 +391,34 @@ mod tests {
             _ => 6,
         };
         let tree_words = if version < 5 { 3 } else { 4 };
-        let block = |col: u32, trees: u32, waters: u32, refs: &[[u32; 2]]| {
+        let block = |col: u32, trees: u32, waters: u32, refs: &[[u32; 2]], effects: &[&str]| {
+            let (grasses, box_areas) = if effects.is_empty() { (0, 0) } else { (2, 1) };
+            let num_effects = effects.len() as u32;
             let mut buf = vec![];
-            put(&mut buf, &[col << 16, trees, waters, 0, refs.len() as u32]);
-            put(&mut buf, &vec![0; extra_counts]);
+            put(&mut buf, &[col << 16, trees, waters, grasses]);
+            put(&mut buf, &[refs.len() as u32, box_areas, num_effects]);
+            put(&mut buf, &vec![0; extra_counts - 2]);
             for _ in 0..trees {
                 let words = [1, 5.0f32.to_bits(), 6.0f32.to_bits(), 7.0f32.to_bits()];
                 put(&mut buf, &words[..tree_words]);
             }
             put(&mut buf, &[5, water].repeat(waters as usize));
             put(&mut buf, refs.as_flattened());
+            put(&mut buf, &[77, 0].repeat((grasses + box_areas) as usize));
+            for path in effects {
+                buf.extend(effect_record(version, path));
+            }
             buf
         };
         let blocks = [
-            block(0, 1, 1, &[[7, first]]),
-            block(1, 0, 1, &[[7, first], [8, second]]),
+            block(0, 1, 1, &[[7, first]], &[]),
+            block(
+                1,
+                0,
+                1,
+                &[[7, first], [8, second]],
+                &["fire.gfx", "town\\smoke.gfx"],
+            ),
         ];
 
         let mut ecwld = vec![];
@@ -382,6 +485,27 @@ mod tests {
             assert_eq!(kind.texture_path, "trees\\b.dds");
         }
         assert!(parse(scene_files(4, 8)).unwrap().trees.is_empty());
+    }
+
+    #[test]
+    fn parses_effects_of_every_version() {
+        for (version, speed, valid_time, alpha) in [
+            (5, 1.0, 2, 1.0),
+            (7, 0.5, 2, 1.0),
+            (11, 0.5, 1, 1.0),
+            (12, 0.5, 1, 0.25),
+        ] {
+            let effects = parse(scene_files(version, 8)).unwrap().effects;
+            assert_eq!(effects.len(), 2);
+            assert_eq!(effects[0].gfx_path, "fire.gfx");
+            let effect = &effects[1];
+            assert_eq!(effect.gfx_path, "town\\smoke.gfx");
+            assert_eq!(effect.pos, [1.0, 2.0, 3.0]);
+            assert_eq!(effect.dir, [0.0, 0.0, 1.0]);
+            assert_eq!(effect.up, [0.0, 1.0, 0.0]);
+            assert_eq!((effect.scale, effect.speed), (1.5, speed));
+            assert_eq!((effect.valid_time, effect.alpha), (valid_time, alpha));
+        }
     }
 
     #[test]
