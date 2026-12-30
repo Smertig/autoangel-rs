@@ -11,7 +11,7 @@ declare module 'three' {
 
 // Engine stores textures as DDS/TGA (need wasm decoder) or browser-native
 // formats like BMP/PNG/JPG (for skins of many scene models). Dispatch by
-// extension and build a THREE.CanvasTexture with consistent flipY/colorSpace.
+// extension and build a texture with consistent flipY/colorSpace.
 export async function loadThreeTexture(
   wasm: AutoangelModule,
   data: Uint8Array,
@@ -19,8 +19,8 @@ export async function loadThreeTexture(
 ): Promise<any | null> {
   const ext = getExtension(texName);
   try {
-    if (ext === '.dds') return canvasTextureFromRgba(wasm.decodeDds(data));
-    if (ext === '.tga') return canvasTextureFromRgba(wasm.decodeTga(data));
+    if (ext === '.dds') return textureFromRgba(wasm.decodeDds(data));
+    if (ext === '.tga') return textureFromRgba(wasm.decodeTga(data));
     if (IMAGE_EXTENSIONS.has(ext)) return await textureFromBrowserImage(data, ext);
     console.warn('[model] Unknown texture format:', texName);
     return null;
@@ -30,7 +30,7 @@ export async function loadThreeTexture(
   }
 }
 
-export function canvasTextureFromRgba(decoded: { width: number; height: number; intoRgba(): Uint8Array }): any {
+export function textureFromRgba(decoded: { width: number; height: number; intoRgba(): Uint8Array }): any {
   const { THREE } = getThree();
   const { width, height } = decoded;
   const rgba = decoded.intoRgba();
@@ -40,23 +40,15 @@ export function canvasTextureFromRgba(decoded: { width: number; height: number; 
     if (rgba[i] < 250) { hasAlpha = true; break; }
   }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d')!;
-  ctx.putImageData(
-    new ImageData(
-      new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, rgba.byteLength),
-      width,
-      height,
-    ),
-    0,
-    0,
-  );
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.flipY = false;
+  // A canvas would lose the color of transparent pixels, which alpha of some textures
+  // does not make transparent: it may be gloss.
+  const tex = new THREE.DataTexture(rgba, width, height);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
   tex._hasAlpha = hasAlpha;
   return tex;
 }
