@@ -13,6 +13,7 @@ import { heightRange, PALETTES, type Theme } from './relief';
 import { GroundMaterials } from './ground-materials';
 import { createTerrainMaterial, setTerrainTheme } from './terrain-material';
 import { TextureLoader } from './texture-loader';
+import { Water } from './water';
 import type {
   BuildingInfo, BuildingModel, GroundData, MapOverview, MergedBuildings, TerrainBlockData, Vec3,
 } from './worker-protocol';
@@ -79,6 +80,7 @@ export class MapWorld {
   private readonly fades: Fades;
   private readonly terrainMaterial: ThreeModule.ShaderMaterial;
   private readonly ground: GroundMaterials;
+  private readonly water: Water;
   private readonly terrain: BlockStreamer<TerrainMesh>;
   private readonly buildingsById: Map<number, BuildingInfo>;
   private readonly boxes = new Map<number, ThreeModule.Box3>();
@@ -100,7 +102,7 @@ export class MapWorld {
     const { container, map, source, theme } = options;
     this.buildingsById = new Map(map.buildings.map((b) => [b.id, b]));
 
-    const v = getViewer(container);
+    const v = getViewer(container, { stencil: true });
     this.viewer = v;
     const pixelRatio = Math.min(window.devicePixelRatio, 1.5);
     v.renderer.setPixelRatio(pixelRatio);
@@ -114,7 +116,6 @@ export class MapWorld {
     this.scene.add(light, new THREE.HemisphereLight('#f3efe0', '#7d8a80', 2));
 
     this.terrainMaterial = createTerrainMaterial(THREE, heightRange(map.heights), sun, pixelRatio);
-    this.scene.add(this.createDistantTerrain());
 
     v.scene = this.scene;
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -129,6 +130,8 @@ export class MapWorld {
       { smooth: !reducedMotion, requestRender },
     );
     this.fades = new Fades(reducedMotion);
+    this.water = new Water(THREE, map.water, this.terrainMaterial, this.fades);
+    this.addBackdrop();
     v.isAuxAnimating = () => this.fades.active || this.camera.active || this.gestures.active;
     v.onFrameUpdate = () => this.update();
 
@@ -167,7 +170,7 @@ export class MapWorld {
     return {
       terrain: this.terrain.pending,
       buildings: this.buildings?.pending ?? 0,
-      textures: this.ground.pending + (this.materials?.pending ?? 0),
+      textures: this.ground.pending + this.water.pending + (this.materials?.pending ?? 0),
     };
   }
 
@@ -197,6 +200,7 @@ export class MapWorld {
       () => v.requestRender(),
     );
     this.ground.start(textures);
+    void this.water.loadTexture(textures).then(() => v.requestRender());
     this.materials = materials;
     const byBlock = new Map<number, BuildingInfo[]>();
     const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(value)));
@@ -255,6 +259,7 @@ export class MapWorld {
     (this.scene.background as ThreeModule.Color).set(mist);
     this.scene.fog!.color.set(mist);
     setTerrainTheme(this.THREE, this.terrainMaterial, theme);
+    this.water.setTheme(theme);
     this.viewer.requestRender();
   }
 
@@ -335,6 +340,7 @@ export class MapWorld {
     this.gestures.dispose();
     this.terrain.dispose();
     this.buildings?.dispose();
+    this.water.dispose();
     this.viewer.dispose();
   }
 
@@ -383,17 +389,25 @@ export class MapWorld {
     return geometry;
   }
 
-  /** The whole map in low detail, a backdrop for the detailed blocks. */
-  private createDistantTerrain(): ThreeModule.Mesh {
+  /** The whole map in low detail behind the detailed blocks. */
+  private addBackdrop(): void {
     const { map } = this.options;
     const cell = map.width / (map.cols - 1);
     const geometry = this.createGrid(map.rows, map.cols, cell, -map.width / 2, -map.length / 2, map.heights);
     geometry.computeVertexNormals();
-    const mesh = new this.THREE.Mesh(geometry, this.terrainMaterial);
+    const terrain = new this.THREE.Mesh(geometry, this.terrainMaterial);
+    const { backdrop: water, mask, surface } = this.water;
+    terrain.renderOrder = -2;
+    water.renderOrder = -1;
+    mask.renderOrder = 1;
+    surface.renderOrder = 2;
     // Detailed blocks and buildings are always drawn over it, wherever they are.
-    mesh.renderOrder = -1;
-    mesh.onAfterRender = (renderer) => renderer.clearDepth();
-    return mesh;
+    water.onAfterRender = (renderer) => {
+      // Water does not write depth, and what is not written is not cleared either.
+      renderer.state.buffers.depth.setMask(true);
+      renderer.clearDepth();
+    };
+    this.scene.add(terrain, water, mask, surface);
   }
 
   private createTerrainBlock(row: number, col: number, block: TerrainBlockData): ThreeModule.Mesh {

@@ -1,4 +1,5 @@
-// A tiny client folder with one map, built from scratch: a hill with two buildings.
+// A tiny client folder with one map, built from scratch: a hill with two buildings
+// in a sea.
 import { mkdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
@@ -73,7 +74,10 @@ function heightBlocks(): Buffer {
 }
 
 function scene(models: string[]): [ecwld: Buffer, ecbsd: Buffer] {
-  const placed = new Bytes().u32(0x42534446, 11);
+  const dataFile = 'BSData\\1.dat';
+  const placed = new Bytes().u32(0x42534446, 11, 1).padTo(72).string(dataFile);
+  const water = placed.length;
+  placed.u32(0, 0);
   const refs = models.flatMap((model, i) => {
     const offset = placed.length;
     placed.f32(i * 20, 60, 0, 0, 0, 1, 0, 1, 0).u32(0x0101).string(model);
@@ -84,19 +88,30 @@ function scene(models: string[]): [ecwld: Buffer, ecbsd: Buffer] {
     .u32(0x45435744, 12).f32(SIZE, SIZE, BLOCK_SIZE).u32(GRID, 1, BLOCKS, BLOCKS)
     .padTo(headerSize)
     .u32(headerSize + 4)
-    .u32(0, 0, 0, 0, models.length, 0, 0, 0, 0, 0, 0, ...refs);
+    .u32(0, 0, 1, 0, models.length, 0, 0, 0, 0, 0, 0, 1, water, ...refs);
   return [list.build(), placed.build()];
+}
+
+/** Water over the whole map, 10 meters deep at its edges. */
+function waterData(): Buffer {
+  const start = 4;
+  const file = new Bytes().u32(2)
+    .u32(0x10002000, 1, 0xffc0c0c0).f32(10, 3).u32(BLOCKS, BLOCKS).f32(BLOCK_SIZE, 0, 10, 0)
+    .raw(Buffer.alloc(BLOCKS * BLOCKS, 1))
+    .u32(0);
+  return file.u32(start, 1).build();
 }
 
 /** Returns the folder to pick on the page. */
 export function writeMapFixture(parent: string, name: string, models: string[]): string {
   const folder = join(parent, 'element');
   const files = join(folder, 'maps', name);
-  mkdirSync(files, { recursive: true });
+  mkdirSync(join(files, 'bsdata'), { recursive: true });
   const [ecwld, ecbsd] = scene(models);
   writeFileSync(join(files, `${name}.trn2`), terrain(name));
   writeFileSync(join(files, `${name}.t2bk`), heightBlocks());
   writeFileSync(join(files, `${name}.ecwld`), ecwld);
   writeFileSync(join(files, `${name}.ecbsd`), ecbsd);
+  writeFileSync(join(files, 'bsdata', '1.dat'), waterData());
   return folder;
 }

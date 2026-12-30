@@ -41,6 +41,34 @@ for (const [device, viewport] of [
   });
 }
 
+test('shows water around the hill', async ({ page }) => {
+  await openFolder(page);
+  const picture = page.locator('[data-map=hill] canvas');
+  const blueness = (x: number, y: number) => picture.evaluate((canvas: HTMLCanvasElement, [u, v]) => {
+    const at = [Math.floor(u * canvas.width), Math.floor(v * canvas.height)];
+    const [red, , blue] = canvas.getContext('2d')!.getImageData(at[0], at[1], 1, 1).data;
+    return blue - red;
+  }, [x, y]);
+  await expect.poll(() => blueness(0.05, 0.05), { timeout: 15000 }).toBeGreaterThan(25);
+  expect(await blueness(0.45, 0.45)).toBeLessThan(0);
+
+  // The same in 3D, straight from above.
+  await page.goto(gotoPath('/maps/') + '#map=hill&eye=0,300,-1&target=0,60,0');
+  await page.reload();
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  const bluenessIn3D = (offset: number) => page.getByTestId('map-canvas').locator('canvas').evaluate((canvas: HTMLCanvasElement, d) => {
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = [canvas.width, canvas.height];
+    const context = copy.getContext('2d')!;
+    context.drawImage(canvas, 0, 0);
+    const [red, , blue] = context.getImageData(canvas.width / 2 + d * canvas.height, (0.5 + d) * canvas.height, 1, 1).data;
+    return blue - red;
+  }, offset);
+  expect(await bluenessIn3D(0.42)).toBeGreaterThan(20);
+  expect(await bluenessIn3D(0.05)).toBeLessThan(0);
+});
+
 test('guest opens a shared map', async ({ context }) => {
   await MockRelay.install(context);
   const host = await context.newPage();
@@ -112,6 +140,13 @@ test('goes back to the maps while one is loading', async ({ page, context }) => 
   await expect(page.locator('main[data-state=loading]')).toBeVisible();
   await page.getByRole('link', { name: '‹ Maps' }).click({ timeout: 3000 });
   await expect(page.locator('[data-map=hill]')).toBeVisible();
+});
+
+test('opens a map with broken water', async ({ page }) => {
+  truncateSync(`${folder}/maps/hill/bsdata/1.dat`, 20);
+  await openFolder(page);
+  await page.locator('[data-map=hill]').click();
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
 });
 
 test('reports a broken map', async ({ page }) => {

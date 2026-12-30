@@ -4,7 +4,8 @@ import { normalizePath } from '@shared/util/path';
 /** Archives with building models, their textures and the ground's. */
 const PACKAGE_STEMS = new Set(['litmodels', 'building', 'buildings', 'textures']);
 
-/** Files of one map, or their URLs when a host shares it, by lowercase name, e.g. `world.ecwld`. */
+/** Files of one map, or their URLs when a host shares it, by lowercase name, e.g. `world.ecwld`
+ * or `bsdata/1.dat`. */
 export type MapFiles = Map<string, File | string>;
 
 export interface ClientFiles {
@@ -20,7 +21,7 @@ export function findClientFiles(files: Iterable<File>): ClientFiles {
 
   for (const file of files) {
     const path = normalizePath(file.webkitRelativePath || file.name);
-    const map = path.match(/(?:^|\/)maps\/([^/]+)\/([^/]+)$/);
+    const map = path.match(/(?:^|\/)maps\/([^/]+)\/((?:bsdata\/)?[^/]+)$/);
     if (map) {
       const [, name, fileName] = map;
       if (!found.has(name)) found.set(name, new Map());

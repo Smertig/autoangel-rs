@@ -23,6 +23,12 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-30-maps-water',
+    date: '2026-12-30',
+    scope: 'maps',
+    title: 'Seas, lakes and rivers on maps',
+  },
+  {
     id: '2026-12-30-maps-viewer',
     date: '2026-12-30',
     scope: 'maps',
