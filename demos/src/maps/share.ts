@@ -1,6 +1,7 @@
 /** Sharing of maps through the relay: what the host answers and how a guest reads it. */
 
 import { EMPTY_PACKAGE_VIEW, type PackageView } from '@shared/package';
+import { normalizePath } from '@shared/util/path';
 import { fetchRelay, relayRequestUrl, type ShareHostHandler } from '@shared/share/relay';
 import type { ClientFiles, MapFiles } from './client-files';
 import { cached, type LoadPreview, type MapPreview, type Previews } from './previews';
@@ -243,6 +244,9 @@ export function createRemotePackage(
 
   return {
     ...EMPTY_PACKAGE_VIEW,
+    // The host doesn't list its files, so reading tells whether there is one.
+    resolve: normalizePath,
+    resolveEngine: (path, [prefix]) => normalizePath(prefix + path),
     read: (path) =>
       new Promise((resolve, reject) => {
         queue.push({ path, resolve, reject });

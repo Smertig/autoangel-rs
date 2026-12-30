@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-30-maps-effects',
+    date: '2026-12-30',
+    scope: 'maps',
+    title: 'Fires, smoke and waterfalls on maps',
+    body: 'Effects play where the map places them; those that the game shows only at night are left out.',
+  },
+  {
     id: '2026-12-30-maps-fast-open',
     date: '2026-12-30',
     scope: 'maps',

@@ -1,8 +1,8 @@
 import { classifyMultiPackageDrop, type PackageDrop } from '@shared/util/files';
 import { normalizePath } from '@shared/util/path';
 
-/** Archives with building models, their textures, the ground's, and trees. */
-const PACKAGE_STEMS = new Set(['litmodels', 'building', 'buildings', 'textures', 'trees']);
+/** Archives with building models, their textures, the ground's, trees and effects. */
+const PACKAGE_STEMS = new Set(['litmodels', 'building', 'buildings', 'textures', 'trees', 'gfx']);
 
 /** Files of one map, or their URLs when a host shares it, by lowercase name, e.g. `world.ecwld`
  * or `bsdata/1.dat`. */
