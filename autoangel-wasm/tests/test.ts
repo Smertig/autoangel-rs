@@ -7,6 +7,8 @@ import {
   EcmModel,
   ElementsConfig,
   ElementsData,
+  GroundLightMaps,
+  GroundMasks,
   PackageConfig,
   PckBuilder,
   PckPackage,
@@ -1259,10 +1261,32 @@ describe("map files", () => {
     assert.throws(() => blocks.read(1, 1));
   });
 
+  it("reads textures and light of the ground", () => {
+    const masks = GroundMasks.open(words(
+      0x544d4b42, 2, 1, 2, 0, 80, // one area with uncompressed masks at offset 80
+      7, 0, 0, 1, float(0.5), float(0.25), 0,
+      3, 0, 2, 2, float(1), float(1), 0,
+      2, 0, 0, 0, 1, 108, 4, 0xffaa5500,
+    ));
+    const area = masks.read(0);
+    assert.deepEqual(area.layers.map((l) => ({ ...l })), [
+      { texture: 7, projection: 1, u_scale: 0.5, v_scale: 0.25 },
+      { texture: 3, projection: 2, u_scale: 1, v_scale: 1 },
+    ]);
+    assert.equal(area.mask(0).length, 0);
+    assert.deepEqual(area.mask(1), new Uint8Array([0x00, 0x55, 0xaa, 0xff]));
+    assert.throws(() => masks.read(1));
+
+    const light = GroundLightMaps.open(words(0x54324c4d, 2, 1, 128, 1, 4, 28, 0x04030201));
+    assert.deepEqual(light.read(0), new Uint8Array([1, 2, 3, 4]));
+  });
+
   it("rejects files of other formats", () => {
     const other = words(0, 1);
     assert.throws(() => parseMapScene(other, other), /ecwld/);
     assert.throws(() => parseTerrain(other), /trn2/);
     assert.throws(() => TerrainBlocks.open(other), /t2bk/);
+    assert.throws(() => GroundMasks.open(other), /t2mk/);
+    assert.throws(() => GroundLightMaps.open(other), /t2lm/);
   });
 });
