@@ -58,6 +58,7 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
   const canvasRef = useRef<HTMLDivElement>(null);
   const bracketsRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<HTMLSpanElement>(null);
+  const heightRef = useRef<HTMLInputElement>(null);
   const planRef = useRef<PlanHandle>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
@@ -98,6 +99,7 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
     const [x, y, z] = flipZ(view.eye).map((v) => v.toFixed(1));
     cameraRef.current!.textContent = `X ${x}  Y ${y}  Z ${z}`;
     planRef.current?.setView(view);
+    if (heightRef.current) heightRef.current.value = String(current.camera.elevation);
 
     const id = selectedIdRef.current;
     const rect = id === null ? null : current.screenRect(id);
@@ -287,6 +289,20 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
           />
           <Plan ref={planRef} map={map} view={world.camera.view} onJump={(x, z) => world.camera.jumpTo(x, z)} />
           <div className={styles.tools}>
+            <label className={`${styles.panel} ${styles.height}`} title="Camera height (Q, E)">
+              <input
+                ref={heightRef}
+                type="range"
+                min="0"
+                max="1"
+                step="any"
+                defaultValue={world.camera.elevation}
+                aria-label="Camera height"
+                onChange={(e) => world.camera.setElevation(e.target.valueAsNumber)}
+                // The keys fly again.
+                onPointerUp={(e) => e.currentTarget.blur()}
+              />
+            </label>
             <button
               className={styles.panel}
               title="Back to the start (Home)"

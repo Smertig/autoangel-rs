@@ -83,6 +83,27 @@ test('pulls, turns and zooms the map by mouse', async ({ page }) => {
   await expect(page.getByTestId('map-selection')).toBeHidden();
 });
 
+test('lowers the camera by the slider, then flies by keys', async ({ page }) => {
+  await openFolder(page);
+  await page.locator('[data-map=hill]').click();
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  const eye = () => new URL(page.url()).hash.match(/eye=([^&]*)/)?.[1].split(',').map(Number) ?? [];
+  await expect.poll(eye).toHaveLength(3);
+  const [x, y, z] = eye();
+
+  const slider = page.getByLabel('Camera height');
+  const { width, height } = (await slider.boundingBox())!;
+  await slider.click({ position: { x: width / 2, y: height - 2 } });
+  await expect.poll(() => eye()[1]).toBeLessThan(y / 2);
+  expect(eye()[0]).toBeCloseTo(x, 1);
+  expect(eye()[2]).toBeCloseTo(z, 1);
+
+  const lowered = await slider.inputValue();
+  await page.keyboard.down('KeyE');
+  await expect.poll(() => slider.inputValue().then(Number)).toBeGreaterThan(Number(lowered));
+  await page.keyboard.up('KeyE');
+});
+
 test('goes back to the maps while one is loading', async ({ page, context }) => {
   // The parser never arrives, so the map keeps loading.
   await context.route('**/autoangel_bg.wasm', () => {});

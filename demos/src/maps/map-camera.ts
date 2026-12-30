@@ -63,6 +63,27 @@ export class MapCamera {
     return Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]);
   }
 
+  /**
+   * Height above the ground, from 0 at the lowest to 1 at the highest possible.
+   * Equal steps change it by an equal factor, so it is precise near the ground.
+   */
+  get elevation(): number {
+    const { x, y, z } = this.object.position;
+    const [low, high] = this.heightLimits(x, z);
+    return Math.log((y - low + CLEARANCE) / CLEARANCE) / Math.log((high - low + CLEARANCE) / CLEARANCE);
+  }
+
+  /** Move straight up or down, through roofs too. */
+  setElevation(elevation: number): void {
+    this.flight = null;
+    this.releaseKeys();
+    const eye = this.object.position.clone();
+    const [low, high] = this.heightLimits(eye.x, eye.z);
+    eye.y = low - CLEARANCE + CLEARANCE * ((high - low + CLEARANCE) / CLEARANCE) ** elevation;
+    this.setPose(eye);
+    this.options.requestRender();
+  }
+
   /** Advance flights and movement by keys; called before each frame. */
   update(seconds: number): void {
     this.applyFlight();
@@ -80,9 +101,7 @@ export class MapCamera {
     const clamp = this.THREE.MathUtils.clamp;
     const x = clamp(eye.x, -margin, margin);
     const z = clamp(eye.z, -margin, margin);
-    this.object.position.set(
-      x, clamp(eye.y, this.groundAt(x, z) + CLEARANCE, Math.max(margin * 1.3, this.groundAt(x, z) + CLEARANCE)), z,
-    );
+    this.object.position.set(x, clamp(eye.y, ...this.heightLimits(x, z)), z);
     this.object.rotation.set(clamp(pitch, -MAX_PITCH, MAX_PITCH), yaw, 0);
     this.object.updateMatrixWorld();
   }
@@ -163,6 +182,13 @@ export class MapCamera {
       above = next;
     }
     return null;
+  }
+
+  /** The lowest and the highest place of the camera over a point. */
+  private heightLimits(x: number, z: number): [number, number] {
+    const { width, length } = this.options.map;
+    const low = this.groundAt(x, z) + CLEARANCE;
+    return [low, Math.max(Math.max(width, length) * 1.3, low + CLEARANCE)];
   }
 
   private groundAt(x: number, z: number): number {
