@@ -4,7 +4,6 @@ use crate::util::data_source::{DataReader, DataSource};
 use eyre::Result;
 use macro_rules_attribute::apply;
 
-const HAS_LIGHT_DIR: u32 = 1;
 const HAS_RAIN: u32 = 2;
 const HAS_SNOW: u32 = 4;
 const HAS_SUN: u32 = 8;
@@ -23,13 +22,14 @@ pub struct Zone {
     pub axes: [[f32; 3]; 3],
     pub day: ZoneLook,
     pub night: ZoneLook,
-    /// Where the light shines, if the zone sets it.
-    pub light_dir: Option<[f32; 3]>,
+    /// Where the light shines; zeros in files older than version 6. The game always takes it
+    /// from the default zone.
+    pub light_dir: [f32; 3],
     pub has_sun: bool,
     pub has_moon: bool,
     pub rain: Option<Precipitation>,
     pub snow: Option<Precipitation>,
-    /// How fast the sky moves along U and V.
+    /// How fast the sky moves along U and V. The game ignores it.
     pub sky_speed: [f32; 2],
     /// How long it takes to change to this zone, in milliseconds.
     pub transition_ms: u32,
@@ -140,7 +140,7 @@ pub(super) async fn read_zone<R: DataReader>(
         axes,
         day,
         night,
-        light_dir: Some(light_dir).filter(|_| flags & HAS_LIGHT_DIR != 0),
+        light_dir,
         has_sun: flags & HAS_SUN != 0,
         has_moon: flags & HAS_MOON != 0,
         rain,
@@ -286,7 +286,7 @@ mod tests {
                 sun_power: 48.0,
                 sky_paths: ["n0", "n1", "n2"].map(String::from),
             },
-            light_dir: Some([30.0, 31.0, 32.0]),
+            light_dir: [30.0, 31.0, 32.0],
             has_sun: true,
             has_moon: true,
             rain: Some(rain),
@@ -295,10 +295,9 @@ mod tests {
             transition_ms: 40,
             music_path: "music.mp3".into(),
         };
-        assert_eq!(parse(12, 0x1F), expected);
+        assert_eq!(parse(12, 0x1E), expected);
 
         let plain = Zone {
-            light_dir: None,
             has_sun: false,
             has_moon: false,
             rain: None,
@@ -320,12 +319,15 @@ mod tests {
             let Zone {
                 day,
                 night,
+                light_dir,
                 music_path,
                 ..
             } = parse(version, 0);
             assert_eq!(music_path, "music.mp3");
             assert_eq!(night.underwater_fog, day.underwater_fog);
             assert_eq!(night.fog, fog(if version < 6 { 18 } else { 26 }));
+            let first = if version < 6 { 0.0 } else { 30.0 };
+            assert_eq!(light_dir[0], first);
             assert_eq!(night.sky_paths[0], if version < 6 { "d0" } else { "n0" });
             assert_eq!([day.ambient, night.ambient], [33, night_ambient]);
             assert_eq!(day.sun_power, sun_power);
