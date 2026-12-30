@@ -19,6 +19,12 @@ const HEADER: &str = "__IdvSpt_02_";
 pub struct SpeedTree {
     /// Name of the bark texture as in the file; the client has it as `.dds` next to the tree.
     pub bark_texture: String,
+    /// How far wind turns leaves around their centers, as a part of 180 degrees. The game
+    /// multiplies it by the strength of the wind, from 0 to 1.
+    pub leaf_throw: f32,
+    /// How often leaves turn there and back: 8 radians per second, multiplied by this and by
+    /// the strength of the wind.
+    pub leaf_frequency: f32,
     seed: u32,
     flare_seed: u32,
     /// In feet.
@@ -139,7 +145,11 @@ struct FrondTexture {
 impl SpeedTree {
     pub async fn parse<R: DataReader>(data: &DataSource<R>) -> Result<Self> {
         let mut reader = Reader(data.get(..)?);
-        let mut tree = SpeedTree::default();
+        let mut tree = SpeedTree {
+            leaf_throw: 0.5,
+            leaf_frequency: 0.5,
+            ..Default::default()
+        };
         // These sections come after the branches and go through their levels again.
         let mut texture_level = 0;
         let mut flare_level = 0;
@@ -194,6 +204,7 @@ impl SpeedTree {
                     _ => file.skip(token).await?,
                 }
             }
+            5004 => [self.leaf_throw, self.leaf_frequency] = file.vec2().await?,
             1016 => self.levels.push(BranchLevel::default()),
             6000..6018 => last(&mut self.levels)?.read(token, file).await?,
             9012 => self.branch_volume = file.f32().await?,
@@ -420,7 +431,7 @@ impl<R: DataReader> Reader<R> {
             | 16014
             | 21000
             | 21001 => 4,
-            4001 | 4006 | 5000..5005 | 18002..18005 => 12,
+            4001 | 4006 | 5000..=5003 | 18002..18005 => 12,
             12002 => 16,
             12003 => 20,
             12004 => 24,
@@ -502,10 +513,13 @@ mod tests {
         file.f32(2001, &[1.0]);
         file.bool(2002, true);
         file.f32(3007, &[0.0]);
-        file.token(1007);
-        file.bool(4000, false);
-        file.f32(4004, &[0.5, 0.25, 0.0]);
-        file.f32(4005, &[0.1, 0.2, 0.0]);
+        for width in LEAF_WIDTHS {
+            file.token(1007);
+            file.bool(4000, false);
+            file.f32(4004, &[0.5, 0.25, 0.0]);
+            file.f32(4005, &[width, 0.2, 0.0]);
+        }
+        file.f32(5004, &[0.02, 0.4, 0.0]);
         for (length, angle, segments, frequency) in [
             (1.0, -90.0, 4, sample.frequency),
             (0.4, 90.0, 2, 1.1),
@@ -561,6 +575,8 @@ mod tests {
         (0..3).map(|k| a[k] * b[k]).sum()
     }
 
+    /// Of two pictures, relative to the size of the tree.
+    const LEAF_WIDTHS: [f32; 2] = [0.1, 0.15];
     /// Vertices of the trunk: 5 rings of 7.
     const TRUNK: usize = 5 * 7;
     /// Vertices of a branch: 3 rings of 7.
@@ -623,9 +639,37 @@ mod tests {
             assert!(x.hypot(*z) < 0.5 * 3.048);
             assert!((dot(leaves.normals[i], leaves.normals[i]) - 1.0).abs() < 1e-3);
             let [[left, top], _, [right, bottom], _] = leaves.corners[i];
-            assert!((right - left - 0.3048).abs() < 1e-3);
+            let width = LEAF_WIDTHS[leaves.groups[i] as usize / 2] * 3.048;
+            assert!((right - left - width).abs() < 1e-3);
             assert!((top - 0.75 * 0.6096).abs() < 1e-3 && (bottom + 0.25 * 0.6096).abs() < 1e-3);
         }
+    }
+
+    #[test]
+    fn leaves_of_a_picture_and_its_mirror_image_are_different_groups() {
+        let leaves = grow(SAMPLE).leaves;
+        for (group, uvs) in leaves.groups.iter().zip(&leaves.uvs) {
+            let mirrored = uvs[0][0] > uvs[1][0];
+            assert_eq!(group % 2 == 1, mirrored);
+        }
+        let mut groups = leaves.groups;
+        groups.sort();
+        groups.dedup();
+        assert_eq!(groups, [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn keeps_how_leaves_rock_in_the_wind() {
+        let tree = parse(tree_file(SAMPLE)).unwrap();
+        assert_eq!((tree.leaf_throw, tree.leaf_frequency), (0.02, 0.4));
+
+        let mut file = tree_file(SAMPLE);
+        let start = file
+            .windows(4)
+            .position(|bytes| bytes == 5004_u32.to_le_bytes());
+        file.drain(start.unwrap()..start.unwrap() + 16);
+        let tree = parse(file).unwrap();
+        assert_eq!((tree.leaf_throw, tree.leaf_frequency), (0.5, 0.5));
     }
 
     #[test]

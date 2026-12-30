@@ -1279,6 +1279,7 @@ describe("TreeModel", () => {
     f32(2006, 10);
     u32(1007); // leaf picture
     f32(4005, 0.1, 0.1, 0);
+    f32(5004, 0.25, 0.5, 0); // wind
     for (const [length, angle] of [[1, -90], [0.1, 0]]) {
       u32(1016);
       constant(6004, length);
@@ -1313,6 +1314,9 @@ describe("TreeModel", () => {
     assert.equal(leaves.normals.length, count * 3);
     assert.equal(leaves.corners.length, count * 8);
     assert.equal(leaves.uvs.length, count * 8);
+    assert.equal(leaves.groups.length, count);
+    assert.ok(leaves.groups.every((group) => group < 2));
+    assert.deepEqual([tree.leafThrow, tree.leafFrequency], [0.25, 0.5]);
   });
 
   it("rejects other files", () => {

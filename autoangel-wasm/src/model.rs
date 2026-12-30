@@ -448,6 +448,8 @@ pub fn parse_animation(data: &[u8]) -> Result<autoangel_core::model::stck::Anima
 #[wasm_bindgen]
 pub struct TreeModel {
     bark_texture: String,
+    leaf_throw: f32,
+    leaf_frequency: f32,
     inner: spt::TreeGeometry,
 }
 
@@ -462,6 +464,8 @@ impl TreeModel {
             Ok(TreeModel {
                 inner: tree.grow()?,
                 bark_texture: tree.bark_texture,
+                leaf_throw: tree.leaf_throw,
+                leaf_frequency: tree.leaf_frequency,
             })
         };
         grow().map_err(|e: eyre::Report| crate::format_error(&e))
@@ -471,6 +475,20 @@ impl TreeModel {
     #[wasm_bindgen(getter, js_name = "barkTexture")]
     pub fn bark_texture(&self) -> String {
         self.bark_texture.clone()
+    }
+
+    /// How far wind turns leaves around their centers, as a part of 180 degrees. The game
+    /// multiplies it by the strength of the wind, from 0 to 1.
+    #[wasm_bindgen(getter, js_name = "leafThrow")]
+    pub fn leaf_throw(&self) -> f32 {
+        self.leaf_throw
+    }
+
+    /// How often leaves turn there and back: 8 radians per second, multiplied by this and by
+    /// the strength of the wind.
+    #[wasm_bindgen(getter, js_name = "leafFrequency")]
+    pub fn leaf_frequency(&self) -> f32 {
+        self.leaf_frequency
     }
 
     /// Trunk and branches.
@@ -560,5 +578,12 @@ impl LeafCards {
     #[wasm_bindgen(getter)]
     pub fn uvs(&self) -> Vec<f32> {
         self.inner.uvs.as_flattened().as_flattened().to_vec()
+    }
+
+    /// One number per card. Cards of a group turn in the wind together: the index of the
+    /// picture multiplied by 2, plus 1 if it is mirrored.
+    #[wasm_bindgen(getter)]
+    pub fn groups(&self) -> Vec<u16> {
+        self.inner.groups.clone()
     }
 }
