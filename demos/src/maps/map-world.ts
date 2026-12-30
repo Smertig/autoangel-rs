@@ -177,7 +177,7 @@ export class MapWorld {
     this.water = new Water(THREE, this.terrainMaterial, this.fades);
     this.addWater();
     v.isAuxAnimating = () => this.fades.active || this.camera.active || this.gestures.active
-      || (this.effects?.active ?? false) || (this.models?.active ?? false);
+      || (this.grass?.active ?? false) || (this.effects?.active ?? false) || (this.models?.active ?? false);
     v.onFrameUpdate = () => this.update();
     this.space = new GameSpace(THREE);
     this.scene.onAfterRender = () => this.space.render(v.renderer);
@@ -484,7 +484,7 @@ export class MapWorld {
       this.buildings?.moveTo(x, -z);
       this.trees?.moveTo(x, z);
     }
-    this.grass?.update(this.camera.object.position);
+    this.grass?.update(this.camera.object.position, this.viewer.lastDt);
     this.space.look(this.camera.object);
     this.effects?.update(this.viewer.lastDt);
     this.models?.update(this.viewer.lastDt);

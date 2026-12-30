@@ -59,6 +59,19 @@ describe('scatterGrass', () => {
     expect(Math.abs(Math.hypot(cos, sin) - 2)).toBeLessThanOrEqual(0.5);
   });
 
+  it('delays the wind along X, with a random part of up to 10 frames', () => {
+    const bits = new Uint8Array(64 * 8).fill(0xff);
+    const delays = scatter(bits, flat(0, 32)).map(([x, , , , , sway]) => {
+      expect(Number.isInteger(sway) && sway >= 0 && sway < 80).toBe(true);
+      return (((sway - (10000 - x) * 2) % 80) + 80) % 80;
+    });
+    // The whole delay is rounded down.
+    const fromZero = delays.map((delay) => (delay > 70 ? delay - 80 : delay));
+    expect(Math.min(...fromZero)).toBeGreaterThan(-1);
+    expect(Math.max(...fromZero)).toBeLessThan(10);
+    expect(Math.max(...fromZero)).toBeGreaterThan(8);
+  });
+
   it('gives every tuft to the square that it stands on', () => {
     const bits = new Uint8Array(64 * 8).fill(0xff);
     const tufts: number[][] = [];

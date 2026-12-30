@@ -1,4 +1,5 @@
 import type * as ThreeModule from 'three';
+import { SWAY_FRAMES } from './wind';
 
 /** Texels more transparent than this are holes, as in the game. */
 const ALPHA_TEST = 84 / 255;
@@ -10,10 +11,16 @@ const vertexShader = /* glsl */ `
   #include <common>
   #include <fog_pars_vertex>
   uniform float range;
+  /** Where the wind has bent grass in the last frames. */
+  uniform float sway[${SWAY_FRAMES}];
+  /** How far a vertex follows the wind, by the square of its height in the model. */
+  uniform float bend;
   /** Where the tuft stands. */
   attribute vec3 place;
   /** Cosine and sine of its angle, multiplied by its scale. */
   attribute vec2 turn;
+  /** Index in the last frames of the wind. */
+  attribute float delay;
   varying vec2 vUv;
   varying vec3 vWorld;
   varying float vOpacity;
@@ -27,6 +34,7 @@ const vertexShader = /* glsl */ `
     );
     vec3 away = vWorld - cameraPosition;
     vOpacity = max(0.0, 1.0 - dot(away, away) / (range * range));
+    vWorld += vec3(1.0, -0.5, 0.0) * sway[int(delay)] * bend * position.y * position.y;
     vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
@@ -62,6 +70,8 @@ export interface GrassUniforms {
   map: ThreeModule.IUniform<ThreeModule.Texture>;
   /** Opacity falls to zero at this distance, in meters. */
   range: ThreeModule.IUniform<number>;
+  sway: ThreeModule.IUniform<Float32Array>;
+  bend: ThreeModule.IUniform<number>;
   shown: ThreeModule.IUniform<number>;
 }
 

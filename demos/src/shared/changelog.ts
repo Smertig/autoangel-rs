@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-30-maps-grass-wind',
+    date: '2026-12-30',
+    scope: 'maps',
+    title: 'Grass sways in the wind',
+    body: 'Gusts run over the grass and flowers of maps as in the game.',
+  },
+  {
     id: '2026-12-30-maps-grass',
     date: '2026-12-30',
     scope: 'maps',

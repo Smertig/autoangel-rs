@@ -1,11 +1,12 @@
 import type { GrassArea } from 'autoangel';
+import { SWAY_FRAMES } from './wind';
 
 /** Grass grows by squares of this many cells along a side, each with its own random numbers. */
 const BLOCK_CELLS = 16;
 /** Tufts are a little below the ground, in meters. */
 const SINK = 0.02;
-/** Position and two parts of the turn. */
-export const TUFT_FLOATS = 5;
+/** Position, two parts of the turn and the delay in the wind. */
+export const TUFT_FLOATS = 6;
 
 /** The Marsaglia-Zaman generator that the game uses, so that grass grows in the same places. */
 export function randomNumbers(seed: number): () => number {
@@ -38,18 +39,17 @@ export function randomNumbers(seed: number): () => number {
   };
 }
 
-/** Random numbers of the cells of a block by its seed: shifts, angle and size, from 0 to 1. */
+/** For each cell: two shifts, angle, size and delay in the wind. */
+const CELL_NUMBERS = 5;
+
+/** Random numbers of the cells of a block by its seed, from 0 to 1. */
 const layouts = new Map<number, Float32Array>();
 
 function layoutOf(seed: number): Float32Array {
   let layout = layouts.get(seed);
   if (!layout) {
     const random = randomNumbers(seed);
-    layout = new Float32Array(BLOCK_CELLS ** 2 * 4);
-    for (let i = 0; i < layout.length; i++) {
-      layout[i] = random();
-      if (i % 4 === 3) random(); // Which gust of wind sways the tuft.
-    }
+    layout = Float32Array.from({ length: BLOCK_CELLS ** 2 * CELL_NUMBERS }, random);
     layouts.set(seed, layout);
   }
   return layout;
@@ -97,7 +97,8 @@ export function overlap(
 
 /**
  * Add the tufts of an area that stand on a square of the ground to `tufts`, in scene space:
- * position, then the cosine and the sine of the angle, both multiplied by the scale.
+ * position, the cosine and the sine of the angle, both multiplied by the scale, and the place
+ * in `GrassWind.sway`.
  */
 export function scatterGrass(
   area: Cells,
@@ -115,7 +116,7 @@ export function scatterGrass(
       if (!(bits[(row * cols + col) >> 3] & (0x80 >> (col & 7)))) continue;
       const [inRow, inCol] = [row % BLOCK_CELLS, col % BLOCK_CELLS];
       const layout = layoutOf(row - inRow + col - inCol);
-      const i = (inRow * BLOCK_CELLS + inCol) * 4;
+      const i = (inRow * BLOCK_CELLS + inCol) * CELL_NUMBERS;
       const x = left + (col + layout[i] - 0.5) * cell;
       const z = top - (row - layout[i + 1] + 0.5) * cell;
       // The next square has the tufts on the far edges.
@@ -123,7 +124,9 @@ export function scatterGrass(
       if (east < 0 || east >= ground.size || south < 0 || south >= ground.size) continue;
       const angle = layout[i + 2] * 6.28;
       const size = scale * (1 - variation + 2 * variation * layout[i + 3]);
-      tufts.push(x, groundHeight(ground, x, z) - SINK, -z, Math.cos(angle) * size, Math.sin(angle) * size);
+      // Gusts run along X.
+      const sway = Math.floor(Math.abs(x - 10000) * 2 + layout[i + 4] * 10) % SWAY_FRAMES;
+      tufts.push(x, groundHeight(ground, x, z) - SINK, -z, Math.cos(angle) * size, Math.sin(angle) * size, sway);
     }
   }
 }
