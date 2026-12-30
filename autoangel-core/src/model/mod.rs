@@ -5,6 +5,7 @@ pub mod ecm;
 pub mod gfx;
 pub mod ski;
 pub mod smd;
+pub mod spt;
 pub mod stck;
 pub(crate) mod text_reader;
 

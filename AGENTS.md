@@ -52,7 +52,7 @@ Cargo workspace with three crates: `autoangel-core` (Rust library) + two binding
 Core Rust library for parsing Angelica Engine game files:
 - **`elements/`** — parsing and manipulation of `elements.data` files (config structures, typed field values, game-specific dialect definitions bundled via `include_dir`)
 - **`pck/`** — reading `*.pck`/`*.pkx` compressed game asset packages (keyed encryption, zlib decompression via `miniz_oxide`)
-- **`model/`** — Angelica model formats: `bon` (skeleton), `ski` (skin), `smd` (mesh), `ecm` (composite character model), `stck` (animation track sets), `gfx` (effects/particles). Shared `text_reader` and `common` helpers; the `bindable!` macro in `model/mod.rs` conditionally derives PyO3 / tsify bindings on every type that crosses the language boundary.
+- **`model/`** — Angelica model formats: `bon` (skeleton), `ski` (skin), `smd` (mesh), `ecm` (composite character model), `stck` (animation track sets), `gfx` (effects/particles), `spt` (SpeedTree trees, grown from their parameters). Shared `text_reader` and `common` helpers; the `bindable!` macro in `model/mod.rs` conditionally derives PyO3 / tsify bindings on every type that crosses the language boundary.
 - **`map/`** — client map files: `scene` (`.ecwld` + `.ecbsd`, building placement), `terrain` (`.trn2` description, `.t2bk` height blocks), `ground` (`.t2mk` texture masks, `.t2lm` light maps) and `water` (`bsdata/<n>.dat` water areas)
 - **`util/`** — `DataSource`/`DataReader` for backend-agnostic byte access (supports mmap, OPFS), `LineReader` for config parsing
 
