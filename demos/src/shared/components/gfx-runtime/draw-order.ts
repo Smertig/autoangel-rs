@@ -22,6 +22,8 @@ export function applyDrawOrder(
       // Space warp is drawn after all layers (warp.ts).
       if (!element.warp) object.renderOrder = order;
       if (element.z_enable === 0) material.depthTest = false;
+      // three draws the back sides of transparent surfaces first, the engine all at once.
+      material.forceSinglePass = true;
     }
     object.children.forEach(visit);
   };
