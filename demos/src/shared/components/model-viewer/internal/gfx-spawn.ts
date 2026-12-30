@@ -3,43 +3,32 @@ import type { PackageView } from '@shared/package';
 import type { AutoangelModule } from '../../../../types/autoangel';
 import type { AnimEvent } from './event-map';
 import type { SkeletonBuildResult } from './animated-assets';
-import { atSpeed, type GfxLike, type IsRenderable } from '../../gfx-runtime/duration';
+import { atSpeed, type GfxLike } from '../../gfx-runtime/duration';
 import type { GfxElementRuntime } from '../../gfx-runtime/types';
-import type { ElementBody } from '../../gfx/types';
+import type { ElementBody, ElementBodyKind } from '../../gfx/types';
 import { spawnElementRuntime, computeElementDurationSec, isRenderableKind } from '../../gfx-runtime/registry';
-import { createGfxEventScheduler } from '../../gfx-runtime/scheduler';
+import { createGfxEventScheduler, type GfxEventScheduler } from '../../gfx-runtime/scheduler';
 import { disposePreloaded, preloadGfxGraph, type PreloadResult } from '../../gfx-runtime/preload';
 import { createNoopRuntime } from '../../gfx-runtime/noop';
 import { attachToHook } from '../../gfx-runtime/hook';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
 
-export interface SpawnFromPreloadedOptions {
+export interface PreloadedSchedulerOptions {
   three: typeof ThreeModule;
   pkg: PackageView;
   /** `null` skel → all hook lookups miss → events attach to `sceneRoot`. */
   skel: Pick<SkeletonBuildResult, 'hooksByName' | 'bonesByName'> | null;
   sceneRoot: any;
   camera: any;
+  /** Has the effects of all `events`; those it lacks are left out. */
   preloaded: PreloadResult;
-  isRenderable: IsRenderable;
+  events: AnimEvent[];
   kindFilter: (kind: ElementBody['kind']) => boolean;
-  /** Resolve `event → { fx, resolved }`. ECM hover does
-   *  `preloadedGfx.get(resolveGfxPath(ev.filePath))`; SMD viewer uses a
-   *  prebuilt `Map<AnimEvent, ScheduledEffect>`. Return `null` for noop. */
-  lookupEffect: (ev: AnimEvent) => { fx: GfxLike; resolved: string } | null;
-  /** Late-bound: the scheduler doesn't exist yet at factory call time
-   *  (chicken-and-egg with `createGfxEventScheduler({ spawn })`), so the
-   *  caller closes over `localScheduler` after constructing it. */
-  attachRuntime: (rt: GfxElementRuntime) => void;
 }
 
-export function createSpawnFromPreloaded(
-  opts: SpawnFromPreloadedOptions,
-): (ev: AnimEvent) => GfxElementRuntime {
-  const {
-    three: THREE, pkg, skel, sceneRoot, camera, preloaded,
-    isRenderable, kindFilter, lookupEffect, attachRuntime,
-  } = opts;
+/** A scheduler that plays effects preloaded for `events` on a model. */
+export function createPreloadedScheduler(opts: PreloadedSchedulerOptions): GfxEventScheduler {
+  const { three: THREE, pkg, skel, sceneRoot, camera, preloaded, events, kindFilter } = opts;
 
   const resolveGfxPath = (p: string) => pkg.resolveEngine(p, ENGINE_PATH_PREFIXES.gfx);
   const findAttachPoint = (name: string) => {
@@ -47,15 +36,15 @@ export function createSpawnFromPreloaded(
     return skel?.hooksByName.get(name) ?? skel?.bonesByName.get(name);
   };
 
-  return (ev) => {
-    const lookup = lookupEffect(ev);
-    if (!lookup) return createNoopRuntime(THREE);
-    const { fx, resolved } = lookup;
+  const spawn = (ev: AnimEvent): GfxElementRuntime => {
+    const resolved = resolveGfxPath(ev.filePath);
+    const fx = resolved ? preloaded.preloadedGfx.get(resolved) as GfxLike | undefined : null;
+    if (!fx || !resolved) return createNoopRuntime(THREE);
     const visiting = new Set<string>([resolved]);
     const durCtx = {
       resolve: (p: string) => preloaded.preloadedGfx.get(resolveGfxPath(p) ?? '') ?? null,
       visiting,
-      isRenderable,
+      isRenderable: (kind: ElementBodyKind) => kindFilter(kind) && isRenderableKind(kind),
     };
     const gfxSpeed = ev.gfxSpeed * (fx.play_speed ?? 1);
     for (const el of fx.elements) {
@@ -83,10 +72,12 @@ export function createSpawnFromPreloaded(
         hookRot: ev.hookRot,
         bindParent: ev.bindParent,
       }, findAttachPoint, sceneRoot);
-      attachRuntime(rt);
+      scheduler.attachRuntime(rt);
     }
     return createNoopRuntime(THREE);
   };
+  const scheduler = createGfxEventScheduler({ events, bones: [], sceneRoot, spawn });
+  return scheduler;
 }
 
 /** Running persistent GFX (ECM CoGfx) for one model instance. */
@@ -127,27 +118,12 @@ export async function startPersistentGfx(opts: StartPersistentGfxOptions): Promi
     .filter((p): p is string => p != null);
   const preloaded = await preloadGfxGraph({ wasm, pkg, seeds });
 
-  const scheduler = createGfxEventScheduler({
-    events,
-    bones: [],
-    sceneRoot,
-    spawn: createSpawnFromPreloaded({
-      three, pkg, skel, sceneRoot, camera, preloaded,
-      isRenderable: (kind) => kindFilter(kind) && isRenderableKind(kind),
-      kindFilter,
-      lookupEffect: (ev) => {
-        const resolved = resolveGfxPath(ev.filePath);
-        const fx = resolved ? preloaded.preloadedGfx.get(resolved) : null;
-        return fx && resolved ? { fx, resolved } : null;
-      },
-      attachRuntime: (rt) => scheduler.attachRuntime(rt),
-    }),
-  });
+  const scheduler = createPreloadedScheduler({ three, pkg, skel, sceneRoot, camera, preloaded, events, kindFilter });
   scheduler.tickToClipTime(Infinity);
 
   return {
     tick: (dt) => scheduler.tickRuntimes(dt),
-    activeCount: () => scheduler._activeCount(),
+    activeCount: () => scheduler.activeCount(),
     eventsFired: () => scheduler._eventsFired(),
     activeRuntimes: () => scheduler._activeRuntimes(),
     dispose: () => {

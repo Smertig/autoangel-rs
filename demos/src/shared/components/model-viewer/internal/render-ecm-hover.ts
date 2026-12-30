@@ -12,10 +12,9 @@ import { buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
 import { buildAnimEventMap, readCoGfxEvents, EVENT_GFX, type AnimEvent } from './event-map';
 import { setupHoverScene } from './hover-scene';
 import { disposePreloaded, preloadGfxGraph } from '../../gfx-runtime/preload';
-import { createGfxEventScheduler } from '../../gfx-runtime/scheduler';
-import { isRenderableKind } from '../../gfx-runtime/registry';
+import type { GfxEventScheduler } from '../../gfx-runtime/scheduler';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
-import { createSpawnFromPreloaded, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
+import { createPreloadedScheduler, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
 import {
   type AnimatedClipsSource,
   loadBonSkeleton,
@@ -157,7 +156,7 @@ export async function renderEcmHoverPreview(
 
   let renderer: ThreeModule.WebGLRenderer | null = null;
   let mixer: ThreeModule.AnimationMixer | null = null;
-  let scheduler: ReturnType<typeof createGfxEventScheduler> | null = null;
+  let scheduler: GfxEventScheduler | null = null;
   let rafId: number | null = null;
   let coGfx: PersistentGfx | null = null;
   let disposed = false;
@@ -206,30 +205,9 @@ export async function renderEcmHoverPreview(
     renderer = r;
 
     if (action && animEvents.length > 0) {
-      const resolveGfxPath = (p: string) =>
-        pkg.resolveEngine(p, ENGINE_PATH_PREFIXES.gfx);
-      const localScheduler = createGfxEventScheduler({
-        events: animEvents,
-        bones: skel!.bones,
-        sceneRoot: gfxRoot,
-        spawn: createSpawnFromPreloaded({
-          three: THREE,
-          pkg,
-          skel,
-          sceneRoot: gfxRoot,
-          camera,
-          preloaded: gfx,
-          isRenderable: (kind) => isRenderableKind(kind),
-          kindFilter: () => true,
-          lookupEffect: (ev) => {
-            const resolved = resolveGfxPath(ev.filePath);
-            const fx = resolved ? gfx.preloadedGfx.get(resolved) : null;
-            return fx && resolved ? { fx, resolved } : null;
-          },
-          attachRuntime: (rt) => localScheduler.attachRuntime(rt),
-        }),
+      scheduler = createPreloadedScheduler({
+        three: THREE, pkg, skel, sceneRoot: gfxRoot, camera, preloaded: gfx, events: animEvents, kindFilter: () => true,
       });
-      scheduler = localScheduler;
     }
 
     let lastT = 0;

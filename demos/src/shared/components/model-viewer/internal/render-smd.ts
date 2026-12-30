@@ -13,7 +13,7 @@ import { type AnimEvent, buildAnimEventMap, readCoGfxEvents, EVENT_GFX, EVENT_SO
 import { getViewer } from './viewer';
 import { MISSING_REFLECT_MAP_WARNING, mountScene, type LoopMode, type ModelWarning } from './scene';
 import type { ModelStatePorts } from '../state';
-import { createGfxEventScheduler, type GfxEventScheduler } from '../../gfx-runtime/scheduler';
+import type { GfxEventScheduler } from '../../gfx-runtime/scheduler';
 import {
   isRenderableKind,
   computeGfxDurationSec,
@@ -22,7 +22,7 @@ import { createGfxLoader } from '../../gfx-runtime/loader';
 import { disposePreloaded, preloadGfxGraph, type PreloadedAssets, type PreloadResult } from '../../gfx-runtime/preload';
 import { atSpeed, type DurationContext, type GfxLike, type IsRenderable } from '../../gfx-runtime/duration';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
-import { createSpawnFromPreloaded, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
+import { createPreloadedScheduler, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
 import { ALL_ELEMENT_BODY_KINDS } from '../../gfx/util/kindLabel';
 import type { ElementBodyKind } from '../../gfx/types';
 
@@ -390,32 +390,16 @@ export async function renderFromSmd(
     tailDurSec = anyInfinite ? Infinity : Math.max(0, totalDur - clipDur);
     setTotalDur(totalDur);
 
-    // Index effects by event identity so the spawn callback finds its entry
-    // in O(1). Same `AnimEvent` reference flows through scheduler events.
-    const effectByEvent = new Map<AnimEvent, ScheduledEffect>();
-    for (const e of effects) effectByEvent.set(e.ev, e);
-
-    const localScheduler = createGfxEventScheduler({
-      events: gfxEvents,
-      bones: skelData?.bones ?? [],
+    scheduler = createPreloadedScheduler({
+      three: THREE,
+      pkg,
+      skel: skelData,
       sceneRoot: gfxRoot,
-      spawn: createSpawnFromPreloaded({
-        three: THREE,
-        pkg,
-        skel: skelData,
-        sceneRoot: gfxRoot,
-        camera: v.camera,
-        preloaded,
-        isRenderable,
-        kindFilter: (kind) => gfxKinds.has(kind),
-        lookupEffect: (ev) => {
-          const e = effectByEvent.get(ev);
-          return e?.gfx && e.resolved ? { fx: e.gfx, resolved: e.resolved } : null;
-        },
-        attachRuntime: (rt) => localScheduler.attachRuntime(rt),
-      }),
+      camera: v.camera,
+      preloaded,
+      events: gfxEvents,
+      kindFilter: (kind) => gfxKinds.has(kind),
     });
-    scheduler = localScheduler;
   };
 
   function stopIdleAction() {
@@ -553,7 +537,7 @@ export async function renderFromSmd(
 
   // test-only: read via window.__gfxRuntimeCount in Playwright specs
   if (typeof window !== 'undefined') {
-    (window as any).__gfxRuntimeCount = () => scheduler?._activeCount() ?? 0;
+    (window as any).__gfxRuntimeCount = () => scheduler?.activeCount() ?? 0;
     (window as any).__gfxEventsFired = () => scheduler?._eventsFired() ?? 0;
     (window as any).__coGfxEventsFired = () => coGfx?.eventsFired() ?? 0;
     // Names of the nodes each live CoGfx runtime is parented to.

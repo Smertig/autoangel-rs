@@ -24,10 +24,10 @@ export interface GfxEventScheduler {
   attachRuntime(rt: GfxElementRuntime): void;
   /** Tear down everything (clip change or viewer unmount). */
   disposeAll(): void;
-  /** Test-only: number of currently-active runtimes. */
-  _activeCount(): number;
+  /** Number of live runtimes. 0 after `tickRuntimes` means that nothing plays until the next event. */
+  activeCount(): number;
   /** Test-only: cumulative spawn-callback invocations. Survives noops that
-   *  finish on the same frame they spawn (`_activeCount` doesn't). */
+   *  finish on the same frame they spawn (`activeCount` doesn't). */
   _eventsFired(): number;
   /** Diagnostics: snapshot of currently-active runtimes (read-only). */
   _activeRuntimes(): readonly GfxElementRuntime[];
@@ -77,7 +77,7 @@ export function createGfxEventScheduler(args: SchedulerArgs): GfxEventScheduler 
     disposeAll() {
       while (active.length > 0) active.pop()!.dispose();
     },
-    _activeCount() {
+    activeCount() {
       return active.length;
     },
     _eventsFired() {
