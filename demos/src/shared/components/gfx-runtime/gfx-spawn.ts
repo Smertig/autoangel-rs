@@ -1,17 +1,17 @@
 import type * as ThreeModule from 'three';
 import type { PackageView } from '@shared/package';
-import type { AutoangelModule } from '../../../../types/autoangel';
+import type { AutoangelModule } from '../../../types/autoangel';
 import type { AnimEvent } from './event-map';
-import type { SkeletonBuildResult } from './animated-assets';
-import { atSpeed, type GfxLike } from '../../gfx-runtime/duration';
-import type { GfxElementRuntime } from '../../gfx-runtime/types';
-import type { ElementBody, ElementBodyKind } from '../../gfx/types';
-import { spawnElementRuntime, computeElementDurationSec, isRenderableKind } from '../../gfx-runtime/registry';
-import { createGfxEventScheduler, type GfxEventScheduler } from '../../gfx-runtime/scheduler';
-import { disposePreloaded, preloadGfxGraph, type PreloadResult } from '../../gfx-runtime/preload';
-import { createNoopRuntime } from '../../gfx-runtime/noop';
-import { attachToHook } from '../../gfx-runtime/hook';
-import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
+import type { SkeletonBuildResult } from '../model-viewer/internal/animated-assets';
+import { atSpeed, type GfxLike } from './duration';
+import type { GfxElementRuntime } from './types';
+import type { ElementBody, ElementBodyKind } from '../gfx/types';
+import { spawnElementRuntime, computeElementDurationSec, isRenderableKind } from './registry';
+import { createGfxEventScheduler, type GfxEventScheduler } from './scheduler';
+import { disposePreloaded, preloadGfxGraph, type PreloadResult } from './preload';
+import { createNoopRuntime } from './noop';
+import { attachToHook } from './hook';
+import { ENGINE_PATH_PREFIXES } from '../gfx/util/resolveEnginePath';
 
 export interface PreloadedSchedulerOptions {
   three: typeof ThreeModule;

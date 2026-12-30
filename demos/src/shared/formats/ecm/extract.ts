@@ -5,7 +5,7 @@ import { ENGINE_PATH_PREFIXES, withEnginePrefixes } from '../../components/gfx/u
 import { resolvePath } from '../../util/model-dependencies';
 
 // Mirror of EcmEvent.event_type values used by the model viewer's
-// `buildAnimEventMap` (see model-viewer/internal/event-map.ts). Kept local
+// `buildAnimEventMap` (see gfx-runtime/event-map.ts). Kept local
 // to avoid a UI-internal import from this pure data extractor.
 const EVENT_GFX = 100;
 const EVENT_SOUND = 101;

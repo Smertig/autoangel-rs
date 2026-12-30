@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createPreloadedScheduler } from '../gfx-spawn';
 import type { AnimEvent } from '../event-map';
-import type { GfxElementRuntime } from '../../../gfx-runtime/types';
-import type { GfxLike } from '../../../gfx-runtime/duration';
-import { minimalParticleElement, minimalSpawnOpts, pkgFrom } from '../../../gfx-runtime/__tests__/_fixtures';
+import type { GfxElementRuntime } from '../types';
+import type { GfxLike } from '../duration';
+import { minimalParticleElement, minimalSpawnOpts, pkgFrom } from './_fixtures';
 
 function spawnEffect(fx: GfxLike, event: Partial<AnimEvent>): readonly GfxElementRuntime[] {
   const { preloadedTextures } = minimalSpawnOpts(THREE);

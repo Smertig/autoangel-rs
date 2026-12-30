@@ -1,4 +1,4 @@
-import type { AnimEvent } from '../model-viewer/internal/event-map';
+import type { AnimEvent } from './event-map';
 import type { GfxElementRuntime } from './types';
 
 interface SchedulerArgs {

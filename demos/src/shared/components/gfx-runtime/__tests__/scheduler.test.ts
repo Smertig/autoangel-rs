@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { createGfxEventScheduler } from '../scheduler';
-import type { AnimEvent } from '../../model-viewer/internal/event-map';
+import type { AnimEvent } from '../event-map';
 
 function fakeEvent(overrides: Partial<AnimEvent> = {}): AnimEvent {
   return {
