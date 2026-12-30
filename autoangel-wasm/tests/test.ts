@@ -20,6 +20,7 @@ import {
   parseMapScene,
   parseTerrain,
   TerrainBlocks,
+  WaterAreas,
   parseGfx,
   parseSkeleton,
   parseSmd,
@@ -1281,6 +1282,18 @@ describe("map files", () => {
     assert.deepEqual(light.read(0), new Uint8Array([1, 2, 3, 4]));
   });
 
+  it("reads water areas", () => {
+    const areas = WaterAreas.open(words(
+      2, 0, 0x10002000, 7, 0xffc0c0c0, float(216), float(3), // no prefix
+      4, 1, float(10), float(20), float(216), float(-5), 0x01000101,
+      8, 1, // offsets of the entries and their number
+    ));
+    assert.deepEqual({ ...areas.read(0) }, {
+      height: 216, left: 0, top: 0, cell_size: 10, rows: 1, cols: 4, cells: [true, true, false, true],
+    });
+    assert.throws(() => areas.read(1));
+  });
+
   it("rejects files of other formats", () => {
     const other = words(0, 1);
     assert.throws(() => parseMapScene(other, other), /ecwld/);
@@ -1288,5 +1301,6 @@ describe("map files", () => {
     assert.throws(() => TerrainBlocks.open(other), /t2bk/);
     assert.throws(() => GroundMasks.open(other), /t2mk/);
     assert.throws(() => GroundLightMaps.open(other), /t2lm/);
+    assert.throws(() => WaterAreas.open(other), /bsdata/);
   });
 });
