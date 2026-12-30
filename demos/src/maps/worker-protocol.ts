@@ -1,4 +1,5 @@
 import type { MapFiles } from './client-files';
+import type { WaterRect } from './water-rects';
 
 export type Vec3 = [number, number, number];
 
@@ -23,6 +24,7 @@ export interface MapOverview {
   cols: number;
   heights: Float32Array<ArrayBuffer>;
   buildings: BuildingInfo[];
+  water: WaterRect[];
 }
 
 export interface TerrainBlockData {

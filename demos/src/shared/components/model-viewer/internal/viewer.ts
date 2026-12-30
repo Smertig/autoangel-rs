@@ -46,12 +46,12 @@ export interface Viewer {
 // DOM indefinitely.
 const viewers = new WeakMap<HTMLElement, Viewer>();
 
-export function getViewer(container: HTMLElement): Viewer {
+export function getViewer(container: HTMLElement, { stencil = false } = {}): Viewer {
   const existing = viewers.get(container);
   if (existing) return existing;
 
   const { THREE } = getThree();
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, stencil });
   renderer.setPixelRatio(window.devicePixelRatio);
   renderer.setSize(container.clientWidth || 400, container.clientHeight || 400);
 

@@ -8,6 +8,7 @@ export interface Palette {
   ink: string;
   /** Opacity of the minor and the major contour lines. */
   contours: [number, number];
+  water: string;
   /** Terrain colors from the lowest to the highest at `RAMP_STOPS`. */
   ramp: string[];
 }
@@ -19,12 +20,14 @@ export const PALETTES: Record<Theme, Palette> = {
     mist: '#e9e7d8',
     ink: '#28433c',
     contours: [0.2, 0.38],
+    water: '#83a9ad',
     ramp: ['#617e76', '#92ad95', '#b9c4a0', '#d3c49f', '#e4d7b8', '#f6eeda'],
   },
   dark: {
     mist: '#20333e',
     ink: '#c9d8b9',
     contours: [0.13, 0.26],
+    water: '#1c4d66',
     ramp: ['#263f47', '#375a5b', '#54766d', '#797f6b', '#9d9881', '#cbc6ae'],
   },
 };
@@ -45,12 +48,31 @@ function rgb(hex: string): number[] {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 }
 
-/** Draw the map from above: tinted heights, shaded slopes, contours, buildings. */
+/** Height of the water over each cell of the relief, where there is any. */
+function waterLevels({ width, length, rows, cols, water }: MapOverview): Float32Array {
+  const levels = new Float32Array((rows - 1) * (cols - 1)).fill(-Infinity);
+  // The cells whose middle is inside.
+  const col = (x: number) => Math.min(cols - 1, Math.max(0, Math.round((x / width + 0.5) * (cols - 1))));
+  const row = (z: number) => Math.min(rows - 1, Math.max(0, Math.round((z / length + 0.5) * (rows - 1))));
+  for (const { left, top, right, bottom, height } of water) {
+    for (let r = row(top); r < row(bottom); r++) {
+      for (let c = col(left); c < col(right); c++) {
+        const i = r * (cols - 1) + c;
+        levels[i] = Math.max(levels[i], height);
+      }
+    }
+  }
+  return levels;
+}
+
+/** Draw the map from above: tinted heights, water, shaded slopes, contours, buildings. */
 export function drawRelief(canvas: HTMLCanvasElement, map: MapOverview, theme: Theme): void {
   const { rows, cols, heights } = map;
   const palette = PALETTES[theme];
   const ramp = palette.ramp.map(rgb);
   const ink = rgb(palette.ink);
+  const water = rgb(palette.water);
+  const levels = waterLevels(map);
   const [low, high] = heightRange(heights);
   const interval = high - low > 150 ? 50 : 10;
   const cell = map.width / (cols - 1);
@@ -75,8 +97,10 @@ export function drawRelief(canvas: HTMLCanvasElement, map: MapOverview, theme: T
       const line = level !== Math.floor(east / interval) || level !== Math.floor(south / interval)
         ? palette.contours[1]
         : 0;
+      const wet = y < levels[r * (cols - 1) + c] ? 0.8 : 0;
       for (let k = 0; k < 3; k++) {
-        const tint = (ramp[stop - 1][k] * (1 - mix) + ramp[stop][k] * mix) * shade;
+        const ground = (ramp[stop - 1][k] * (1 - mix) + ramp[stop][k] * mix) * shade;
+        const tint = ground * (1 - wet) + water[k] * wet;
         image.data[out++] = tint * (1 - line) + ink[k] * line;
       }
       image.data[out++] = 255;

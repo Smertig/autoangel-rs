@@ -3,12 +3,14 @@
 // Parses maps and building models away from the main thread. Everything it
 // returns is in scene space: the game's left-handed Z is negated.
 
+import type { WaterArea, WaterRef } from 'autoangel';
 import type { AutoangelModule } from '../types/autoangel';
 import { normalizePath } from '@shared/util/path';
 import type { MapFiles } from './client-files';
 import { readBody, responseSize } from '@shared/share/relay';
 import { packMasks } from './ground-masks';
 import { mergeBuildings } from './merge-buildings';
+import { mergeWater, type WaterRect } from './water-rects';
 import type { BuildingInfo, GroundData, LoadProgress, MapOverview, TerrainBlockData, WorkerRequest } from './worker-protocol';
 
 type Terrain = ReturnType<AutoangelModule['parseTerrain']>;
@@ -65,6 +67,7 @@ class MapReader {
     private readonly files: CountedFiles,
     private readonly terrain: Terrain,
     private readonly buildings: BuildingInfo[],
+    private readonly waters: WaterRef[],
   ) {}
 
   static async open(wasm: AutoangelModule, name: string, mapFiles: MapFiles, onProgress: OnProgress): Promise<MapReader> {
@@ -73,12 +76,13 @@ class MapReader {
     const [trn2, ecwld, ecbsd] = await Promise.all(
       ['trn2', 'ecwld', 'ecbsd'].map((ext) => files.read(`${name}.${ext}`)),
     );
-    const buildings = wasm.parseMapScene(ecwld, ecbsd).buildings.map((b) => ({
+    const scene = wasm.parseMapScene(ecwld, ecbsd);
+    const buildings = scene.buildings.map((b) => ({
       id: b.export_id,
       path: b.model_path,
       pos: [b.pos[0], b.pos[1], -b.pos[2]] as [number, number, number],
     }));
-    return new MapReader(wasm, files, wasm.parseTerrain(trn2), buildings);
+    return new MapReader(wasm, files, wasm.parseTerrain(trn2), buildings, scene.waters);
   }
 
   /** Size of the map's files read so far. */
@@ -124,6 +128,7 @@ class MapReader {
         block.free();
       }
     }
+    const water = await this.water(onProgress);
     return {
       width: this.terrain.width,
       length: this.terrain.length,
@@ -135,7 +140,47 @@ class MapReader {
       cols,
       heights,
       buildings: this.buildings,
+      water,
     };
+  }
+
+  /** Water that cannot be read is left out, as in the game. */
+  private async water(onProgress: OnProgress): Promise<WaterRect[]> {
+    const PARALLEL = 4;
+    const indices = new Map<string, number[]>();
+    for (const { file, index } of this.waters) {
+      const name = normalizePath(file);
+      const own = indices.get(name);
+      if (own) own.push(index);
+      else if (this.files.has(name)) indices.set(name, [index]);
+      else console.warn(`[maps] ${name} with water is missing`);
+    }
+
+    const areas: WaterArea[] = [];
+    const names = [...indices.keys()];
+    for (let i = 0; i < names.length; i += PARALLEL) {
+      onProgress({ step: 'Water', fraction: i / names.length, bytes: this.bytesRead });
+      const batch = names.slice(i, i + PARALLEL);
+      const contents = await Promise.all(batch.map((name) => this.files.read(name)));
+      contents.forEach((data, k) => {
+        const attempt = <T>(read: () => T): T | null => {
+          try {
+            return read();
+          } catch (e) {
+            console.warn(`[maps] Water in ${batch[k]} failed:`, e);
+            return null;
+          }
+        };
+        const file = attempt(() => this.wasm.WaterAreas.open(data));
+        if (!file) return;
+        for (const index of indices.get(batch[k])!) {
+          const area = attempt(() => file.read(index));
+          if (area) areas.push(area);
+        }
+        file.free();
+      });
+    }
+    return mergeWater(areas, this.terrain.width, this.terrain.length);
   }
 
   async terrainBlock(row: number, col: number): Promise<TerrainBlockData> {

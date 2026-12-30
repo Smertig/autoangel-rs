@@ -22,6 +22,14 @@ describe('findClientFiles', () => {
     }
   });
 
+  it('takes the data of sub-terrains', () => {
+    const { maps } = findClientFiles([
+      ...mapFiles('element/maps/a1', 'a1'), file('element/maps/a1/BSData/1.dat'),
+    ]);
+    expect([...maps.keys()]).toEqual(['a1']);
+    expect(maps.get('a1')!.has('bsdata/1.dat')).toBe(true);
+  });
+
   it('skips folders without a complete map', () => {
     expect(findClientFiles([file('element/maps/x/x.trn2')]).maps.size).toBe(0);
   });
