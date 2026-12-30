@@ -92,12 +92,12 @@ impl BmdModel {
 
         let mut collide_only = false;
         if version == OUTER_COLLIDE_ONLY {
-            collide_only = true;
-            // Skip 1-byte bCollideOnly flag, then re-read the real version.
-            off += 1;
-            if data.size() < off + 4 {
+            // The flag comes first, then the real version.
+            if data.size() < off + 5 {
                 eyre::bail!("BMD truncated after collide-only sentinel");
             }
+            collide_only = data.get(off..off + 1)?.as_le::<u8>().await? != 0;
+            off += 1;
             version = data.get(off..off + 4)?.as_le::<u32>().await?;
             off += 4;
         }
@@ -367,6 +367,21 @@ mod tests {
         assert_eq!(read(b"wall\xC7\xBD\xC7\0").unwrap(), "wall墙");
         assert_eq!(read(b"").unwrap(), "");
         assert!(read(b"\xFF\xFF\xFF").is_err());
+    }
+
+    #[test]
+    fn collide_only_flag_is_read() {
+        let parse = |flag: u8| {
+            let mut buf = b"MOXB".to_vec();
+            buf.extend_from_slice(&OUTER_COLLIDE_ONLY.to_le_bytes());
+            buf.push(flag);
+            buf.extend_from_slice(&0x10000002u32.to_le_bytes());
+            buf.extend_from_slice(&[0u8; 52]); // transform and mesh count
+            pollster::block_on(BmdModel::parse(&ds(&buf))).unwrap()
+        };
+        assert!(!parse(0).collide_only);
+        assert!(parse(1).collide_only);
+        assert_eq!(parse(0).version, 0x10000002);
     }
 
     #[test]
