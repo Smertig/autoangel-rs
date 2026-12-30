@@ -56,6 +56,17 @@ export function readCoGfxEvents(ecm: any): AnimEvent[] {
   return result;
 }
 
+/** Events of the combined action number `action`. */
+export function readActionEvents(ecm: any, action: number): AnimEvent[] {
+  const events: AnimEvent[] = [];
+  const count: number = ecm.combineActionEventCount(action);
+  for (let e = 0; e < count; e++) {
+    const ev = toAnimEvent(ecm.getEvent(action, e));
+    if (ev) events.push(ev);
+  }
+  return events;
+}
+
 /** Build a map from STCK animation name stem → events from ECM combined actions.
  *  When `animNames` is omitted, every base action name in the ECM is included —
  *  callers can extract from a wasm-owned ECM before STCK discovery and filter
@@ -65,25 +76,18 @@ export function buildAnimEventMap(ecm: any, animNames?: readonly string[]): Map<
   const result = new Map<string, AnimEvent[]>();
   const actionCount: number = ecm.combineActionCount ?? 0;
   for (let i = 0; i < actionCount; i++) {
-    const eventCount: number = ecm.combineActionEventCount(i);
-    if (eventCount === 0) continue;
+    const events = readActionEvents(ecm, i);
+    if (events.length === 0) continue;
     const baseCount: number = ecm.combineActionBaseActionCount(i);
     for (let b = 0; b < baseCount; b++) {
       const baseName: string | undefined = ecm.combineActionBaseActionName(i, b);
       if (!baseName) continue;
       if (animSet && !animSet.has(baseName)) continue;
-      // Collect events for this combined action
-      const events: AnimEvent[] = [];
-      for (let e = 0; e < eventCount; e++) {
-        const ev = toAnimEvent(ecm.getEvent(i, e));
-        if (ev) events.push(ev);
-      }
-      if (events.length === 0) continue;
       const existing = result.get(baseName);
       if (existing) {
         existing.push(...events);
       } else {
-        result.set(baseName, events);
+        result.set(baseName, [...events]);
       }
     }
   }
