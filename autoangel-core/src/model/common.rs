@@ -1,4 +1,5 @@
 use crate::util::data_source::{DataReader, DataSource};
+use encoding::Encoding;
 use eyre::{Result, eyre};
 
 /// 4-byte MOXB prefix found before standard magic in some game versions.
@@ -6,10 +7,16 @@ pub const MOXB_PREFIX: [u8; 4] = [0x4D, 0x4F, 0x58, 0x42];
 
 /// Decode bytes as GBK (which is a superset of ASCII).
 pub fn decode_gbk(bytes: &[u8]) -> Result<String> {
-    use encoding::Encoding;
     encoding::all::GBK
         .decode(bytes, encoding::DecoderTrap::Strict)
         .map_err(|e| eyre!("Failed to decode GBK string: {e}"))
+}
+
+/// Decode a GBK string, putting U+FFFD in place of broken characters.
+pub fn decode_gbk_lossy(bytes: &[u8]) -> String {
+    encoding::all::GBK
+        .decode(bytes, encoding::DecoderTrap::Replace)
+        .unwrap_or_default()
 }
 
 /// Decode a GBK string that may have been cut to fit a fixed-size field.

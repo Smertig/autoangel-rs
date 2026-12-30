@@ -1,5 +1,7 @@
 use crate::model::bindable;
-use crate::model::common::{decode_truncated_gbk, detect_moxb_offset, read_count, read_cstring};
+use crate::model::common::{
+    decode_gbk_lossy, decode_truncated_gbk, detect_moxb_offset, read_count, read_cstring,
+};
 use crate::util::data_source::{DataReader, DataSource};
 use eyre::Result;
 use macro_rules_attribute::apply;
@@ -66,9 +68,18 @@ async fn read_fixed_gbk<R: DataReader>(
     offset: u64,
     size: u64,
 ) -> Result<String> {
-    let raw = data.get(offset..offset + size)?.to_bytes().await?;
-    let trimmed_len = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
-    decode_truncated_gbk(&raw[..trimmed_len])
+    decode_truncated_gbk(&read_fixed_bytes(data, offset, size).await?)
+}
+
+/// A NUL-padded buffer without the padding.
+async fn read_fixed_bytes<R: DataReader>(
+    data: &DataSource<R>,
+    offset: u64,
+    size: u64,
+) -> Result<Vec<u8>> {
+    let mut raw = data.get(offset..offset + size)?.to_bytes().await?.to_vec();
+    raw.truncate(raw.iter().position(|&b| b == 0).unwrap_or(raw.len()));
+    Ok(raw)
 }
 
 /// Read the 4 × vec3 transform block + numMeshes int. Returns
@@ -154,7 +165,9 @@ async fn parse_mesh_body<R: DataReader>(
     read_extra_colors_byte: bool,
     has_material: bool,
 ) -> Result<(BmdMesh, u64)> {
-    let name = read_fixed_gbk(data, start, 64).await?;
+    // Nothing refers to a mesh by its name, so a broken one doesn't matter.
+    let name = read_fixed_bytes(data, start, 64).await?;
+    let name = decode_truncated_gbk(&name).unwrap_or_else(|_| decode_gbk_lossy(&name));
     let mut off = start + 64;
     let texture_map = read_fixed_gbk(data, off, 256).await?;
     off += 256;
@@ -383,14 +396,15 @@ mod tests {
         assert!(!mesh.positions.is_empty());
     }
 
-    #[test]
-    fn reads_baked_colors_before_the_extra_ones() {
+    /// A model of one mesh with two vertices and extra colors.
+    fn model_with_mesh(name: &[u8]) -> Result<BmdModel> {
         let mut buf = b"MOXB".to_vec();
         buf.extend(0x10000002u32.to_le_bytes());
         buf.extend([0; 48]); // transform
         buf.extend(1i32.to_le_bytes());
         buf.extend(MESH_VERSION_V6.to_le_bytes());
-        buf.extend([0; 64 + 256]); // name and texture
+        buf.extend(name);
+        buf.extend(vec![0; 64 - name.len() + 256]); // the rest of the name, and texture
         buf.extend(2i32.to_le_bytes()); // vertices
         buf.extend(0i32.to_le_bytes()); // faces
         buf.push(1); // has extra colors
@@ -404,8 +418,18 @@ mod tests {
         }
         buf.extend(b"MATERIAL: \0");
         buf.extend([0; 69]);
+        pollster::block_on(BmdModel::parse(&ds(&buf)))
+    }
 
-        let model = pollster::block_on(BmdModel::parse(&ds(&buf))).unwrap();
+    #[test]
+    fn broken_mesh_name_does_not_hide_the_model() {
+        let model = model_with_mesh(b"\xC7\xBD\xD60").unwrap();
+        assert!(model.meshes[0].name.starts_with("墙\u{FFFD}"));
+    }
+
+    #[test]
+    fn reads_baked_colors_before_the_extra_ones() {
+        let model = model_with_mesh(b"wall").unwrap();
         let mesh = &model.meshes[0];
         assert_eq!(mesh.day_colors, [1, 2]);
         assert_eq!(mesh.night_colors, [3, 4]);
