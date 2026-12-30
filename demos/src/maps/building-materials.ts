@@ -1,4 +1,6 @@
 import type * as ThreeModule from 'three';
+import type { Fades } from './fades';
+import { sketchBuildings, type PaperUniforms } from './building-sketch';
 import { RefCache } from './ref-cache';
 import type { TextureLoader } from './texture-loader';
 
@@ -6,8 +8,10 @@ import type { TextureLoader } from './texture-loader';
 export class BuildingMaterials {
   private readonly materials = new RefCache<ThreeModule.MeshLambertMaterial>(
     (path) => {
-      const material = new this.THREE.MeshLambertMaterial({ color: '#a9a493', side: this.THREE.DoubleSide });
-      void this.loadTexture(path, material);
+      const material = new this.THREE.MeshLambertMaterial({ side: this.THREE.DoubleSide });
+      const textured = { value: 0 };
+      sketchBuildings(material, this.paper, textured);
+      void this.loadTexture(path, material, textured);
       return material;
     },
     (material) => {
@@ -20,6 +24,9 @@ export class BuildingMaterials {
   constructor(
     private readonly THREE: typeof ThreeModule,
     private readonly textures: TextureLoader,
+    /** Uniforms of the terrain with the colors of the theme. */
+    private readonly paper: PaperUniforms,
+    private readonly fades: Fades,
     /** A texture has loaded or failed. */
     private readonly onLoad: () => void,
   ) {}
@@ -37,7 +44,9 @@ export class BuildingMaterials {
     this.materials.release(path);
   }
 
-  private async loadTexture(path: string, material: ThreeModule.MeshLambertMaterial): Promise<void> {
+  private async loadTexture(
+    path: string, material: ThreeModule.MeshLambertMaterial, textured: ThreeModule.IUniform<number>,
+  ): Promise<void> {
     this.loading++;
     try {
       const texture = await this.textures.load(path);
@@ -47,9 +56,8 @@ export class BuildingMaterials {
         return;
       }
       material.map = texture;
-      material.color.set('#ffffff');
-      material.alphaTest = 0.5;
       material.needsUpdate = true;
+      this.fades.start(textured);
     } catch (e) {
       console.warn('[maps] Texture load failed:', path, e);
     } finally {

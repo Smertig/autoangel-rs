@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { Fades } from '../fades';
 import { GroundMaterials } from '../ground-materials';
 import { createTerrainMaterial } from '../terrain-material';
 import type { TextureLoader } from '../texture-loader';
@@ -23,7 +24,7 @@ function setup(load: (row: number, col: number) => Promise<GroundData>) {
   const onLoad = vi.fn();
   const ground = new GroundMaterials(THREE, {
     base: createTerrainMaterial(THREE, [0, 100], new THREE.Vector3(0, 1, 0), 1),
-    groundBlocks: 4, blockSize: 64, width: 1024, length: 1024, load, onLoad,
+    groundBlocks: 4, blockSize: 64, width: 1024, length: 1024, fades: new Fades(true), load, onLoad,
   });
   const loader = { load: read } as unknown as TextureLoader;
   return { ground, loader, read, disposed, onLoad };

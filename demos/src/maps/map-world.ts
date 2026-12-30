@@ -5,7 +5,9 @@ import { getViewer, type Viewer } from '@shared/components/model-viewer/internal
 import type { AutoangelModule } from '../types/autoangel';
 import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
+import type { PaperUniforms } from './building-sketch';
 import { MapCamera, type CameraView } from './map-camera';
+import { Fades } from './fades';
 import { MapGestures } from './map-gestures';
 import { heightRange, PALETTES, type Theme } from './relief';
 import { GroundMaterials } from './ground-materials';
@@ -74,6 +76,7 @@ export class MapWorld {
   private readonly scene: ThreeModule.Scene;
   readonly camera: MapCamera;
   private readonly gestures: MapGestures;
+  private readonly fades: Fades;
   private readonly terrainMaterial: ThreeModule.ShaderMaterial;
   private readonly ground: GroundMaterials;
   private readonly terrain: BlockStreamer<TerrainMesh>;
@@ -125,7 +128,8 @@ export class MapWorld {
       THREE, v.renderer.domElement, this.camera, (ray) => this.surface(ray),
       { smooth: !reducedMotion, requestRender },
     );
-    v.isAuxAnimating = () => this.camera.active || this.gestures.active;
+    this.fades = new Fades(reducedMotion);
+    v.isAuxAnimating = () => this.fades.active || this.camera.active || this.gestures.active;
     v.onFrameUpdate = () => this.update();
 
     this.ground = new GroundMaterials(THREE, {
@@ -134,6 +138,7 @@ export class MapWorld {
       blockSize: map.blockSize,
       width: map.width,
       length: map.length,
+      fades: this.fades,
       load: (row, col) => source.ground(row, col),
       onLoad: () => v.requestRender(),
     });
@@ -187,7 +192,10 @@ export class MapWorld {
       },
     };
     const textures = new TextureLoader(THREE, DDSLoader, v.renderer, wasm, pkg);
-    const materials = new BuildingMaterials(THREE, textures, () => v.requestRender());
+    const materials = new BuildingMaterials(
+      THREE, textures, this.terrainMaterial.uniforms as unknown as PaperUniforms, this.fades,
+      () => v.requestRender(),
+    );
     this.ground.start(textures);
     this.materials = materials;
     const byBlock = new Map<number, BuildingInfo[]>();
@@ -333,6 +341,7 @@ export class MapWorld {
   private update(): void {
     this.camera.update(this.viewer.lastDt);
     this.gestures.update(this.viewer.lastDt);
+    this.fades.update(this.viewer.lastDt);
 
     const [x, , z] = this.camera.view.target;
     const distance = this.camera.focusDistance;

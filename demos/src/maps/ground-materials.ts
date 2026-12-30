@@ -1,4 +1,5 @@
 import type * as ThreeModule from 'three';
+import type { Fades } from './fades';
 import { RefCache } from './ref-cache';
 import { groundLayerCode, MAX_LAYERS } from './terrain-material';
 import type { TextureLoader } from './texture-loader';
@@ -12,6 +13,7 @@ export interface GroundOptions {
   blockSize: number;
   width: number;
   length: number;
+  fades: Fades;
   load: (row: number, col: number) => Promise<GroundData>;
   /** Textures of a square have loaded or failed. */
   onLoad: () => void;
@@ -112,7 +114,9 @@ export class GroundMaterials {
       material.fragmentShader = material.fragmentShader.replace(
         '// ground layers', groundLayerCode(used.map((layer) => layer.projection)),
       );
+      const shown = { value: 0 };
       Object.assign(material.uniforms, {
+        shown,
         layerMaps: { value: textures },
         layerScales: { value: used.map((layer) => new THREE.Vector2(...layer.scale)) },
         masks: { value: maskTextures },
@@ -124,6 +128,7 @@ export class GroundMaterials {
         },
       });
       material.needsUpdate = true;
+      options.fades.start(shown);
     } catch (e) {
       console.warn('[maps] Ground textures failed:', e);
       // Other squares may ask for the failed texture again.

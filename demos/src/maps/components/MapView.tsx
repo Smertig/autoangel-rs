@@ -85,6 +85,8 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
   selectedIdRef.current = selectedId;
 
   const urlTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The address of the last frame. */
+  const urlRef = useRef('');
   function writeUrl(view: CameraView, id: number | null) {
     clearTimeout(urlTimer.current);
     history.replaceState(history.state, '', formatLocation({ map: name, view, id: id ?? undefined }));
@@ -113,8 +115,13 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
         .join(' · '),
     );
     setLoadedBytes(mapBytesRef.current + current.archivesLoaded);
-    clearTimeout(urlTimer.current);
-    urlTimer.current = setTimeout(() => writeUrl(current.camera.view, selectedIdRef.current), URL_DELAY_MS);
+    // Frames are also drawn while the camera stands still, as when textures appear.
+    const url = formatLocation({ map: name, view, id: id ?? undefined });
+    if (url !== urlRef.current) {
+      urlRef.current = url;
+      clearTimeout(urlTimer.current);
+      urlTimer.current = setTimeout(() => writeUrl(current.camera.view, selectedIdRef.current), URL_DELAY_MS);
+    }
   }
   const handleFrameRef = useRef(handleFrame);
   handleFrameRef.current = handleFrame;
@@ -157,6 +164,7 @@ export function MapView({ location, files, archives, call, connectionError }: Ma
     return () => {
       active = false;
       clearTimeout(urlTimer.current);
+      urlRef.current = '';
       created?.dispose();
       setWorld(null);
       setBuildingsShown(false);
