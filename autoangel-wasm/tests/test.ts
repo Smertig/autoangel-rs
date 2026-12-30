@@ -7,6 +7,7 @@ import {
   EcmModel,
   ElementsConfig,
   ElementsData,
+  GrassAreas,
   GroundLightMaps,
   GroundMasks,
   PackageConfig,
@@ -18,6 +19,7 @@ import {
   parseAnimation,
   parseBmd,
   parseMapScene,
+  parseMox,
   parseTerrain,
   TerrainBlocks,
   TreeModel,
@@ -1373,6 +1375,16 @@ describe("map files", () => {
     assert.throws(() => areas.read(1));
   });
 
+  it("reads grass areas", () => {
+    const areas = GrassAreas.open(words(
+      2, 0, 4, 4, 0xff018000, // no prefix, one uncompressed entry
+      8, 1, // offsets of the entries and their number
+    ));
+    assert.deepEqual(areas.read(0, 2, 16), new Uint8Array([0x00, 0x80, 0x01, 0xff]));
+    assert.throws(() => areas.read(0, 4, 16));
+    assert.throws(() => areas.read(1, 2, 16));
+  });
+
   it("rejects files of other formats", () => {
     const other = words(0, 1);
     assert.throws(() => parseMapScene(other, other), /ecwld/);
@@ -1381,5 +1393,7 @@ describe("map files", () => {
     assert.throws(() => GroundMasks.open(other), /t2mk/);
     assert.throws(() => GroundLightMaps.open(other), /t2lm/);
     assert.throws(() => WaterAreas.open(other), /bsdata/);
+    assert.throws(() => GrassAreas.open(other), /bsdata/);
+    assert.throws(() => parseMox(other), /mox/);
   });
 });
