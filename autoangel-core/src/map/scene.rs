@@ -194,16 +194,13 @@ impl MapScene {
 
             let water_refs = block_trees + num_trees * tree_size;
             if shared_version >= 7 {
-                for j in 0..num_waters {
-                    let reference = water_refs + j * DATA_REF_SIZE;
-                    let export_id = read_u32(ecwld, reference).await?;
-                    if water_ids.insert(export_id) {
-                        let offset = read_u32(ecwld, reference + 4).await? as u64;
-                        let water = read_water_ref(ecbsd, offset, &data_files)
-                            .await
-                            .wrap_err_with(|| format!("Water {export_id}"))?;
-                        waters.push(water);
-                    }
+                for (id, offset) in
+                    read_new_refs(ecwld, water_refs, num_waters, &mut water_ids).await?
+                {
+                    let water = read_water_ref(ecbsd, offset, &data_files)
+                        .await
+                        .wrap_err_with(|| format!("Water {id}"))?;
+                    waters.push(water);
                 }
             }
 
@@ -229,19 +226,16 @@ impl MapScene {
             }
 
             let grass_refs = building_refs + (num_buildings + num_box_areas) * DATA_REF_SIZE;
-            for j in 0..num_grasses {
-                let reference = grass_refs + j * DATA_REF_SIZE;
-                let export_id = read_u32(ecwld, reference).await?;
-                if grass_ids.insert(export_id) {
-                    let offset = read_u32(ecwld, reference + 4).await? as u64;
-                    let grass = read_grass_area(ecbsd, offset, shared_version, &data_files)
-                        .await
-                        .wrap_err_with(|| format!("Grass {export_id}"))?;
-                    if grass.kind >= grass_kinds.len() {
-                        bail!("ecwld: grass of unknown kind {}", grass.kind);
-                    }
-                    grasses.push(grass);
+            for (id, offset) in
+                read_new_refs(ecwld, grass_refs, num_grasses, &mut grass_ids).await?
+            {
+                let grass = read_grass_area(ecbsd, offset, shared_version, &data_files)
+                    .await
+                    .wrap_err_with(|| format!("Grass {id}"))?;
+                if grass.kind >= grass_kinds.len() {
+                    bail!("ecwld: grass of unknown kind {}", grass.kind);
                 }
+                grasses.push(grass);
             }
 
             let mut effect = grass_refs + num_grasses * DATA_REF_SIZE;
@@ -288,6 +282,25 @@ impl MapScene {
             animated_models,
         })
     }
+}
+
+/// Read `count` references to objects in the `.ecbsd`: several blocks may refer to the same
+/// one. Returns export IDs and offsets of those that are not in `seen` yet.
+async fn read_new_refs<R: DataReader>(
+    ecwld: &DataSource<R>,
+    offset: u64,
+    count: u64,
+    seen: &mut HashSet<u32>,
+) -> Result<Vec<(u32, u64)>> {
+    let mut refs = Vec::new();
+    for i in 0..count {
+        let reference = offset + i * DATA_REF_SIZE;
+        let id = read_u32(ecwld, reference).await?;
+        if seen.insert(id) {
+            refs.push((id, read_u32(ecwld, reference + 4).await? as u64));
+        }
+    }
+    Ok(refs)
 }
 
 async fn read_water_ref<R: DataReader>(
