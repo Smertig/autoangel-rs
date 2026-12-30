@@ -186,6 +186,27 @@
   border-color: var(--accent);
 }
 
+.height {
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 40px;
+  height: min(180px, 30dvh);
+  padding: 10px 0;
+  display: flex;
+  justify-content: center;
+}
+
+.height input {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  accent-color: var(--accent);
+  cursor: ns-resize;
+  touch-action: none;
+}
+
 .help {
   right: 16px;
   bottom: 92px;
@@ -352,6 +373,7 @@
   .plan { left: 12px; zoom: 0.7; }
   .tools { right: 12px; }
   .tools button { width: 44px; height: 44px; }
+  .height { width: 44px; }
   .help { right: 12px; bottom: 96px; max-width: calc(100% - 24px); }
   .status { padding: 0 12px; gap: 12px; }
   .status[data-busy] .camera,
