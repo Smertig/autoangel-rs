@@ -1,0 +1,46 @@
+//! Client map files (`maps/<name>/`): object placement and terrain.
+
+pub mod scene;
+pub mod terrain;
+
+use crate::util::data_source::{DataReader, DataSource};
+use eyre::Result;
+
+async fn read_u16<R: DataReader>(data: &DataSource<R>, offset: u64) -> Result<u16> {
+    data.get_at(offset, 2)?.as_le().await
+}
+
+async fn read_u32<R: DataReader>(data: &DataSource<R>, offset: u64) -> Result<u32> {
+    data.get_at(offset, 4)?.as_le().await
+}
+
+async fn read_f32<R: DataReader>(data: &DataSource<R>, offset: u64) -> Result<f32> {
+    data.get_at(offset, 4)?.as_le().await
+}
+
+async fn read_vec3<R: DataReader>(data: &DataSource<R>, offset: u64) -> Result<[f32; 3]> {
+    Ok([
+        read_f32(data, offset).await?,
+        read_f32(data, offset + 4).await?,
+        read_f32(data, offset + 8).await?,
+    ])
+}
+
+/// Check the identity and version that start every map file. Returns the version.
+async fn read_version<R: DataReader>(
+    data: &DataSource<R>,
+    kind: &str,
+    identity: [u8; 4],
+    supported: std::ops::RangeInclusive<u32>,
+) -> Result<u32> {
+    // The engine compares a big-endian multi-char constant with a LE dword.
+    let actual = read_u32(data, 0).await?;
+    if actual != u32::from_be_bytes(identity) {
+        eyre::bail!("{kind}: wrong file identity 0x{actual:08X}");
+    }
+    let version = read_u32(data, 4).await?;
+    if !supported.contains(&version) {
+        eyre::bail!("{kind}: unsupported version {version}");
+    }
+    Ok(version)
+}
