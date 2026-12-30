@@ -2,7 +2,7 @@ use super::{read_u16, read_u32, read_vec3, read_version};
 use crate::model::bindable;
 use crate::model::common::{detect_moxb_offset, read_astring, read_count};
 use crate::util::data_source::{DataReader, DataSource};
-use eyre::{Result, WrapErr, eyre};
+use eyre::{Result, WrapErr, bail, eyre};
 use macro_rules_attribute::apply;
 use std::collections::{HashMap, HashSet};
 
@@ -14,7 +14,7 @@ const DATA_REF_SIZE: u64 = 8;
 /// `ECBSDFILEHEADER`, followed by the names of sub-terrain data files.
 const SHARED_HEADER_SIZE: u64 = 72;
 
-/// Buildings and water of a map and the scene blocks they belong to
+/// Trees, buildings and water of a map and the scene blocks buildings belong to
 /// (`.ecwld` with its `.ecbsd`).
 #[apply(bindable)]
 pub struct MapScene {
@@ -28,6 +28,9 @@ pub struct MapScene {
     pub blocks: Vec<SceneBlock>,
     /// Each building once, even if several blocks refer to it.
     pub buildings: Vec<Building>,
+    pub tree_kinds: Vec<TreeKind>,
+    /// Empty for files older than version 5, which don't store the height of trees.
+    pub trees: Vec<Tree>,
     /// Each water area once. Scenes before version 7 kept water in the `.ecbsd` itself,
     /// which is not supported: the list is empty.
     pub waters: Vec<WaterRef>,
@@ -61,6 +64,22 @@ pub struct Building {
     pub model_path: String,
 }
 
+/// All trees of a kind look the same.
+#[apply(bindable)]
+pub struct TreeKind {
+    /// `.spt` path from the root of the client.
+    pub model_path: String,
+    /// Texture of leaves and fronds, also from the root.
+    pub texture_path: String,
+}
+
+#[apply(bindable)]
+pub struct Tree {
+    /// Index in `MapScene::tree_kinds`.
+    pub kind: usize,
+    pub pos: [f32; 3],
+}
+
 impl MapScene {
     pub async fn parse<R: DataReader, S: DataReader>(
         ecwld: &DataSource<R>,
@@ -85,9 +104,11 @@ impl MapScene {
         let num_blocks = read_count(ecwld, 24).await?;
         let made_by_editor = read_u32(ecwld, 52).await? == 0;
         let tree_size = if version < 5 { 12 } else { 16 };
+        let tree_kinds = read_tree_kinds(ecwld).await?;
 
         let mut blocks = Vec::new();
         let mut buildings = Vec::new();
+        let mut trees = Vec::new();
         let mut index_by_id = HashMap::new();
         let mut waters = Vec::new();
         let mut water_ids = HashSet::new();
@@ -102,7 +123,22 @@ impl MapScene {
                 7..9 => 40,
                 _ => 44,
             };
-            let water_refs = block + info_size + num_trees * tree_size;
+            let block_trees = block + info_size;
+            if version >= 5 {
+                for j in 0..num_trees {
+                    let tree = block_trees + j * tree_size;
+                    let kind = read_u32(ecwld, tree).await? as usize;
+                    if kind >= tree_kinds.len() {
+                        bail!("ecwld: tree of unknown kind {kind}");
+                    }
+                    trees.push(Tree {
+                        kind,
+                        pos: read_vec3(ecwld, tree + 4).await?,
+                    });
+                }
+            }
+
+            let water_refs = block_trees + num_trees * tree_size;
             if shared_version >= 7 {
                 for j in 0..num_waters {
                     let reference = water_refs + j * DATA_REF_SIZE;
@@ -155,6 +191,8 @@ impl MapScene {
             block_cols: read_count(ecwld, 32).await?,
             blocks,
             buildings,
+            tree_kinds,
+            trees,
             waters,
         })
     }
@@ -173,6 +211,22 @@ async fn read_water_ref<R: DataReader>(
             .clone(),
         index: read_count(ecbsd, offset + 4).await?,
     })
+}
+
+async fn read_tree_kinds<R: DataReader>(ecwld: &DataSource<R>) -> Result<Vec<TreeKind>> {
+    let mut offset = read_u32(ecwld, 36).await? as u64;
+    let mut kinds = Vec::new();
+    for _ in 0..read_count(ecwld, 44).await? {
+        let (model_path, size) = read_astring(&ecwld.get(offset..)?).await?;
+        offset += size;
+        let (texture_path, size) = read_astring(&ecwld.get(offset..)?).await?;
+        offset += size;
+        kinds.push(TreeKind {
+            model_path,
+            texture_path,
+        });
+    }
+    Ok(kinds)
 }
 
 async fn read_building<R: DataReader>(
@@ -251,7 +305,10 @@ mod tests {
             let mut buf = vec![];
             put(&mut buf, &[col << 16, trees, waters, 0, refs.len() as u32]);
             put(&mut buf, &vec![0; extra_counts]);
-            put(&mut buf, &vec![0xAAAA_AAAA; (trees * tree_words) as usize]);
+            for _ in 0..trees {
+                let words = [1, 5.0f32.to_bits(), 6.0f32.to_bits(), 7.0f32.to_bits()];
+                put(&mut buf, &words[..tree_words]);
+            }
             put(&mut buf, &[5, water].repeat(waters as usize));
             put(&mut buf, refs.as_flattened());
             buf
@@ -264,11 +321,21 @@ mod tests {
         let mut ecwld = vec![];
         put(&mut ecwld, &[0x45435744, version]);
         put(&mut ecwld, &[128.0f32, 64.0, 64.0].map(f32::to_bits));
-        put(&mut ecwld, &[32, 2, 1, 2, 0, 0, 0, 0, 0]);
+        let start = SCENE_HEADER_SIZE as u32 + 8;
+        let kinds = start + blocks.concat().len() as u32;
+        put(&mut ecwld, &[32, 2, 1, 2, kinds, 0, 2, 0, 0]);
         ecwld.resize(SCENE_HEADER_SIZE as usize, 0);
-        let start = ecwld.len() as u32 + 8;
         put(&mut ecwld, &[start, start + blocks[0].len() as u32]);
         ecwld.extend(blocks.concat());
+        for path in [
+            "trees\\a.spt",
+            "trees\\a.dds",
+            "trees\\b.spt",
+            "trees\\b.dds",
+        ] {
+            put(&mut ecwld, &[path.len() as u32]);
+            ecwld.extend(path.as_bytes());
+        }
         (ecwld, ecbsd)
     }
 
@@ -301,6 +368,27 @@ mod tests {
         };
         assert_eq!(parse(scene_files(12, 7)).unwrap().waters, [water]);
         assert!(parse(scene_files(12, 6)).unwrap().waters.is_empty());
+    }
+
+    #[test]
+    fn parses_trees() {
+        for version in [5, 12] {
+            let scene = parse(scene_files(version, 8)).unwrap();
+            assert_eq!(scene.tree_kinds.len(), 2);
+            assert_eq!(scene.trees.len(), 1);
+            assert_eq!(scene.trees[0].pos, [5.0, 6.0, 7.0]);
+            let kind = &scene.tree_kinds[scene.trees[0].kind];
+            assert_eq!(kind.model_path, "trees\\b.spt");
+            assert_eq!(kind.texture_path, "trees\\b.dds");
+        }
+        assert!(parse(scene_files(4, 8)).unwrap().trees.is_empty());
+    }
+
+    #[test]
+    fn rejects_trees_of_unknown_kinds() {
+        let (mut ecwld, ecbsd) = scene_files(12, 12);
+        ecwld[44] = 1;
+        assert!(parse((ecwld, ecbsd)).is_err());
     }
 
     #[test]
