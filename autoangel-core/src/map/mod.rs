@@ -1,8 +1,9 @@
-//! Client map files (`maps/<name>/`): object placement, terrain and its textures.
+//! Client map files (`maps/<name>/`): object placement, terrain, its textures and water.
 
 pub mod ground;
 pub mod scene;
 pub mod terrain;
+pub mod water;
 
 use crate::util::data_source::{DataReader, DataSource};
 use eyre::{Result, eyre};
