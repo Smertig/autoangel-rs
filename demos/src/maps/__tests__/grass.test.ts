@@ -12,7 +12,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 const FAR = new THREE.Vector3(5000, 0, 0);
 
 /** A tuft in the middle of every block of 64 meters, at the height of 10. */
-function setup({ missing = false } = {}) {
+function setup({ missing = false, softness = 0.5 } = {}) {
   const ground = new THREE.ShaderMaterial();
   const held: string[] = [];
   const scene = new THREE.Scene();
@@ -20,7 +20,7 @@ function setup({ missing = false } = {}) {
   const disposed = vi.fn();
   map.addEventListener('dispose', disposed);
   const load = vi.fn(async (row: number, col: number): Promise<GrassPatch[]> => [
-    { kind: 0, tufts: new Float32Array([(col - 49.5) * 64, 10, (row - 49.5) * 64, 0, 2]) },
+    { kind: 0, tufts: new Float32Array([(col - 49.5) * 64, 10, (row - 49.5) * 64, 0, 2, 7]) },
   ]);
   const read = vi.fn(async () => (missing ? null : new Uint8Array()));
   const loadTexture = vi.fn(async (_path: string) => map);
@@ -28,7 +28,7 @@ function setup({ missing = false } = {}) {
   const mesh = { texture: 'Leaf.dds', positions: [[0, 0, 0], [3, 0, 0], [0, 4, 0]], uvs: [[0, 0], [1, 0], [0, 1]], indices: [0, 1, 2] };
   const grass = new Grass(THREE, {
     grid: { rows: 100, cols: 100, blockSize: 64 },
-    kinds: [{ model: 'grasses/a/leaf.mox', range: 100 }],
+    kinds: [{ model: 'grasses/a/leaf.mox', range: 100, softness }],
     scene, load, onChange,
     ground: {
       acquire: (row: number, col: number) => { held.push(`${row}:${col}`); return ground; },
@@ -42,7 +42,7 @@ function setup({ missing = false } = {}) {
   /** Let everything load that the camera needs at this place. */
   const look = async (eye: THREE.Vector3) => {
     for (let i = 0; i < 20; i++) {
-      grass.update(eye);
+      grass.update(eye, 0.016);
       await settle();
     }
   };
@@ -93,11 +93,11 @@ describe('Grass', () => {
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 100));
     onChange.mockClear();
     for (let count = 1; count <= 5; count++) {
-      grass.update(eye);
+      grass.update(eye, 0.016);
       expect(scene.children).toHaveLength(count);
       expect(onChange).toHaveBeenCalledTimes(count);
     }
-    grass.update(eye);
+    grass.update(eye, 0.016);
     expect(onChange).toHaveBeenCalledTimes(5);
     clock.mockRestore();
   });
@@ -124,12 +124,53 @@ describe('Grass', () => {
     warn.mockRestore();
   });
 
+  it('sways while it is drawn, with one wind for all', async () => {
+    const { grass, look, lit, visible } = setup();
+    const eye = new THREE.Vector3(-32, 12, -32);
+    /** What the renderer does with meshes in the frustum. */
+    const draw = (mesh: THREE.Mesh) => (mesh.onBeforeRender as () => void)();
+    lit();
+    await look(eye);
+    const [first, second] = visible().map((mesh) => (mesh.material as THREE.ShaderMaterial).uniforms);
+    expect(second.sway).toBe(first.sway);
+    const newest = () => first.sway.value.at(-1);
+
+    grass.update(eye, 0.016);
+    expect(grass.active).toBe(false);
+    draw(visible()[0]);
+    expect(grass.active).toBe(true);
+    const before = newest();
+    grass.update(eye, 0.016);
+    expect(newest()).not.toBe(before);
+    // The camera turned away.
+    expect(grass.active).toBe(false);
+    const after = newest();
+    grass.update(eye, 0.016);
+    expect(newest()).toBe(after);
+  });
+
+  it('bends the tip by the softness of its kind', async () => {
+    const { look, lit, visible } = setup({ softness: 0.5 });
+    lit();
+    await look(new THREE.Vector3(-32, 12, -32));
+    const { bend } = (visible()[0].material as THREE.ShaderMaterial).uniforms;
+    expect(bend.value * 4 ** 2).toBe(0.5); // The model is 4 meters high.
+  });
+
+  it('keeps the page still when no kind is soft', async () => {
+    const { grass, look, lit, visible } = setup({ softness: 0 });
+    lit();
+    await look(new THREE.Vector3(-32, 12, -32));
+    for (const mesh of visible()) (mesh.onBeforeRender as () => void)();
+    expect(grass.active).toBe(false);
+  });
+
   it('asks for no frames once everything is there', async () => {
     const { grass, look, lit, onChange } = setup();
     lit();
     await look(new THREE.Vector3(-32, 12, -32));
     onChange.mockClear();
-    grass.update(new THREE.Vector3(-32, 12, -32));
+    grass.update(new THREE.Vector3(-32, 12, -32), 0.016);
     await settle();
     expect(onChange).not.toHaveBeenCalled();
   });

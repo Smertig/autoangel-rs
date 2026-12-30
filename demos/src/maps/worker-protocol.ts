@@ -61,13 +61,16 @@ export interface GrassKind {
   model: string;
   /** Opacity falls to zero at this distance from the camera, in meters. */
   range: number;
+  /** How far wind bends the tips of tufts, relative to `GrassWind.sway`. */
+  softness: number;
 }
 
 /** Grass of a kind on one block of the terrain. */
 export interface GrassPatch {
   /** Index in `MapOverview.grass`. */
   kind: number;
-  /** For each tuft: position in scene space, cosine and sine of its angle multiplied by its scale. */
+  /** For each tuft: position in scene space, cosine and sine of its angle multiplied by its scale,
+   * place in `GrassWind.sway`. */
   tufts: Float32Array<ArrayBuffer>;
 }
 

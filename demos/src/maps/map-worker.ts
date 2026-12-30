@@ -143,7 +143,9 @@ class MapReader {
       trees: this.trees,
       effects: this.effects,
       models: this.models,
-      grass: this.areas.grass_kinds.map((kind) => ({ model: normalizePath(kind.model_path), range: kind.sight_range })),
+      grass: this.areas.grass_kinds.map((kind) => ({
+        model: normalizePath(kind.model_path), range: kind.sight_range, softness: kind.softness,
+      })),
       water: [],
     };
   }

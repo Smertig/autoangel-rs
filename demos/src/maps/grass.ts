@@ -8,6 +8,7 @@ import { TUFT_FLOATS } from './grass-scatter';
 import type { GroundMaterials } from './ground-materials';
 import { RefCache } from './ref-cache';
 import type { TextureLoader } from './texture-loader';
+import { GrassWind } from './wind';
 import type { GrassKind, GrassPatch } from './worker-protocol';
 
 /** Add meshes for this long in a frame, so that the picture doesn't stop. */
@@ -31,7 +32,13 @@ export interface GrassOptions {
 /** One tuft, shared by all that look like it. */
 interface Tuft {
   /** Null while it is being loaded or when it failed. */
-  loaded: { geometry: ThreeModule.BufferGeometry; map: ThreeModule.Texture; radius: number } | null;
+  loaded: {
+    geometry: ThreeModule.BufferGeometry;
+    map: ThreeModule.Texture;
+    height: number;
+    /** Distance from the origin to the farthest vertex. */
+    radius: number;
+  } | null;
 }
 
 /** Grass of a kind on one block. */
@@ -51,7 +58,7 @@ interface Block {
 }
 
 /**
- * Grass around the camera. It stands still, so nothing is drawn anew until the camera moves.
+ * Grass around the camera, swaying in the wind.
  * Tufts of a kind are drawn by one call for each block.
  */
 export class Grass {
@@ -68,6 +75,8 @@ export class Grass {
       loaded?.map.dispose();
     },
   );
+  private readonly wind = new GrassWind();
+  private inView = false;
   private loading = 0;
 
   constructor(private readonly THREE: typeof ThreeModule, private readonly options: GrassOptions) {
@@ -97,9 +106,16 @@ export class Grass {
     return this.streamer.pending + this.loading;
   }
 
-  /** Follow the camera; called before each frame. */
-  update(eye: ThreeModule.Vector3): void {
+  /** Whether the last frame had grass that sways. */
+  get active(): boolean {
+    return this.inView;
+  }
+
+  /** Follow the camera and advance the wind; called before each frame. */
+  update(eye: ThreeModule.Vector3, seconds: number): void {
     if (this.options.kinds.length === 0) return;
+    if (this.inView) this.wind.advance(seconds);
+    this.inView = false; // Until something is drawn.
     this.streamer.moveTo(eye.x, -eye.z);
     const { kinds, onChange } = this.options;
     const start = performance.now();
@@ -136,25 +152,31 @@ export class Grass {
   }
 
   private addMesh(
-    patch: Patch, { geometry: tuft, map, radius }: NonNullable<Tuft['loaded']>, ground: ThreeModule.ShaderMaterial,
+    patch: Patch, { geometry: tuft, map, height, radius }: NonNullable<Tuft['loaded']>, ground: ThreeModule.ShaderMaterial,
   ): void {
     const { THREE, options: { kinds, scene, fades } } = this;
     const { kind, tufts, bounds } = patch;
+    const { range, softness } = kinds[kind];
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.index = tuft.index;
     Object.assign(geometry.attributes, tuft.attributes);
     const places = new THREE.InstancedInterleavedBuffer(tufts, TUFT_FLOATS);
     geometry.setAttribute('place', new THREE.InterleavedBufferAttribute(places, 3, 0));
     geometry.setAttribute('turn', new THREE.InterleavedBufferAttribute(places, 2, 3));
+    geometry.setAttribute('delay', new THREE.InterleavedBufferAttribute(places, 1, 5));
     geometry.instanceCount = tufts.length / TUFT_FLOATS;
     let scale = 0;
     for (let i = 0; i < tufts.length; i += TUFT_FLOATS) scale = Math.max(scale, Math.hypot(tufts[i + 3], tufts[i + 4]));
-    geometry.boundingSphere = bounds.expandByScalar(radius * scale).getBoundingSphere(new THREE.Sphere());
+    geometry.boundingSphere = bounds.expandByScalar(radius * scale + softness).getBoundingSphere(new THREE.Sphere());
 
     const shown = { value: 0 };
-    const own = { map: { value: map }, range: { value: kinds[kind].range }, shown };
+    const own = {
+      map: { value: map }, range: { value: range }, shown,
+      sway: this.wind.sway, bend: { value: softness / height ** 2 },
+    };
     patch.mesh = new THREE.Mesh(geometry, createGrassMaterial(THREE, own, ground.uniforms));
     patch.mesh.matrixAutoUpdate = false;
+    if (softness > 0) patch.mesh.onBeforeRender = () => { this.inView = true; };
     scene.add(patch.mesh);
     fades.start(shown);
   }
@@ -191,7 +213,12 @@ export class Grass {
       geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions.flat()), 3));
       geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs.flat()), 2));
       geometry.setIndex(indices);
-      tuft.loaded = { geometry, map, radius: Math.max(...positions.map((p) => Math.hypot(...p))) };
+      const heights = positions.map((p) => p[1]);
+      tuft.loaded = {
+        geometry, map,
+        height: Math.max(...heights) - Math.min(...heights),
+        radius: Math.max(...positions.map((p) => Math.hypot(...p))),
+      };
     } catch (e) {
       // The kind stays registered while in view, so it is not requested in a loop.
       console.warn('[maps] Grass failed:', path, e);
