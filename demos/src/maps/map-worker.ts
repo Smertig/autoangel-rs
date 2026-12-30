@@ -4,13 +4,17 @@
 // returns is in scene space: the game's left-handed Z is negated.
 
 import type { AutoangelModule } from '../types/autoangel';
+import { normalizePath } from '@shared/util/path';
 import type { MapFiles } from './client-files';
 import { readBody, responseSize } from '@shared/share/relay';
+import { packMasks } from './ground-masks';
 import { mergeBuildings } from './merge-buildings';
-import type { BuildingInfo, LoadProgress, MapOverview, TerrainBlockData, WorkerRequest } from './worker-protocol';
+import type { BuildingInfo, GroundData, LoadProgress, MapOverview, TerrainBlockData, WorkerRequest } from './worker-protocol';
 
 type Terrain = ReturnType<AutoangelModule['parseTerrain']>;
 type Blocks = ReturnType<AutoangelModule['TerrainBlocks']['open']>;
+type Masks = ReturnType<AutoangelModule['GroundMasks']['open']>;
+type LightMaps = ReturnType<AutoangelModule['GroundLightMaps']['open']>;
 
 let wasmReady: Promise<AutoangelModule>;
 /** Assigned as soon as a map is requested, so that the latest request wins. */
@@ -35,7 +39,10 @@ async function bytes(files: MapFiles, name: string, onFraction?: (fraction: numb
 }
 
 class MapReader {
-  private readonly subTerrains = new Map<number, Promise<Blocks>>();
+  /** Opened files of sub-terrains by name. */
+  private readonly blocks = new Map<string, Promise<Blocks>>();
+  private readonly masks = new Map<string, Promise<Masks>>();
+  private readonly lightMaps = new Map<string, Promise<LightMaps>>();
   private freed = false;
 
   private constructor(
@@ -101,6 +108,7 @@ class MapReader {
       blockSize: this.terrain.block_size,
       blockRows,
       blockCols,
+      groundBlocks: this.terrain.mask_blocks,
       rows,
       cols,
       heights,
@@ -124,23 +132,59 @@ class MapReader {
   /** Requests still in progress fail instead of opening more files that nobody would free. */
   free(): void {
     this.freed = true;
-    for (const blocks of this.subTerrains.values()) blocks.then((b) => b.free(), () => {});
-    this.subTerrains.clear();
+    for (const files of [this.blocks, this.masks, this.lightMaps]) {
+      for (const file of files.values()) file.then((f) => f.free(), () => {});
+      files.clear();
+    }
+  }
+
+  /** Textures of a mask area, by its place in the whole terrain. */
+  async ground(row: number, col: number): Promise<GroundData> {
+    const { block_cols, sub_terrain_blocks, mask_blocks, sub_terrain_names, textures } = this.terrain;
+    const side = sub_terrain_blocks / mask_blocks;
+    const subTerrain = Math.floor(row / side) * (block_cols / sub_terrain_blocks) + Math.floor(col / side);
+    const index = (row % side) * side + (col % side);
+    const name = sub_terrain_names[subTerrain];
+
+    const [masks, lightMaps] = await Promise.all([
+      this.file(this.masks, `${name}.t2mk`, (data) => this.wasm.GroundMasks.open(data)),
+      this.files.has(`${name}.t2lm`.toLowerCase())
+        ? this.file(this.lightMaps, `${name}.t2lm`, (data) => this.wasm.GroundLightMaps.open(data))
+        : null,
+    ]);
+    const area = masks.read(index);
+    const layers = area.layers.map((l) => ({
+      texture: normalizePath(textures[l.texture]),
+      projection: l.projection,
+      scale: [l.u_scale, l.v_scale] as [number, number],
+    }));
+    const packed = packMasks(layers.slice(1).map((_, i) => area.mask(i + 1)));
+    area.free();
+    return { layers, ...packed, light: (lightMaps?.read(index) ?? null) as GroundData['light'] };
   }
 
   private subTerrain(index: number, onFraction?: (fraction: number) => void): Promise<Blocks> {
+    return this.file(this.blocks, `${this.terrain.sub_terrain_names[index]}.t2bk`, (data) => {
+      onFraction?.(1);
+      return this.wasm.TerrainBlocks.open(data);
+    }, onFraction);
+  }
+
+  private file<T>(
+    opened: Map<string, Promise<T>>,
+    name: string,
+    open: (data: Uint8Array) => T,
+    onFraction?: (fraction: number) => void,
+  ): Promise<T> {
     if (this.freed) return Promise.reject(new Error('The map is closed'));
-    let blocks = this.subTerrains.get(index);
-    if (!blocks) {
-      blocks = bytes(this.files, `${this.terrain.sub_terrain_names[index]}.t2bk`, onFraction).then((data) => {
-        onFraction?.(1);
-        return this.wasm.TerrainBlocks.open(data);
-      });
+    let file = opened.get(name);
+    if (!file) {
+      file = bytes(this.files, name, onFraction).then(open);
       // Let a later request try again.
-      blocks.catch(() => this.subTerrains.delete(index));
-      this.subTerrains.set(index, blocks);
+      file.catch(() => opened.delete(name));
+      opened.set(name, file);
     }
-    return blocks;
+    return file;
   }
 }
 
@@ -175,6 +219,13 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
       if (!opened) throw new Error('No map is open');
       const result = await (await opened).terrainBlock(request.row, request.col);
       return { result, transfer: [result.heights.buffer, result.normals.buffer] };
+    }
+    case 'ground': {
+      if (!opened) throw new Error('No map is open');
+      const result = await (await opened).ground(request.row, request.col);
+      const transfer: Transferable[] = result.masks.map((mask) => mask.buffer);
+      if (result.light) transfer.push(result.light.buffer);
+      return { result, transfer };
     }
     case 'buildings': {
       const result = mergeBuildings(request.models, (data) => wasm.parseBmd(data));

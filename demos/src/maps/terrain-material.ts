@@ -1,6 +1,20 @@
 import type * as ThreeModule from 'three';
 import { PALETTES, RAMP_STOPS, type Theme } from './relief';
 
+/** Layers of a square: with masks and light they take all 16 textures a shader may use. */
+export const MAX_LAYERS = 12;
+
+/** Blend the layers bottom up. Samplers in arrays can only be indexed by constants. */
+export function groundLayerCode(projections: number[]): string {
+  const planes = ['vec2(-vWorld.z, vWorld.y)', 'vec2(vWorld.x, -vWorld.z)', 'vec2(vWorld.x, vWorld.y)'];
+  return projections.map((projection, i) => {
+    const color = `texture2D(layerMaps[${i}], ${planes[projection]} * layerScales[${i}]).rgb`;
+    if (i === 0) return `vec3 ground = ${color};`;
+    const mask = `texture2D(masks[${(i - 1) >> 2}], area).${'rgba'[(i - 1) % 4]}`;
+    return `ground = mix(ground, ${color}, ${mask});`;
+  }).join('\n    ');
+}
+
 const vertexShader = /* glsl */ `
   #include <common>
   #include <fog_pars_vertex>
@@ -25,6 +39,17 @@ const fragmentShader = /* glsl */ `
   uniform vec2 contours;
   uniform vec3 sun;
   uniform float pixelRatio;
+  uniform vec3 textured;
+  #ifdef LAYERS
+    uniform sampler2D layerMaps[LAYERS];
+    uniform vec2 layerScales[LAYERS];
+    #if MASKS > 0
+      uniform sampler2D masks[MASKS];
+    #endif
+    uniform sampler2D lightMap;
+    /** Left and top sides of the square that masks and light cover, and its size. */
+    uniform vec3 square;
+  #endif
   varying vec3 vWorld;
   varying vec3 vNormalWorld;
 
@@ -50,6 +75,15 @@ const fragmentShader = /* glsl */ `
     float line = max(contour(10.0, 0.85) * contours.x, contour(50.0, 1.35) * contours.y);
     gl_FragColor = vec4(mix(color, ink, line), 1.0);
     #include <colorspace_fragment>
+    #ifdef LAYERS
+      // The game's colors are already in the space of the screen.
+      vec2 area = (vWorld.xz - square.xy) / square.z;
+      // ground layers
+      ground *= texture2D(lightMap, area).rgb * 2.0;
+      // The drawn map shows through where detailed ground ends.
+      float away = distance(vWorld.xz, textured.xy) / textured.z;
+      gl_FragColor.rgb = mix(ground, gl_FragColor.rgb, smoothstep(0.7, 0.95, away));
+    #endif
     #include <fog_fragment>
   }
 `;
@@ -73,6 +107,8 @@ export function createTerrainMaterial(
       contours: { value: new THREE.Vector2() },
       sun: { value: sun },
       pixelRatio: { value: pixelRatio },
+      /** Center and radius of the ground drawn with textures. */
+      textured: { value: new THREE.Vector3(0, 0, 1) },
     },
   });
 }

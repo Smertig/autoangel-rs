@@ -7,9 +7,11 @@ import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
 import { MapCamera, type CameraView } from './map-camera';
 import { heightRange, PALETTES, type Theme } from './relief';
+import { GroundMaterials } from './ground-materials';
 import { createTerrainMaterial, setTerrainTheme } from './terrain-material';
+import { TextureLoader } from './texture-loader';
 import type {
-  BuildingInfo, BuildingModel, MapOverview, MergedBuildings, TerrainBlockData, Vec3,
+  BuildingInfo, BuildingModel, GroundData, MapOverview, MergedBuildings, TerrainBlockData, Vec3,
 } from './worker-protocol';
 
 const TERRAIN_RADIUS = 700;
@@ -19,6 +21,7 @@ const STREAM_STEP = 16;
 
 export interface MapSource {
   terrainBlock(row: number, col: number): Promise<TerrainBlockData>;
+  ground(row: number, col: number): Promise<GroundData>;
   mergeBuildings(models: BuildingModel[]): Promise<MergedBuildings>;
 }
 
@@ -31,6 +34,12 @@ export interface MapWorldOptions {
   theme: Theme;
   /** After every change of the camera or of what is loaded. */
   onFrame: () => void;
+}
+
+interface TerrainMesh {
+  mesh: ThreeModule.Mesh;
+  row: number;
+  col: number;
 }
 
 interface BuildingBlock {
@@ -64,7 +73,8 @@ export class MapWorld {
   private readonly scene: ThreeModule.Scene;
   readonly camera: MapCamera;
   private readonly terrainMaterial: ThreeModule.ShaderMaterial;
-  private readonly terrain: BlockStreamer<ThreeModule.Mesh>;
+  private readonly ground: GroundMaterials;
+  private readonly terrain: BlockStreamer<TerrainMesh>;
   private readonly buildingsById: Map<number, BuildingInfo>;
   private readonly boxes = new Map<number, ThreeModule.Box3>();
   private readonly buildingMeshes = new Set<ThreeModule.Object3D>();
@@ -104,13 +114,29 @@ export class MapWorld {
     this.camera = new MapCamera(THREE, OrbitControls, v, container, map);
     v.onFrameUpdate = () => this.update();
 
-    this.terrain = new BlockStreamer({
+    this.ground = new GroundMaterials(THREE, {
+      base: this.terrainMaterial,
+      groundBlocks: map.groundBlocks,
+      blockSize: map.blockSize,
+      width: map.width,
+      length: map.length,
+      load: (row, col) => source.ground(row, col),
+      onLoad: () => v.requestRender(),
+    });
+    this.terrain = new BlockStreamer<TerrainMesh>({
       grid: { rows: map.blockRows, cols: map.blockCols, blockSize: map.blockSize },
       radius: TERRAIN_RADIUS,
       concurrency: 8,
-      load: async (row, col) => this.createTerrainBlock(row, col, await source.terrainBlock(row, col)),
-      show: (mesh) => { this.scene.add(mesh); v.requestRender(); },
-      dispose: (mesh) => { this.scene.remove(mesh); mesh.geometry.dispose(); v.requestRender(); },
+      load: async (row, col) => ({
+        mesh: this.createTerrainBlock(row, col, await source.terrainBlock(row, col)), row, col,
+      }),
+      show: ({ mesh }) => { this.scene.add(mesh); v.requestRender(); },
+      dispose: ({ mesh, row, col }) => {
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+        this.ground.release(row, col);
+        v.requestRender();
+      },
       onError: (e) => { console.warn('[maps] Terrain block failed:', e); v.requestRender(); },
     });
     this.setTheme(theme);
@@ -122,22 +148,20 @@ export class MapWorld {
     return {
       terrain: this.terrain.pending,
       buildings: this.buildings?.pending ?? 0,
-      textures: this.materials?.pending ?? 0,
+      textures: this.ground.pending + (this.materials?.pending ?? 0),
     };
   }
 
-  /** Start drawing buildings once the archives they are in have loaded. */
-  async showBuildings(pkg: PackageView): Promise<void> {
+  /** Start drawing buildings and ground textures once their archives have loaded. */
+  async showArchives(pkg: PackageView): Promise<void> {
     const { DDSLoader } = await import('three/addons/loaders/DDSLoader.js');
     if (this.disposed || this.buildings) return;
     const { map, name, source, wasm } = this.options;
     const { viewer: v, THREE } = this;
 
-    const materials = new BuildingMaterials(
-      THREE, DDSLoader, wasm, pkg,
-      v.renderer.extensions.has('WEBGL_compressed_texture_s3tc'),
-      () => v.requestRender(),
-    );
+    const textures = new TextureLoader(THREE, DDSLoader, v.renderer, wasm, pkg);
+    const materials = new BuildingMaterials(THREE, textures, () => v.requestRender());
+    this.ground.start(textures);
     this.materials = materials;
     const byBlock = new Map<number, BuildingInfo[]>();
     const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(value)));
@@ -275,6 +299,7 @@ export class MapWorld {
 
     if (!this.streamed || Math.hypot(target.x - this.streamed.x, target.z - this.streamed.y) > STREAM_STEP) {
       this.streamed = new this.THREE.Vector2(target.x, target.z);
+      this.terrainMaterial.uniforms.textured.value.set(target.x, target.z, TERRAIN_RADIUS);
       // The streamer takes the game's coordinates.
       this.terrain.moveTo(target.x, -target.z);
       this.buildings?.moveTo(target.x, -target.z);
@@ -327,7 +352,7 @@ export class MapWorld {
       -map.width / 2 + col * map.blockSize, -map.length / 2 + row * map.blockSize, block.heights,
     );
     geometry.setAttribute('normal', new this.THREE.BufferAttribute(block.normals, 3));
-    const mesh = new this.THREE.Mesh(geometry, this.terrainMaterial);
+    const mesh = new this.THREE.Mesh(geometry, this.ground.acquire(row, col));
     mesh.visible = block.visible;
     return mesh;
   }

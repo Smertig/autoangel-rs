@@ -80,6 +80,7 @@ function missingArchives({ packages }: ClientFiles): string | null {
   const stems = new Set(packages.map((p) => p.stem.toLowerCase()));
   if (!stems.has('litmodels')) return 'Buildings unavailable · litmodels.pck missing';
   if (!stems.has('building') && !stems.has('buildings')) return 'Textures unavailable · building.pck missing';
+  if (!stems.has('textures')) return 'Ground textures unavailable · textures.pck missing';
   return null;
 }
 
