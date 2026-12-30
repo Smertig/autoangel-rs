@@ -9,19 +9,19 @@ interface SchedulerArgs {
 }
 
 export interface GfxEventScheduler {
-  /** Advance clip-time cursor (seconds); fires any events newly crossed. */
+  /** Advance clip-time cursor (seconds); fires any events newly crossed. As in the engine,
+   *  an event whose effect still plays is passed by, so endless ones don't pile up on loops. */
   tickToClipTime(tSec: number): void;
   /** Per-frame dt advance for active runtimes; disposes any that report finished. */
   tickRuntimes(dtSec: number): void;
   /** Mark a loop boundary — non-once events become re-eligible. */
   onLoop(): void;
   /**
-   * Register an externally-spawned runtime so it participates in ticking and
-   * disposal. Needed because GFX resolution is async: the `spawn` callback
-   * returns a synchronous placeholder, and the resolved real runtime(s) are
-   * attached later once their files have loaded.
+   * Register one more runtime of the effect of `ev`, for ticking and disposal:
+   * an effect has a runtime per element, while `spawn` returns only one. The
+   * effect plays until all of them have finished.
    */
-  attachRuntime(rt: GfxElementRuntime): void;
+  attachRuntime(ev: AnimEvent, rt: GfxElementRuntime): void;
   /** Tear down everything (clip change or viewer unmount). */
   disposeAll(): void;
   /** Number of live runtimes. 0 after `tickRuntimes` means that nothing plays until the next event. */
@@ -39,7 +39,7 @@ export function createGfxEventScheduler(args: SchedulerArgs): GfxEventScheduler 
   // `last < startSec` is `0 < 0` and the event silently never fires.
   let last = -Infinity;
   const firedOnce = new Set<AnimEvent>();
-  const active: GfxElementRuntime[] = [];
+  const active: { ev: AnimEvent; rt: GfxElementRuntime }[] = [];
   let firedCount = 0;
 
   return {
@@ -47,8 +47,8 @@ export function createGfxEventScheduler(args: SchedulerArgs): GfxEventScheduler 
       for (const ev of args.events) {
         if (firedOnce.has(ev)) continue;
         const startSec = ev.startTime / 1000;
-        if (last < startSec && startSec <= t) {
-          active.push(args.spawn(ev));
+        if (last < startSec && startSec <= t && !active.some((playing) => playing.ev === ev)) {
+          active.push({ ev, rt: args.spawn(ev) });
           firedCount++;
           if (ev.once) firedOnce.add(ev);
         }
@@ -57,7 +57,7 @@ export function createGfxEventScheduler(args: SchedulerArgs): GfxEventScheduler 
     },
     tickRuntimes(dt) {
       for (let i = active.length - 1; i >= 0; i--) {
-        const rt = active[i];
+        const { rt } = active[i];
         rt.tick(dt);
         if (rt.finished?.()) {
           rt.dispose();
@@ -71,11 +71,11 @@ export function createGfxEventScheduler(args: SchedulerArgs): GfxEventScheduler 
       last = -Infinity;
       // Non-once events auto-eligible — firedOnce only retains once=true.
     },
-    attachRuntime(rt) {
-      active.push(rt);
+    attachRuntime(ev, rt) {
+      active.push({ ev, rt });
     },
     disposeAll() {
-      while (active.length > 0) active.pop()!.dispose();
+      while (active.length > 0) active.pop()!.rt.dispose();
     },
     activeCount() {
       return active.length;
@@ -86,7 +86,7 @@ export function createGfxEventScheduler(args: SchedulerArgs): GfxEventScheduler 
     _activeRuntimes() {
       // Snapshot — caller mutating the array (or iterating during a tick
       // that itself mutates `active`) must not corrupt scheduler state.
-      return [...active];
+      return active.map(({ rt }) => rt);
     },
   };
 }

@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-30-pck-hover-effects',
+    date: '2026-12-30',
+    scope: 'pck',
+    title: 'Effects no longer pile up in ECM hover previews',
+    body: 'An effect that outlasts the looping animation plays once at a time, as in the game, instead of getting brighter with every loop.',
+  },
+  {
     id: '2026-12-30-maps-effects',
     date: '2026-12-30',
     scope: 'maps',
