@@ -1,5 +1,5 @@
 use crate::model::bindable;
-use crate::model::common::{decode_gbk, detect_moxb_offset, read_count, read_cstring};
+use crate::model::common::{decode_truncated_gbk, detect_moxb_offset, read_count, read_cstring};
 use crate::util::data_source::{DataReader, DataSource};
 use eyre::Result;
 use macro_rules_attribute::apply;
@@ -63,7 +63,7 @@ async fn read_fixed_gbk<R: DataReader>(
 ) -> Result<String> {
     let raw = data.get(offset..offset + size)?.to_bytes().await?;
     let trimmed_len = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
-    decode_gbk(&raw[..trimmed_len])
+    decode_truncated_gbk(&raw[..trimmed_len])
 }
 
 /// Read the 4 × vec3 transform block + numMeshes int. Returns
@@ -357,6 +357,16 @@ mod tests {
         assert_eq!(mesh.version, MESH_VERSION_V6);
         assert!(mesh.material.is_some());
         assert!(!mesh.positions.is_empty());
+    }
+
+    #[test]
+    fn fixed_string_cut_in_the_middle_of_a_character() {
+        let read =
+            |bytes: &[u8]| pollster::block_on(read_fixed_gbk(&ds(bytes), 0, bytes.len() as u64));
+        assert_eq!(read(b"wall\xC7\xBD\0\0").unwrap(), "wall墙");
+        assert_eq!(read(b"wall\xC7\xBD\xC7\0").unwrap(), "wall墙");
+        assert_eq!(read(b"").unwrap(), "");
+        assert!(read(b"\xFF\xFF\xFF").is_err());
     }
 
     #[test]
