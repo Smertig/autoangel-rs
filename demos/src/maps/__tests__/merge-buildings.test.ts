@@ -1,0 +1,51 @@
+import type { BmdModel } from 'autoangel';
+import { describe, expect, it } from 'vitest';
+import { mergeBuildings } from '../merge-buildings';
+
+const mesh = (texture_map: string) => ({
+  texture_map,
+  positions: [[0, 0, 0], [1, 0, 0], [0, 0, 1]],
+  normals: [[0, 1, 0], [0, 1, 0], [0, 1, 0]],
+  uvs: [[0, 0], [1, 0], [0, 1]],
+  indices: [0, 1, 2],
+});
+const model = (over: object) => ({
+  scale: [2, 2, 2], dir: [0, 0, 1], up: [0, 1, 0], pos: [10, 20, 30],
+  collide_only: false, meshes: [mesh('Buildings\\A.dds')], ...over,
+});
+const merge = (...models: object[]) =>
+  mergeBuildings(
+    models.map((_, id) => ({ id, data: new Uint8Array([id]) })),
+    ([id]) => {
+      if ('broken' in models[id]) throw new Error('bad file');
+      return models[id] as unknown as BmdModel;
+    },
+  );
+
+describe('mergeBuildings', () => {
+  it('bakes the placement and mirrors Z, turning triangles to face outside', () => {
+    const { parts, boxes } = merge(model({}));
+    expect([...parts[0].positions]).toEqual([10, 20, -30, 12, 20, -30, 10, 20, -32]);
+    expect([...parts[0].indices]).toEqual([0, 2, 1]);
+    expect(boxes).toEqual([{ id: 0, min: [10, 20, -32], max: [12, 20, -30] }]);
+  });
+
+  it('turns the model to its direction', () => {
+    const { parts } = merge(model({ dir: [1, 0, 0], scale: [1, 1, 1], pos: [0, 0, 0] }));
+    // Forward becomes the game's +X, and right becomes its -Z.
+    expect([...parts[0].positions].map((v) => v + 0)).toEqual([0, 0, 0, 0, 0, 1, 1, 0, 0]);
+  });
+
+  it('joins meshes by texture and remembers whose triangles they are', () => {
+    const { parts } = merge(model({}), model({ meshes: [mesh('buildings/a.dds'), mesh('b.dds')] }));
+    expect(parts).toHaveLength(2);
+    expect(parts[0].owners).toEqual([{ firstTriangle: 0, id: 0 }, { firstTriangle: 1, id: 1 }]);
+    expect([...parts[0].indices]).toEqual([0, 2, 1, 3, 5, 4]);
+  });
+
+  it('skips collision models and reports broken ones', () => {
+    const { parts, errors } = merge(model({ collide_only: true }), { broken: true });
+    expect(parts).toEqual([]);
+    expect(errors).toEqual(['#1: bad file']);
+  });
+});

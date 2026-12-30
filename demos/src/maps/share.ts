@@ -1,0 +1,198 @@
+/** Sharing of maps through the relay: what the host answers and how a guest reads it. */
+
+import { EMPTY_PACKAGE_VIEW, type PackageView } from '@shared/package';
+import { fetchRelay, relayRequestUrl, type ShareHostHandler } from '@shared/share/relay';
+import type { ClientFiles, MapFiles } from './client-files';
+
+const OP_MAPS = 'maps';
+const OP_MAP_FILE = 'map-file';
+/**
+ * Several files from archives at once: `paths` separated by newlines. The reply is the size
+ * of each as a little-endian int32, -1 for a missing one, then their contents in a row.
+ * A map needs thousands of small files, and every relay request counts towards its daily limit.
+ */
+const OP_ARCHIVE_FILES = 'archive-files';
+
+/** Keeps request URLs within what servers accept. */
+const MAX_QUERY_LENGTH = 6000;
+/** The relay caps concurrent requests per room, shared by all guests. */
+const MAX_REQUESTS = 6;
+
+/** How loading of the archives ended; `ready` also when it failed. */
+export interface ArchivesState {
+  ready: boolean;
+  error: string | null;
+}
+
+export interface MapsManifest {
+  /** File names by map name. */
+  maps: Record<string, string[]>;
+  archives: ArchivesState;
+}
+
+export function isValidManifest(raw: unknown): raw is MapsManifest {
+  const { maps, archives } = (raw ?? {}) as Partial<MapsManifest>;
+  return (
+    typeof maps === 'object' && maps !== null &&
+    Object.values(maps).every((names) => Array.isArray(names) && names.every((n) => typeof n === 'string')) &&
+    typeof archives?.ready === 'boolean' &&
+    (archives.error === null || typeof archives.error === 'string')
+  );
+}
+
+export function createMapsRelayHandler(
+  getShared: () => { client: ClientFiles | null; archives: ArchivesState },
+  pkg: PackageView,
+): ShareHostHandler {
+  return async (op, query) => {
+    const { client, archives } = getShared();
+    switch (op) {
+      case OP_MAPS: {
+        const maps = Object.fromEntries(
+          [...(client?.maps ?? [])].map(([name, files]) => [name, [...files.keys()]]),
+        );
+        return {
+          contentType: 'application/json',
+          body: JSON.stringify({ maps, archives } satisfies MapsManifest),
+          target: 'map list',
+        };
+      }
+      case OP_MAP_FILE: {
+        const target = `${query.map}/${query.name}`;
+        const file = client?.maps.get(query.map)?.get(query.name);
+        if (!(file instanceof File)) return { status: 404, error: `${target} is not open`, target };
+        return {
+          contentType: 'application/octet-stream',
+          body: new Uint8Array(await file.arrayBuffer()),
+          target,
+        };
+      }
+      case OP_ARCHIVE_FILES: {
+        if (!query.paths) return { status: 400, error: 'No paths requested' };
+        const paths = query.paths.split('\n');
+        const files = await Promise.all(paths.map((path) => pkg.read(path)));
+        return {
+          contentType: 'application/octet-stream',
+          body: packFiles(files),
+          target: paths.length === 1 ? paths[0] : `${paths[0]} and ${paths.length - 1} more`,
+        };
+      }
+      default:
+        return { status: 404, error: `Unknown operation: ${op}` };
+    }
+  };
+}
+
+export function packFiles(files: Array<Uint8Array | null>): Uint8Array {
+  const header = files.length * 4;
+  const body = new Uint8Array(files.reduce((sum, f) => sum + (f?.length ?? 0), header));
+  const sizes = new DataView(body.buffer);
+  let offset = header;
+  files.forEach((file, i) => {
+    sizes.setInt32(i * 4, file?.length ?? -1, true);
+    if (!file) return;
+    body.set(file, offset);
+    offset += file.length;
+  });
+  return body;
+}
+
+export function unpackFiles(body: ArrayBuffer, count: number): Array<Uint8Array | null> {
+  const sizes = new DataView(body, 0, count * 4);
+  let offset = count * 4;
+  return Array.from({ length: count }, (_, i) => {
+    const size = sizes.getInt32(i * 4, true);
+    if (size < 0) return null;
+    if (offset + size > body.byteLength) throw new Error('The host sent incomplete files');
+    offset += size;
+    // A copy, so that each file can be transferred to a worker on its own.
+    return new Uint8Array(body.slice(offset - size, offset));
+  });
+}
+
+export interface GuestRoom {
+  relayUrl: string;
+  roomCode: string;
+  guestId: string;
+}
+
+export async function fetchManifest(
+  { relayUrl, roomCode, guestId }: GuestRoom,
+  signal: AbortSignal,
+): Promise<MapsManifest> {
+  const response = await fetchRelay(relayUrl, roomCode, OP_MAPS, {}, { signal, guestId });
+  const raw: unknown = await response.json();
+  if (!isValidManifest(raw)) throw new Error('This link does not lead to shared maps.');
+  return raw;
+}
+
+/** Maps of the host; their files are URLs, so that the worker fetches them itself. */
+export function remoteMaps(
+  { relayUrl, roomCode, guestId }: GuestRoom,
+  maps: MapsManifest['maps'],
+): Map<string, MapFiles> {
+  return new Map(
+    Object.entries(maps).map(([map, names]) => [
+      map,
+      new Map(names.map((name) => [
+        name, relayRequestUrl(relayUrl, roomCode, OP_MAP_FILE, { map, name }, guestId),
+      ])),
+    ]),
+  );
+}
+
+interface Read {
+  path: string;
+  resolve: (file: Uint8Array | null) => void;
+  reject: (error: unknown) => void;
+}
+
+/** Archives of the host. Reads that wait at the same time share requests. */
+export function createRemotePackage(
+  { relayUrl, roomCode, guestId }: GuestRoom,
+  fetchImpl?: typeof fetch,
+): PackageView {
+  const queue: Read[] = [];
+  let active = 0;
+
+  function takeBatch(): Read[] {
+    let length = 0;
+    let count = 0;
+    while (count < queue.length) {
+      length += encodeURIComponent(queue[count].path).length + 3;
+      if (count > 0 && length > MAX_QUERY_LENGTH) break;
+      count++;
+    }
+    return queue.splice(0, count);
+  }
+
+  function pump(): void {
+    while (active < MAX_REQUESTS && queue.length > 0) void send(takeBatch());
+  }
+
+  async function send(batch: Read[]): Promise<void> {
+    active++;
+    try {
+      const paths = batch.map((read) => read.path).join('\n');
+      const response = await fetchRelay(
+        relayUrl, roomCode, OP_ARCHIVE_FILES, { paths }, { guestId, fetchImpl },
+      );
+      const files = unpackFiles(await response.arrayBuffer(), batch.length);
+      batch.forEach((read, i) => read.resolve(files[i]));
+    } catch (e) {
+      batch.forEach((read) => read.reject(e));
+    } finally {
+      active--;
+      pump();
+    }
+  }
+
+  return {
+    ...EMPTY_PACKAGE_VIEW,
+    read: (path) =>
+      new Promise((resolve, reject) => {
+        queue.push({ path, resolve, reject });
+        if (queue.length === 1) queueMicrotask(pump);
+      }),
+  };
+}

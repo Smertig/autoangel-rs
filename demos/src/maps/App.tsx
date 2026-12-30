@@ -1,0 +1,241 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NavBar } from '@shared/components/NavBar';
+import { useWorker } from '@shared/hooks/useWorker';
+import { useWorkerInit } from '@shared/hooks/useWorkerInit';
+import { parseGuestNameFromHash, parseShareCodeFromHash } from '@shared/share/hash';
+import { RELAY_BASE_URL } from '@shared/share/relay';
+import { SharePanel } from '@shared/share/SharePanel';
+import { useShareHost } from '@shared/share/useShareHost';
+import { resolveCDN } from '../cdn';
+import { usePackageSlots } from '../pck/usePackageSlots';
+import { usePackageView } from '../pck/usePackageView';
+import { findClientFiles, type ClientFiles, type MapFiles } from './client-files';
+import { Gallery } from './components/Gallery';
+import { LoadingRelief } from './components/LoadingRelief';
+import { MapView, type Archives } from './components/MapView';
+import { parseLocation } from './location';
+import { createMapsRelayHandler, type ArchivesState } from './share';
+import { useRemoteMaps } from './useRemoteMaps';
+import type { LoadProgress, MapOverview, WorkerRequest } from './worker-protocol';
+import styles from './App.module.css';
+
+const cdn = resolveCDN();
+
+export type CallWorker = <T>(
+  request: WorkerRequest,
+  transfer?: Transferable[],
+  onProgress?: (progress: LoadProgress) => void,
+) => Promise<T>;
+
+function useHash(): string {
+  const [hash, setHash] = useState(() => window.location.hash);
+  useEffect(() => {
+    const read = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', read);
+    return () => window.removeEventListener('hashchange', read);
+  }, []);
+  return hash;
+}
+
+interface AtlasProps {
+  hash: string;
+  call: CallWorker;
+  maps: Map<string, MapFiles>;
+  archives: Archives;
+  error: string | null;
+  onChangeFolder?: () => void;
+}
+
+/** The list of maps, or the one that the address names. */
+function Atlas({ hash, call, maps, archives, error, onChangeFolder }: AtlasProps) {
+  const location = useMemo(() => parseLocation(hash), [hash]);
+  // A new list means other files, so earlier previews do not apply.
+  const previews = useMemo(() => new Map<string, Promise<MapOverview>>(), [maps]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const files = location && maps.get(location.map);
+  if (location && files) {
+    return (
+      <MapView
+        key={location.map}
+        location={location}
+        files={files}
+        archives={archives}
+        call={call}
+        connectionError={error}
+      />
+    );
+  }
+  return (
+    <Gallery
+      maps={maps}
+      previews={previews}
+      call={call}
+      onChangeFolder={onChangeFolder}
+      error={error ?? (location ? `There is no map “${location.map}” here.` : null)}
+    />
+  );
+}
+
+function missingArchives({ packages }: ClientFiles): string | null {
+  const stems = new Set(packages.map((p) => p.stem.toLowerCase()));
+  if (!stems.has('litmodels')) return 'Buildings unavailable · litmodels.pck missing';
+  if (!stems.has('building') && !stems.has('buildings')) return 'Textures unavailable · building.pck missing';
+  return null;
+}
+
+/** Maps from a folder on this device. */
+function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
+  const [client, setClient] = useState<ClientFiles | null>(null);
+  const [folderError, setFolderError] = useState<string | null>(null);
+  const [archivesState, setArchivesState] = useState<ArchivesState>({ ready: false, error: null });
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const { slots, loadPackages, removeSlot, getFile } = usePackageSlots(cdn);
+  const { pkg } = usePackageView(slots, slots[0]?.pkgId ?? null, getFile);
+  const archives = useMemo<Archives>(() => ({ pkg, ...archivesState }), [pkg, archivesState]);
+
+  const sharedRef = useRef({ client, archives: archivesState });
+  sharedRef.current = { client, archives: archivesState };
+  const handler = useMemo(() => createMapsRelayHandler(() => sharedRef.current, pkg), [pkg]);
+  const share = useShareHost({ relayUrl: RELAY_BASE_URL, handler });
+  useEffect(() => {
+    if (share.status === 'active') share.notifyManifestChanged();
+  }, [share.status, share.notifyManifestChanged, client, archivesState]);
+
+  async function openFolder(files: File[]) {
+    let found: ClientFiles;
+    try {
+      found = findClientFiles(files);
+      if (found.maps.size === 0) throw new Error('No maps here. Choose the folder that contains maps/.');
+    } catch (e) {
+      setFolderError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    setFolderError(null);
+    slots.forEach((slot) => removeSlot(slot.pkgId));
+    setClient(found);
+    setArchivesState({ ready: false, error: null });
+    let error = missingArchives(found);
+    try {
+      await loadPackages(found.packages, null);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+    setArchivesState({ ready: true, error });
+  }
+
+  const chooseFolder = () => inputRef.current!.click();
+  const opened = parseLocation(hash)?.map;
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        {...{ webkitdirectory: '' }}
+        hidden
+        data-testid="maps-folder"
+        onChange={(e) => {
+          const chosen = [...(e.target.files ?? [])];
+          e.target.value = '';
+          if (chosen.length > 0) void openFolder(chosen);
+        }}
+      />
+      {client ? (
+        <>
+          <Atlas
+            hash={hash}
+            call={call}
+            maps={client.maps}
+            archives={archives}
+            error={folderError}
+            onChangeFolder={chooseFolder}
+          />
+          <div className={styles.share} data-over-map={(opened && client.maps.has(opened)) || undefined}>
+            <SharePanel
+              share={share}
+              what="maps and archives"
+              sharedItems={[`${client.maps.size} maps`, ...slots.map((s) => s.pckName)]}
+            />
+          </div>
+        </>
+      ) : (
+        <main className={styles.empty}>
+          <h1>World atlas</h1>
+          <button className={styles.primary} onClick={chooseFolder}>
+            {opened ? `Open element to resume ${opened}` : 'Open element folder'}
+          </button>
+          <p>Files stay on this device. Choose the folder containing maps/ and .pck files.</p>
+          {folderError && <p className={styles.error} role="alert">{folderError}</p>}
+        </main>
+      )}
+    </>
+  );
+}
+
+/** Maps from the browser of someone who shares them. */
+function RemoteMapsPage({ hash, call, relayUrl, roomCode }: {
+  hash: string;
+  call: CallWorker;
+  relayUrl: string;
+  roomCode: string;
+}) {
+  // Only the invite link has the name; addresses of maps do not.
+  const [guestName] = useState(() => parseGuestNameFromHash(hash));
+  const { maps, pkg, archives: state, error } = useRemoteMaps(relayUrl, roomCode, guestName);
+  const { ready, error: archivesError } = state;
+  const archives = useMemo<Archives>(
+    () => ({ pkg, ready, error: archivesError }),
+    [pkg, ready, archivesError],
+  );
+  if (maps && maps.size > 0) {
+    return (
+      <Atlas
+        hash={hash}
+        call={call}
+        maps={maps}
+        archives={archives}
+        error={error && `${error} Reconnecting…`}
+      />
+    );
+  }
+  return (
+    <main className={styles.empty}>
+      <h1>World atlas</h1>
+      {maps
+        ? <p>The host has not opened a folder yet.</p>
+        : <LoadingRelief progress={{ step: 'Connecting to the host', fraction: null }} />}
+      {error && <p className={styles.error} role="alert">{error} Reconnecting…</p>}
+    </main>
+  );
+}
+
+export function App() {
+  const hash = useHash();
+  const roomCode = parseShareCodeFromHash(hash);
+
+  const worker = useWorker(() => new Worker(new URL('./map-worker.ts', import.meta.url), { type: 'module' }));
+  useWorkerInit(worker, cdn);
+  const workerCall = useRef(worker.call);
+  workerCall.current = worker.call;
+  const call = useCallback<CallWorker>(
+    async (request, transfer, onProgress) => {
+      const reply = await workerCall.current({ ...request }, transfer, {
+        onProgress: ({ progress }: { progress: LoadProgress }) => onProgress?.(progress),
+      });
+      return reply.result;
+    },
+    [],
+  );
+
+  return (
+    <>
+      <NavBar active="maps" />
+      {roomCode && RELAY_BASE_URL ? (
+        <RemoteMapsPage key={roomCode} hash={hash} call={call} relayUrl={RELAY_BASE_URL} roomCode={roomCode} />
+      ) : (
+        <LocalMaps hash={hash} call={call} />
+      )}
+    </>
+  );
+}
