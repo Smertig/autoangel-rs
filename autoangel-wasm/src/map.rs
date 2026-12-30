@@ -1,4 +1,4 @@
-use autoangel_core::map::{ground, scene, terrain, water};
+use autoangel_core::map::{grass, ground, scene, terrain, water};
 use autoangel_core::util::data_source::DataSource;
 use wasm_bindgen::prelude::*;
 
@@ -172,5 +172,29 @@ impl WaterAreas {
     #[wasm_bindgen]
     pub fn read(&self, index: usize) -> Result<water::WaterArea, JsError> {
         pollster::block_on(self.inner.read(index)).map_err(|e| crate::format_error(&e))
+    }
+}
+
+/// Grass in the data of one sub-terrain (`bsdata\<number>.dat`).
+#[wasm_bindgen]
+pub struct GrassAreas {
+    inner: grass::GrassAreas<Vec<u8>>,
+}
+
+#[wasm_bindgen]
+impl GrassAreas {
+    #[wasm_bindgen]
+    pub fn open(data: Vec<u8>) -> Result<GrassAreas, JsError> {
+        let inner = pollster::block_on(grass::GrassAreas::open(DataSource::from_bytes(data)))
+            .map_err(|e| crate::format_error(&e))?;
+        Ok(GrassAreas { inner })
+    }
+
+    /// Read which cells of an area have grass: a bit for each, row by row from the corner,
+    /// starting from the highest bit of a byte. `index`, `rows` and `cols` are the area's
+    /// in the scene's `grasses`. Fails if the entry is not such grass.
+    #[wasm_bindgen]
+    pub fn read(&self, index: usize, rows: usize, cols: usize) -> Result<Vec<u8>, JsError> {
+        pollster::block_on(self.inner.read(index, rows, cols)).map_err(|e| crate::format_error(&e))
     }
 }
