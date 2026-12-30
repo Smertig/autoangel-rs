@@ -1,4 +1,5 @@
 import type * as ThreeModule from 'three';
+import { WASH_SHADER } from './wash-shader';
 import { PALETTES, RAMP_STOPS, type Theme } from './relief';
 
 /** Layers of a square: with masks and light they take all 16 textures a shader may use. */
@@ -47,6 +48,9 @@ const fragmentShader = /* glsl */ `
       uniform sampler2D masks[MASKS];
     #endif
     uniform sampler2D lightMap;
+    /** How much of the textures is visible while they fade in. */
+    uniform float shown;
+    ${WASH_SHADER}
     /** Left and top sides of the square that masks and light cover, and its size. */
     uniform vec3 square;
   #endif
@@ -80,9 +84,12 @@ const fragmentShader = /* glsl */ `
       vec2 area = (vWorld.xz - square.xy) / square.z;
       // ground layers
       ground *= texture2D(lightMap, area).rgb * 2.0;
+      float wet = shown > 0.0 && shown < 1.0 ? wash(vWorld, shown) : shown;
       // The drawn map shows through where detailed ground ends.
       float away = distance(vWorld.xz, textured.xy) / textured.z;
-      gl_FragColor.rgb = mix(ground, gl_FragColor.rgb, smoothstep(0.7, 0.95, away));
+      float drawn = smoothstep(0.7, 0.95, away);
+      vec3 near = mix(gl_FragColor.rgb, ground, wet);
+      gl_FragColor.rgb = mix(near, gl_FragColor.rgb, drawn);
     #endif
     #include <fog_fragment>
   }
