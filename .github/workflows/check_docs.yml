@@ -30,9 +30,7 @@ jobs:
         uses: astral-sh/setup-uv@v6
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: '1.94.1'
+        run: rustup toolchain install
 
       - uses: ./.github/actions/cargo-cache
 
