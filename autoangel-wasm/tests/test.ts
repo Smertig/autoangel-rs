@@ -592,6 +592,19 @@ describe("EcmModel", () => {
   });
 });
 
+describe("EcmModel base actions", () => {
+  it("returns how many times one plays", () => {
+    using ecm = EcmModel.parse(FALLEN_ECM);
+    const loops = (name: string) => {
+      const action = Array.from({ length: ecm.combineActionCount }, (_, i) => ecm.combineActionName(i)).indexOf(name);
+      return ecm.combineActionBaseActionLoopCount(action, 0);
+    };
+    assert.equal(loops("技能施放起"), 1);
+    assert.equal(loops("站立"), -1);
+    assert.equal(ecm.combineActionBaseActionLoopCount(0, 99), undefined);
+  });
+});
+
 describe("EcmModel getCoGfx", () => {
   it("returns the persistent CoGfx event with its hook placement", () => {
     using ecm = EcmModel.parse(CO_GFX_ECM);
