@@ -9,12 +9,12 @@ import { disposeSkinMeshes, loadAllSkins } from './mesh';
 import { resetModelRoot } from './skeleton';
 import { type BoneScaleInfo, readEcmBoneScales, scaleSkeleton } from './bone-scale';
 import { buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
-import { buildAnimEventMap, readCoGfxEvents, EVENT_GFX, type AnimEvent } from './event-map';
+import { buildAnimEventMap, readCoGfxEvents, EVENT_GFX, type AnimEvent } from '../../gfx-runtime/event-map';
 import { setupHoverScene } from './hover-scene';
 import { disposePreloaded, preloadGfxGraph } from '../../gfx-runtime/preload';
 import type { GfxEventScheduler } from '../../gfx-runtime/scheduler';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
-import { createPreloadedScheduler, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
+import { createPreloadedScheduler, startPersistentGfx, type PersistentGfx } from '../../gfx-runtime/gfx-spawn';
 import {
   type AnimatedClipsSource,
   loadBonSkeleton,

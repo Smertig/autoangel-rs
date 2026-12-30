@@ -9,7 +9,7 @@ import { resetModelRoot, buildSkeleton } from './skeleton';
 import { type BoneScaleInfo, readEcmBoneScales, scaleSkeleton } from './bone-scale';
 import { ClipCache, buildAnimationClip, sliceEmbeddedAnimationClip } from './clip';
 import { pickDefaultClip, PREFERRED_ANIM_HINT } from './animated-assets';
-import { type AnimEvent, buildAnimEventMap, readCoGfxEvents, EVENT_GFX, EVENT_SOUND } from './event-map';
+import { type AnimEvent, buildAnimEventMap, readCoGfxEvents, EVENT_GFX, EVENT_SOUND } from '../../gfx-runtime/event-map';
 import { getViewer } from './viewer';
 import { MISSING_REFLECT_MAP_WARNING, mountScene, type LoopMode, type ModelWarning } from './scene';
 import type { ModelStatePorts } from '../state';
@@ -22,7 +22,7 @@ import { createGfxLoader } from '../../gfx-runtime/loader';
 import { disposePreloaded, preloadGfxGraph, type PreloadedAssets, type PreloadResult } from '../../gfx-runtime/preload';
 import { atSpeed, type DurationContext, type GfxLike, type IsRenderable } from '../../gfx-runtime/duration';
 import { ENGINE_PATH_PREFIXES } from '../../gfx/util/resolveEnginePath';
-import { createPreloadedScheduler, startPersistentGfx, type PersistentGfx } from './gfx-spawn';
+import { createPreloadedScheduler, startPersistentGfx, type PersistentGfx } from '../../gfx-runtime/gfx-spawn';
 import { ALL_ELEMENT_BODY_KINDS } from '../../gfx/util/kindLabel';
 import type { ElementBodyKind } from '../../gfx/types';
 
