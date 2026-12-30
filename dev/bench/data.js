@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798658106525,
+  "lastUpdate": 1798661590689,
   "repoUrl": "https://github.com/Smertig/autoangel-rs",
   "entries": {
     "Rust Benchmark (Time)": [
@@ -6623,6 +6623,102 @@ window.BENCHMARK_DATA = {
             "name": "PackageInfo::save_to",
             "value": 778450,
             "range": "± 14743",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "noreply@anthropic.com",
+            "name": "Claude",
+            "username": "claude"
+          },
+          "committer": {
+            "email": "Smertig@users.noreply.github.com",
+            "name": "Alexander Karaev",
+            "username": "Smertig"
+          },
+          "distinct": true,
+          "id": "a42d6ec14336fe792de9f09d1a439a2759e34b2d",
+          "message": "chore: bump version to 0.15.11\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-30T22:10:38+02:00",
+          "tree_id": "7d52f08c8a6759ac0ea8f697aee81f141209b731",
+          "url": "https://github.com/Smertig/autoangel-rs/commit/a42d6ec14336fe792de9f09d1a439a2759e34b2d"
+        },
+        "date": 1798661589253,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "DataView::parse",
+            "value": 22611,
+            "range": "± 338",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::find_entry",
+            "value": 112,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::access_fields",
+            "value": 73,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::deep_clone",
+            "value": 155,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::write",
+            "value": 9066,
+            "range": "± 151",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::iterate_lists",
+            "value": 20564,
+            "range": "± 436",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::modify_field",
+            "value": 52,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::parse",
+            "value": 144112,
+            "range": "± 2520",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::find_prefix",
+            "value": 5700,
+            "range": "± 120",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::get_file",
+            "value": 1679,
+            "range": "± 70",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::get_all_files",
+            "value": 7426029,
+            "range": "± 162789",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::save_to",
+            "value": 403518,
+            "range": "± 7713",
             "unit": "ns/iter"
           }
         ]
