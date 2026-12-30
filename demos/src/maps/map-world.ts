@@ -458,7 +458,11 @@ export class MapWorld {
     }
     this.effects?.update(this.camera.object, this.viewer.lastDt);
     // The render after this callback updates the camera's matrices.
-    queueMicrotask(() => { if (!this.disposed) this.options.onFrame(); });
+    queueMicrotask(() => {
+      if (this.disposed) return;
+      for (const materials of this.materials) materials.loadRest();
+      this.options.onFrame();
+    });
   }
 
   private addWater(): void {
