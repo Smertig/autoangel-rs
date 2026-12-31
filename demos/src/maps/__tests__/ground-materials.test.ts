@@ -14,7 +14,10 @@ const square = (...textures: string[]): GroundData => ({
   light: null,
 });
 
-function setup(load: (row: number, col: number) => Promise<GroundData>) {
+function setup(
+  load: (row: number, col: number) => Promise<GroundData>,
+  loadLights: () => Promise<GroundData['light']> = async () => null,
+) {
   const disposed: string[] = [];
   const read = vi.fn(async (path: string) => {
     const texture = new THREE.Texture();
@@ -24,9 +27,11 @@ function setup(load: (row: number, col: number) => Promise<GroundData>) {
   const onLoad = vi.fn();
   const ground = new GroundMaterials(THREE, {
     base: createTerrainMaterial(THREE, new THREE.Vector3(0, 1, 0), 1),
-    groundBlocks: 4, blockSize: 64, width: 1024, length: 1024, fades: new Fades(true), load, onLoad,
+    groundBlocks: 4, blockSize: 64, width: 1024, length: 1024, fades: new Fades(true),
+    night: { value: 0 }, load, loadLights, onLoad,
   });
-  const loader = { load: read } as unknown as TextureLoader;
+  const decode = async (_: string, [id]: Uint8Array) => read(`light ${id}`);
+  const loader = { load: read, decode } as unknown as TextureLoader;
   return { ground, loader, read, disposed, onLoad };
 }
 
@@ -76,6 +81,49 @@ describe('GroundMaterials', () => {
 
     const next = ground.acquire(0, 4) as THREE.ShaderMaterial;
     await vi.waitFor(() => expect(next.defines.LAYERS).toBe(1));
+  });
+
+  it('loads the light of the night once it is needed, for squares of now and of later', async () => {
+    const loadLights = vi.fn(async () => new Uint8Array([2]));
+    const { ground, loader, disposed } = setup(async () => ({ ...square('a'), light: new Uint8Array([1]) }), loadLights);
+    ground.start(loader);
+    const first = ground.acquire(0, 0) as THREE.ShaderMaterial;
+    await vi.waitFor(() => expect(ground.pending).toBe(0));
+    const { lightMap, withNight } = first.uniforms;
+    expect(withNight.value).toBe(false);
+    expect(loadLights).not.toHaveBeenCalled();
+
+    const day = lightMap.value;
+    ground.setNight(true);
+    expect(ground.pending).toBe(1);
+    await vi.waitFor(() => expect(ground.pending).toBe(0));
+    // Grass has the same objects.
+    expect(first.uniforms.lightMap).toBe(lightMap);
+    expect([lightMap.value === day, withNight.value, disposed]).toEqual([false, true, ['light 1']]);
+
+    const second = ground.acquire(0, 4) as THREE.ShaderMaterial;
+    await vi.waitFor(() => expect(ground.pending).toBe(0));
+    expect(second.uniforms.withNight.value).toBe(true);
+    ground.setNight(false);
+    ground.setNight(true);
+    expect(loadLights).toHaveBeenCalledTimes(2);
+
+    ground.release(0, 0);
+    expect(disposed.filter((path) => path === 'light 2')).toHaveLength(1);
+  });
+
+  it('keeps the light of the day where that of the night is missing or fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const loadLights = vi.fn(async (): Promise<GroundData['light']> => null);
+    loadLights.mockRejectedValueOnce(new Error('offline'));
+    const { ground, loader } = setup(async () => square('a'), loadLights);
+    ground.start(loader);
+    ground.setNight(true);
+    const squares = [ground.acquire(0, 0), ground.acquire(0, 4)] as THREE.ShaderMaterial[];
+    await vi.waitFor(() => expect(ground.pending).toBe(0));
+    for (const { uniforms } of squares) {
+      expect([uniforms.withNight.value, uniforms.shown.value]).toEqual([false, 1]);
+    }
   });
 
   it('frees textures that arrive after the square is gone', async () => {

@@ -12,7 +12,7 @@ function zone(x: number, size: number, over: Partial<Zone> = {}, light = 0xff404
   };
   return {
     is_default: true, pos: [x, 0, 50], half_size: [size, 100, 10], axes: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-    day: look, light_dir: [0, -0.6, 0.8], transition_ms: 1000, ...over,
+    day: look, night: { ...look, ambient: 0xff000080, light: 0xff000040, fog: { ...look.fog, end: size * 4 } }, light_dir: [0, -0.6, 0.8], transition_ms: 1000, ...over,
   } as unknown as Zone;
 }
 
@@ -51,6 +51,38 @@ describe('Daylight', () => {
     expect(light.active).toBe(false);
     // The game has no light brighter than white.
     expect(light.uniforms.sunlight.value.r).toBe(1);
+  });
+
+  it('turns into the night from where it is, through the sunset, and back', () => {
+    const light = new Daylight(THREE, [zone(0, 100)]);
+    const { ambient, sunlight, night } = light.uniforms;
+    const play = (seconds: number) => {
+      for (let i = 0; i < Math.round(seconds * 10); i++) light.update([0, 0, -50], 0.1);
+    };
+    play(0.1);
+    light.night = 1;
+    play(0.5);
+    expect(night.value).toBeCloseTo(0.5);
+    expect(ambient.value.toArray().map((part) => Math.round(part * 255))).toEqual([64, 0, 64]);
+    // Halfway the light of the sun is half that of the day and half the sunset.
+    const day = 2 * 0x40 / 255;
+    [(day + 1) / 2, (day + 0.5) / 2, day / 2].forEach((part, i) =>
+      expect(sunlight.value.toArray()[i]).toBeCloseTo(part));
+    expect(light.fog.end).toBeCloseTo(300);
+    light.night = 0;
+    play(0.2);
+    expect(night.value).toBeCloseTo(0.3);
+    light.night = 1;
+    play(1);
+    expect([night.value, light.active, light.fog.end]).toEqual([1, false, 400]);
+    [0, 0, day].forEach((part, i) => expect(sunlight.value.toArray()[i]).toBeCloseTo(part));
+  });
+
+  it('turns into the night at once when motion is reduced', () => {
+    const light = new Daylight(THREE, [zone(0, 100)], true);
+    light.night = 1;
+    light.update([0, 0, -50], 0.016);
+    expect([light.uniforms.night.value, light.active]).toEqual([1, false]);
   });
 
   it('keeps the zone outside of all of them, and the direction of light inside a small one', () => {

@@ -14,7 +14,11 @@ export interface GroundOptions {
   width: number;
   length: number;
   fades: Fades;
+  /** 0 by day, 1 at night. */
+  night: ThreeModule.IUniform<number>;
   load: (row: number, col: number) => Promise<GroundData>;
+  /** Light of the day with that of the night below; null when there is no light of the night. */
+  loadLights: (row: number, col: number) => Promise<GroundData['light']>;
   /** Textures of a square have loaded or failed. */
   onLoad: () => void;
 }
@@ -50,6 +54,7 @@ export class GroundMaterials {
     (texture) => { texture.then((t) => t.dispose(), () => {}); },
   );
   private loader: TextureLoader | null = null;
+  private night = false;
   private loading = 0;
 
   constructor(
@@ -66,6 +71,13 @@ export class GroundMaterials {
   start(loader: TextureLoader): void {
     this.loader = loader;
     for (const [key, square] of this.squares) void this.load(key, square, loader);
+  }
+
+  /** Load the light of the night too, or stop doing so. */
+  setNight(night: boolean): void {
+    this.night = night;
+    if (!night) return;
+    for (const [key, square] of this.squares) if (hasOnlyDay(square)) void this.loadNight(key, square);
   }
 
   /** Material of the square that a block belongs to. */
@@ -93,9 +105,7 @@ export class GroundMaterials {
       square.shared = used.map((layer) => layer.texture);
       const textures = await Promise.all(square.shared.map((path) => this.textures.acquire(path)));
 
-      const lightTexture = (light && (await loader.decode('light.dds', light))) || this.pixel(128);
-      lightTexture.colorSpace = THREE.NoColorSpace;
-      lightTexture.wrapS = lightTexture.wrapT = THREE.ClampToEdgeWrapping;
+      const lightTexture = (light && (await this.decodeLight(light, loader))) ?? this.pixel(128);
       const maskTextures = masks.map((image) => {
         const texture = new THREE.DataTexture(image, maskSize, maskSize);
         texture.magFilter = texture.minFilter = THREE.LinearFilter;
@@ -121,6 +131,8 @@ export class GroundMaterials {
         layerScales: { value: used.map((layer) => new THREE.Vector2(...layer.scale)) },
         masks: { value: maskTextures },
         lightMap: { value: lightTexture },
+        withNight: { value: false },
+        night: options.night,
         square: {
           value: new THREE.Vector3(
             col * size - options.width / 2, row * size - options.length / 2, size,
@@ -128,6 +140,7 @@ export class GroundMaterials {
         },
       });
       material.needsUpdate = true;
+      if (this.night) await this.loadNight(key, square);
       options.fades.start(shown);
     } catch (e) {
       console.warn('[maps] Ground textures failed:', e);
@@ -137,6 +150,39 @@ export class GroundMaterials {
       this.loading--;
       options.onLoad();
     }
+  }
+
+  private async loadNight(key: string, square: Square): Promise<void> {
+    const [row, col] = key.split(':').map(Number);
+    this.loading++;
+    try {
+      const light = await this.options.loadLights(row, col);
+      const texture = light && (await this.decodeLight(light, this.loader!));
+      if (!texture) return;
+      if (this.squares.has(key, square) && hasOnlyDay(square)) {
+        const { lightMap, withNight } = square.material.uniforms;
+        lightMap.value.dispose();
+        square.own.splice(square.own.indexOf(lightMap.value), 1, texture);
+        lightMap.value = texture;
+        withNight.value = true;
+      } else texture.dispose();
+    } catch (e) {
+      console.warn('[maps] Light of the night failed:', e);
+    } finally {
+      this.loading--;
+      this.options.onLoad();
+    }
+  }
+
+  private async decodeLight(data: Uint8Array, loader: TextureLoader): Promise<ThreeModule.Texture | null> {
+    const texture = await loader.decode('light.dds', data);
+    if (!texture) return null;
+    texture.colorSpace = this.THREE.NoColorSpace;
+    texture.wrapS = texture.wrapT = this.THREE.ClampToEdgeWrapping;
+    // The files have no smaller images; made ones would mix the day with the night.
+    texture.minFilter = this.THREE.LinearFilter;
+    texture.generateMipmaps = false;
+    return texture;
   }
 
   private async loadTexture(path: string, loader: TextureLoader): Promise<ThreeModule.Texture> {
@@ -161,4 +207,9 @@ export class GroundMaterials {
     texture.needsUpdate = true;
     return texture;
   }
+}
+
+/** Whether the square has its light, but not that of the night. */
+function hasOnlyDay({ material: { uniforms } }: Square): boolean {
+  return uniforms.withNight?.value === false;
 }

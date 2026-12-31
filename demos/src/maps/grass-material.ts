@@ -1,4 +1,5 @@
 import type * as ThreeModule from 'three';
+import { GROUND_LIGHT_SHADER } from './terrain-material';
 import { SWAY_FRAMES } from './wind';
 
 /** Texels more transparent than this are holes, as in the game. */
@@ -45,9 +46,6 @@ const fragmentShader = /* glsl */ `
   #include <common>
   #include <fog_pars_fragment>
   uniform sampler2D map;
-  uniform sampler2D lightMap;
-  /** Left and top sides of the square that light covers, and its size. */
-  uniform vec3 square;
   /** Center and radius of the ground drawn with textures. */
   uniform vec3 textured;
   /** Grows while the grass appears. */
@@ -55,13 +53,13 @@ const fragmentShader = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vWorld;
   varying float vOpacity;
+  ${GROUND_LIGHT_SHADER}
   void main() {
     vec4 color = texture2D(map, vUv);
     float drawn = smoothstep(0.7, 0.95, distance(vWorld.xz, textured.xy) / textured.z);
     if (color.a * vOpacity * shown * (1.0 - drawn) <= ${ALPHA_TEST.toFixed(4)}) discard;
     // The game's colors are already in the space of the screen.
-    vec3 light = texture2D(lightMap, (vWorld.xz - square.xy) / square.z).rgb;
-    gl_FragColor = vec4(color.rgb * light * 2.0, 1.0);
+    gl_FragColor = vec4(color.rgb * groundLight((vWorld.xz - square.xy) / square.z), 1.0);
     #include <fog_fragment>
   }
 `;
@@ -81,12 +79,12 @@ export function createGrassMaterial(
   own: GrassUniforms,
   ground: Record<string, ThreeModule.IUniform>,
 ): ThreeModule.ShaderMaterial {
-  const { fogColor, fogNear, fogFar, lightMap, square, textured } = ground;
+  const { fogColor, fogNear, fogFar, lightMap, withNight, night, square, textured } = ground;
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
     fog: true,
     side: THREE.DoubleSide,
-    uniforms: { fogColor, fogNear, fogFar, lightMap, square, textured, ...own },
+    uniforms: { fogColor, fogNear, fogFar, lightMap, withNight, night, square, textured, ...own },
   });
 }
