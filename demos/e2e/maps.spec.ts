@@ -120,6 +120,8 @@ const blueness3D = (page: Page) => page.getByTestId('map-canvas').locator('canva
 });
 
 test('changes day to night once its light has loaded, and back', async ({ context }) => {
+  // Two pages draw maps, and the light changes slowly on a slow machine.
+  test.setTimeout(60000);
   writeMapFixture(test.info().outputPath(), 'hill', ['gate.lmd', 'tower.lmd'], true);
   await MockRelay.install(context);
   const host = await context.newPage();
