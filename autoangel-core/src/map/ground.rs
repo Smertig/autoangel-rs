@@ -121,23 +121,26 @@ pub struct GroundLightMaps<R: DataReader> {
     data: DataSource<R>,
     offsets: Vec<u32>,
     size: u64,
+    /// Pixels on each side of an image that belong to the neighboring mask areas.
+    pub border: usize,
 }
 
 impl<R: DataReader> GroundLightMaps<R> {
     pub async fn open(data: DataSource<R>) -> Result<Self> {
-        read_version(&data, "t2lm", *b"T2LM", 2..=2).await?;
+        let version = read_version(&data, "t2lm", *b"T2LM", 2..=3).await?;
         let num_areas = read_count(&data, 8).await?;
         if read_u32(&data, 16).await? & LIGHT_MAP_DDS == 0 {
             eyre::bail!("t2lm: only DDS light maps are supported");
         }
         Ok(Self {
             size: read_u32(&data, 20).await? as u64,
+            border: if version < 3 { 0 } else { 16 },
             offsets: read_offsets(&data, 24, num_areas).await?,
             data,
         })
     }
 
-    /// The DDS image of a mask area; its color times two multiplies the ground's.
+    /// The DDS image of a mask area with the `border` around it; its color times two multiplies the ground's.
     pub async fn read(&self, index: usize) -> Result<Vec<u8>> {
         let offset = *self
             .offsets
@@ -220,10 +223,14 @@ mod tests {
     fn reads_light_maps() {
         let mut data = words(&[0x54324C4D, 2, 2, 128, 1, 4, 36, 32]);
         data.extend(b"oneDtwoD");
-        let maps = pollster::block_on(GroundLightMaps::open(DataSource::from_bytes(data.clone())))
-            .unwrap();
-        assert_eq!(pollster::block_on(maps.read(0)).unwrap(), b"twoD");
-        assert_eq!(pollster::block_on(maps.read(1)).unwrap(), b"oneD");
+        for (version, border) in [(2, 0), (3, 16)] {
+            data[4] = version;
+            let source = DataSource::from_bytes(data.clone());
+            let maps = pollster::block_on(GroundLightMaps::open(source)).unwrap();
+            assert_eq!(maps.border, border);
+            assert_eq!(pollster::block_on(maps.read(0)).unwrap(), b"twoD");
+            assert_eq!(pollster::block_on(maps.read(1)).unwrap(), b"oneD");
+        }
 
         data[16] = 0;
         assert!(pollster::block_on(GroundLightMaps::open(DataSource::from_bytes(data))).is_err());

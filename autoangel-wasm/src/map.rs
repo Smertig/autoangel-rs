@@ -146,7 +146,13 @@ impl GroundLightMaps {
         Ok(GroundLightMaps { inner })
     }
 
-    /// The DDS image of a mask area; its color times two multiplies the ground's.
+    /// Pixels on each side of an image that belong to the neighboring mask areas.
+    #[wasm_bindgen(getter)]
+    pub fn border(&self) -> usize {
+        self.inner.border
+    }
+
+    /// The DDS image of a mask area with the `border` around it; its color times two multiplies the ground's.
     #[wasm_bindgen]
     pub fn read(&self, index: usize) -> Result<Vec<u8>, JsError> {
         pollster::block_on(self.inner.read(index)).map_err(|e| crate::format_error(&e))
