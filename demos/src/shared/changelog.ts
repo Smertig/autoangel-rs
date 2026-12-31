@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-31-maps-new-clients',
+    date: '2026-12-31',
+    scope: 'maps',
+    title: 'Maps of newer game clients',
+    body: 'They open now, with the colors of buildings, sizes of animated models and shadows of the game.',
+  },
+  {
     id: '2026-12-31-maps-night',
     date: '2026-12-31',
     scope: 'maps',
