@@ -80,6 +80,8 @@ export function MapView({ location, files, archives, previews, call, connectionE
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [clean, setClean] = useState(false);
+  const [night, setNight] = useState(false);
+  const [nightLoading, setNightLoading] = useState(false);
 
   const buildingsById = useMemo(
     () => new Map<number, BuildingInfo>(map?.buildings.map((b) => [b.id, b])),
@@ -121,6 +123,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
         .join(' · '),
     );
     setLoadedBytes(mapBytesRef.current + current.archivesLoaded);
+    setNightLoading(current.nightLoading);
     // Frames are also drawn while the camera stands still, as when textures appear.
     const url = formatLocation({ map: name, view, id: id ?? undefined });
     if (url !== urlRef.current) {
@@ -192,6 +195,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
   }, [name, files, call]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { world?.setTheme(theme); }, [world, theme]);
+  useEffect(() => { world?.setNight(Number(night)); }, [world, night]);
 
   useEffect(() => {
     if (!world || !archives.ready) return;
@@ -329,6 +333,10 @@ export function MapView({ location, files, archives, previews, call, connectionE
                 onPointerUp={(e) => e.currentTarget.blur()}
               />
             </label>
+            <div className={`${styles.panel} ${styles.time}`} role="group" aria-label="Time on the map">
+              <button aria-pressed={!night} onClick={() => setNight(false)}>Day</button>
+              <button aria-pressed={night} aria-busy={nightLoading} onClick={() => setNight(true)}>Night</button>
+            </div>
             <button
               className={styles.panel}
               title="Back to the start (Home)"

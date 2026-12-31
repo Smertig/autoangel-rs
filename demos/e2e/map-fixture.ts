@@ -7,6 +7,8 @@ const GRID = 4;
 const BLOCKS = 4;
 const BLOCK_SIZE = 64;
 const SIZE = BLOCKS * BLOCK_SIZE;
+/** How long the night takes to come. */
+const TRANSITION_MS = 2000;
 /** Where `glow.gfx` is, in the game's coordinates. */
 export const EFFECT = [30, 110, 40] as const;
 /** Where the feet of `npc.ecm` are, which looks along -Z. */
@@ -77,7 +79,39 @@ function heightBlocks(): Buffer {
   return file.build();
 }
 
-function scene(models: string[]): [ecwld: Buffer, ecbsd: Buffer] {
+/** The whole map: white by day and dark blue at night, without a sky. */
+function zone(): Buffer {
+  const fog = (color: number) => new Bytes().f32(300, 600, 1).u32(color).build();
+  const [day, night] = [[0xffc0c0c0, 0xff404040], [0xff101040, 0xff000020]];
+  return new Bytes().u32(1, 0).f32(0, 0, 0, SIZE, SIZE, SIZE, 1, 0, 0, 0, 1, 0, 0, 0, 1)
+    .raw(fog(0xffffffff)).raw(fog(0xffffffff)).raw(fog(0xff000020))
+    .f32(0, -1, 0).u32(...day, ...night).f32(0, 0).u32(0, TRANSITION_MS)
+    .raw(Buffer.alloc(24)).f32(1, 1).u32(...day, ...night)
+    .raw(fog(0xff000020))
+    .raw(Buffer.alloc(7 * 4))
+    .build();
+}
+
+/** One texture on the whole ground. */
+function groundMasks(): Buffer {
+  const areaAt = 24 + 28;
+  return new Bytes().u32(0x544d4b42, 2, 1, 1, 0, areaAt)
+    .u32(0, 0, 0, 1).f32(0.1, 0.1).u32(0)
+    .u32(1, 0, 0, 0)
+    .build();
+}
+
+/** Light of one color on the whole ground, as a DXT1 image of 4×4 pixels. */
+function groundLight(rgb565: number): Buffer {
+  const image = new Bytes()
+    .raw(Buffer.from('DDS ')).u32(124, 0x81007, 4, 4, 8).padTo(76)
+    .u32(32, 4).raw(Buffer.from('DXT1')).padTo(108).u32(0x1000).padTo(128)
+    .u32(rgb565, 0)
+    .build();
+  return new Bytes().u32(0x54324c4d, 2, 1, 4, 1, image.length, 28).raw(image).build();
+}
+
+function scene(models: string[], lit: boolean): [ecwld: Buffer, ecbsd: Buffer] {
   const dataFile = 'BSData\\1.dat';
   const placed = new Bytes().u32(0x42534446, 11, 1).padTo(72).string(dataFile);
   const water = placed.length;
@@ -89,12 +123,14 @@ function scene(models: string[]): [ecwld: Buffer, ecbsd: Buffer] {
   });
   const effect = new Bytes().u32(1).f32(1, ...EFFECT, 0, 0, 1, 0, 1, 0, 1).u32(2).f32(1).u32(1).string('glow.gfx').build();
   const model = new Bytes().u32(2).f32(...MODEL, 0, 0, -1, 0, 1, 0).string('Models\\npc.ecm').string('stand').build();
+  const zoneRef = lit ? [1, placed.length] : [];
+  if (lit) placed.raw(zone());
   const headerSize = 116;
   const list = new Bytes()
     .u32(0x45435744, 12).f32(SIZE, SIZE, BLOCK_SIZE).u32(GRID, 1, BLOCKS, BLOCKS)
     .padTo(headerSize)
     .u32(headerSize + 4)
-    .u32(0, 0, 1, 0, models.length, 0, 1, 1, 0, 0, 0, 1, water, ...refs)
+    .u32(0, 0, 1, 0, models.length, zoneRef.length / 2, 1, 1, 0, 0, 0, 1, water, ...refs, ...zoneRef)
     .raw(effect).raw(model);
   return [list.build(), placed.build()];
 }
@@ -109,16 +145,21 @@ function waterData(): Buffer {
   return file.u32(start, 1).build();
 }
 
-/** Returns the folder to pick on the page. */
-export function writeMapFixture(parent: string, name: string, models: string[]): string {
+/** Returns the folder to pick on the page. A `lit` map has light of the day and of the night. */
+export function writeMapFixture(parent: string, name: string, models: string[], lit = false): string {
   const folder = join(parent, 'element');
   const files = join(folder, 'maps', name);
   mkdirSync(join(files, 'bsdata'), { recursive: true });
-  const [ecwld, ecbsd] = scene(models);
+  const [ecwld, ecbsd] = scene(models, lit);
   writeFileSync(join(files, `${name}.trn2`), terrain(name));
   writeFileSync(join(files, `${name}.t2bk`), heightBlocks());
   writeFileSync(join(files, `${name}.ecwld`), ecwld);
   writeFileSync(join(files, `${name}.ecbsd`), ecbsd);
   writeFileSync(join(files, 'bsdata', '1.dat'), waterData());
+  if (lit) {
+    writeFileSync(join(files, `${name}.t2mk`), groundMasks());
+    writeFileSync(join(files, `${name}.t2lm`), groundLight(0xffff));
+    writeFileSync(join(files, `${name}.t2lm1`), groundLight(0x001f));
+  }
   return folder;
 }

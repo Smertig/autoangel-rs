@@ -109,6 +109,77 @@ test('animates a model where the map places it', async ({ page }) => {
   await expect.poll(async () => (await middle()).picture, { timeout: 10000 }).not.toBe(picture);
 });
 
+/** How blue the middle of the picture is, compared to red. */
+const blueness3D = (page: Page) => page.getByTestId('map-canvas').locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+  const copy = document.createElement('canvas');
+  [copy.width, copy.height] = [canvas.width, canvas.height];
+  const context = copy.getContext('2d')!;
+  context.drawImage(canvas, 0, 0);
+  const [red, , blue] = context.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
+  return blue / Math.max(1, red);
+});
+
+test('changes day to night once its light has loaded, and back', async ({ context }) => {
+  writeMapFixture(test.info().outputPath(), 'hill', ['gate.lmd', 'tower.lmd'], true);
+  await MockRelay.install(context);
+  const host = await context.newPage();
+  await openFolder(host);
+  await host.getByTestId('share-toggle').click();
+  await host.getByTestId('share-start').click();
+  await host.getByTestId('share-confirm-start').click();
+  const link = await host.getByLabel('Share invite link').inputValue();
+
+  const page = await context.newPage();
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  let asked = false;
+  await page.route((url) => url.searchParams.get('name') === 'hill.t2lm1', async (route) => {
+    asked = true;
+    await released;
+    await route.fallback();
+  });
+  await page.goto(`${gotoPath('/maps/')}${new URL(link).hash}&map=hill&eye=60,90,-60&target=60,30,-20`);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  const time = page.getByRole('group', { name: 'Time on the map' });
+  const [day, night] = [time.getByRole('button', { name: 'Day' }), time.getByRole('button', { name: 'Night' })];
+  await expect(day).toHaveAttribute('aria-pressed', 'true');
+  expect(asked).toBe(false);
+  expect(await blueness3D(page)).toBeLessThan(1.2);
+
+  await night.focus();
+  await page.keyboard.press('Enter');
+  await expect(night).toHaveAttribute('aria-pressed', 'true');
+  await expect(day).toHaveAttribute('aria-pressed', 'false');
+  await expect(night).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => asked).toBe(true);
+  // The day stays meanwhile.
+  await page.waitForTimeout(1000);
+  await expect(night).toHaveAttribute('aria-busy', 'true');
+  expect(await blueness3D(page)).toBeLessThan(1.2);
+
+  release();
+  await expect(night).toHaveAttribute('aria-busy', 'false');
+  await expect.poll(() => blueness3D(page), { timeout: 15000 }).toBeGreaterThan(3);
+  await day.focus();
+  await page.keyboard.press('Space');
+  await expect(day).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => blueness3D(page), { timeout: 15000 }).toBeLessThan(1.2);
+});
+
+test('changes day to night on a map with broken light of the night', async ({ page }) => {
+  writeMapFixture(test.info().outputPath(), 'hill', [], true);
+  truncateSync(`${folder}/maps/hill/hill.t2lm1`, 20);
+  // Towards the sky, which has the color of the fog.
+  await page.goto(gotoPath('/maps/') + '#map=hill&eye=60,90,-60&target=60,95,0');
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  const night = page.getByRole('button', { name: 'Night' });
+  expect(await blueness3D(page)).toBeLessThan(1.2);
+  await night.click();
+  await expect.poll(() => blueness3D(page), { timeout: 15000 }).toBeGreaterThan(3);
+  await expect(night).toHaveAttribute('aria-busy', 'false');
+});
+
 test('guest opens a shared map', async ({ context }) => {
   await MockRelay.install(context);
   const host = await context.newPage();
