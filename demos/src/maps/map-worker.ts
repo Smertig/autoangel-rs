@@ -310,15 +310,18 @@ class MapReader {
   /** Light on a mask area by day with that at night below; null unless there are both. */
   async lights(row: number, col: number): Promise<GroundData['light']> {
     const [day, night] = await Promise.all([this.light(row, col, 't2lm'), this.light(row, col, 't2lm1')]);
-    return day && night && stackImages(day, night);
+    return day && night && stackImages(day.image, night.image);
   }
 
-  private async light(row: number, col: number, extension: 't2lm' | 't2lm1'): Promise<GroundData['light']> {
+  private async light(
+    row: number, col: number, extension: 't2lm' | 't2lm1',
+  ): Promise<{ image: Uint8Array<ArrayBuffer>; border: number } | null> {
     const { name, index } = this.maskArea(row, col);
     const file = `${name}.${extension}`;
     if (!this.files.has(file)) return null;
     const maps = await this.file(this.lightMaps, file, (data) => this.wasm.GroundLightMaps.open(data));
-    return (maps.read(index) ?? null) as GroundData['light'];
+    const image = maps.read(index) as GroundData['light'] | undefined;
+    return image ? { image, border: maps.border } : null;
   }
 
   /** Textures of a mask area, by its place in the whole terrain. */
@@ -337,7 +340,7 @@ class MapReader {
     }));
     const packed = packMasks(layers.slice(1).map((_, i) => area.mask(i + 1)));
     area.free();
-    return { layers, ...packed, light };
+    return { layers, ...packed, light: light?.image ?? null, lightBorder: light?.border ?? 0 };
   }
 
   private subTerrain(index: number, onFraction?: OnFraction): Promise<Blocks> {

@@ -99,7 +99,7 @@ export class GroundMaterials {
     const [row, col] = key.split(':').map(Number);
     this.loading++;
     try {
-      const { layers, maskSize, masks, light } = await options.load(row, col);
+      const { layers, maskSize, masks, light, lightBorder } = await options.load(row, col);
       if (!this.squares.has(key, square)) return;
       const used = layers.slice(0, MAX_LAYERS);
       square.shared = used.map((layer) => layer.texture);
@@ -131,6 +131,7 @@ export class GroundMaterials {
         layerScales: { value: used.map((layer) => new THREE.Vector2(...layer.scale)) },
         masks: { value: maskTextures },
         lightMap: { value: lightTexture },
+        lightBorder: { value: lightBorder },
         withNight: { value: false },
         night: options.night,
         square: {

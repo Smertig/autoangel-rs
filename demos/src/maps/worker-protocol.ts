@@ -125,6 +125,8 @@ export interface GroundData {
   masks: Array<Uint8Array<ArrayBuffer>>;
   /** DDS image of the light by day; null when the map has none. */
   light: Uint8Array<ArrayBuffer> | null;
+  /** Pixels on each side of it that belong to the neighboring squares. */
+  lightBorder: number;
 }
 
 /** Meshes of several buildings that share a texture, in scene space. */

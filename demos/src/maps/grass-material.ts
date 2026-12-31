@@ -79,12 +79,12 @@ export function createGrassMaterial(
   own: GrassUniforms,
   ground: Record<string, ThreeModule.IUniform>,
 ): ThreeModule.ShaderMaterial {
-  const { fogColor, fogNear, fogFar, lightMap, withNight, night, square, textured } = ground;
+  const { fogColor, fogNear, fogFar, lightMap, lightBorder, withNight, night, square, textured } = ground;
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
     fog: true,
     side: THREE.DoubleSide,
-    uniforms: { fogColor, fogNear, fogFar, lightMap, withNight, night, square, textured, ...own },
+    uniforms: { fogColor, fogNear, fogFar, lightMap, lightBorder, withNight, night, square, textured, ...own },
   });
 }
