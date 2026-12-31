@@ -33,6 +33,8 @@ pub struct Zone {
     pub sky_speed: [f32; 2],
     /// How long it takes to change to this zone, in milliseconds.
     pub transition_ms: u32,
+    /// Whether fog grows linearly with distance; always true before version 18.
+    pub has_linear_fog: bool,
     /// May be empty.
     pub music_path: String,
 }
@@ -43,7 +45,12 @@ pub struct Zone {
 pub struct ZoneLook {
     pub fog: Fog,
     pub underwater_fog: Fog,
+    /// Fog that depends on height, only since version 17.
+    pub height_fog: Option<HeightFog>,
     pub ambient: u32,
+    /// The second ambient color, only since version 17. How the game mixes it with the first
+    /// one is not known.
+    pub ambient2: Option<u32>,
     /// Color of the directional light.
     pub light: u32,
     pub cloud_ambient: u32,
@@ -61,6 +68,20 @@ pub struct Fog {
     pub start: f32,
     pub end: f32,
     pub density: f32,
+    pub color: u32,
+}
+
+/// Parameters that the shaders of newer clients take together with `ZoneLook::fog`; its
+/// `density` belongs to this fog too. The exact formula is not known.
+#[apply(bindable)]
+#[derive(PartialEq)]
+pub struct HeightFog {
+    /// The fog gets thinner from `bottom` to `top`, in meters.
+    pub bottom: f32,
+    pub top: f32,
+    pub density_up: f32,
+    pub density_down: f32,
+    pub density_horizontal: f32,
     pub color: u32,
 }
 
@@ -127,6 +148,20 @@ pub(super) async fn read_zone<R: DataReader>(
     if version >= 11 {
         night.underwater_fog = read_fog(&mut data).await?;
     }
+    if version >= 14 {
+        // Two groups of six numbers, by day and at night. Unknown, always -1.
+        data.skip(48);
+    }
+    if version >= 17 {
+        data.skip(12); // Unknown, the client does not keep them.
+        let day_range = read_fog_range(&mut data).await?;
+        let night_range = read_fog_range(&mut data).await?;
+        day.height_fog = Some(read_height_fog(&mut data, day_range).await?);
+        night.height_fog = Some(read_height_fog(&mut data, night_range).await?);
+        day.ambient2 = Some(data.u32().await?);
+        night.ambient2 = Some(data.u32().await?);
+    }
+    let has_linear_fog = version < 18 || data.u32().await? != 0;
 
     day.sky_paths = read_sky_paths(&mut data).await?;
     night.sky_paths = match version {
@@ -147,6 +182,8 @@ pub(super) async fn read_zone<R: DataReader>(
         snow,
         sky_speed,
         transition_ms,
+        has_linear_fog,
+        // Since version 17 names of 12 more textures follow, which are always the same.
         music_path: data.string().await?,
     })
 }
@@ -157,6 +194,34 @@ async fn read_fog<R: DataReader>(data: &mut Cursor<'_, R>) -> Result<Fog> {
         end: data.f32().await?,
         density: data.f32().await?,
         color: data.u32().await?,
+    })
+}
+
+/// Bottom, top, and density upwards and downwards.
+async fn read_fog_range<R: DataReader>(data: &mut Cursor<'_, R>) -> Result<[f32; 4]> {
+    Ok([
+        data.f32().await?,
+        data.f32().await?,
+        data.f32().await?,
+        data.f32().await?,
+    ])
+}
+
+async fn read_height_fog<R: DataReader>(
+    data: &mut Cursor<'_, R>,
+    [bottom, top, density_up, density_down]: [f32; 4],
+) -> Result<HeightFog> {
+    let color = data.u32().await?;
+    data.skip(8); // Unknown, go to the shaders in place of alpha of both fog colors.
+    let density_horizontal = data.f32().await?;
+    data.skip(4); // Unknown, goes to the shaders after the horizontal density.
+    Ok(HeightFog {
+        bottom,
+        top,
+        density_up,
+        density_down,
+        density_horizontal,
+        color,
     })
 }
 
@@ -219,6 +284,15 @@ mod tests {
         put(2, false, 10); // 51: clouds at night
         put(3, true, 11); // 53: under water at night
         put(1, false, 11);
+        put(12, false, 14); // 57: unknown
+        put(3, false, 17); // 69: unknown
+        put(8, true, 17); // 72, 76: heights and densities of fog by day and at night
+        for _ in 0..2 {
+            put(1, false, 17); // 80, 85: the rest of it
+            put(4, true, 17);
+        }
+        put(2, false, 17); // 90: the second ambient colors
+        put(1, false, 18); // 92: linear fog
         if version >= 6 {
             buf[4..8].copy_from_slice(&flags.to_le_bytes());
         }
@@ -249,6 +323,27 @@ mod tests {
         }
     }
 
+    fn height_fog(range: u32, rest: u32) -> HeightFog {
+        let range_float = range as f32;
+        HeightFog {
+            bottom: range_float,
+            top: range_float + 1.0,
+            density_up: range_float + 2.0,
+            density_down: range_float + 3.0,
+            density_horizontal: rest as f32 + 3.0,
+            color: rest,
+        }
+    }
+
+    #[test]
+    fn newer_fog_may_be_not_linear() {
+        let mut file = zone_file(18, 0);
+        file[91 * 4..][..4].fill(0);
+        let zone = pollster::block_on(read_zone(&DataSource::from_bytes(file), 0, 18)).unwrap();
+        assert!(!zone.has_linear_fog);
+        assert_eq!(zone.music_path, "music.mp3");
+    }
+
     #[test]
     fn reads_the_newest_version() {
         let rain = Precipitation {
@@ -269,7 +364,9 @@ mod tests {
             day: ZoneLook {
                 fog: fog(18),
                 underwater_fog: fog(22),
+                height_fog: Some(height_fog(72, 80)),
                 ambient: 33,
+                ambient2: Some(90),
                 light: 34,
                 cloud_ambient: 49,
                 cloud_light: 50,
@@ -279,7 +376,9 @@ mod tests {
             night: ZoneLook {
                 fog: fog(26),
                 underwater_fog: fog(53),
+                height_fog: Some(height_fog(76, 85)),
                 ambient: 35,
+                ambient2: Some(91),
                 light: 36,
                 cloud_ambient: 51,
                 cloud_light: 52,
@@ -293,9 +392,26 @@ mod tests {
             snow: Some(snow),
             sky_speed: [37.0, 38.0],
             transition_ms: 40,
+            has_linear_fog: true,
             music_path: "music.mp3".into(),
         };
-        assert_eq!(parse(12, 0x1E), expected);
+        for version in [17, 18] {
+            assert_eq!(parse(version, 0x1E), expected);
+        }
+
+        let without_height = |look: &ZoneLook| ZoneLook {
+            height_fog: None,
+            ambient2: None,
+            ..look.clone()
+        };
+        let expected = Zone {
+            day: without_height(&expected.day),
+            night: without_height(&expected.night),
+            ..expected
+        };
+        for version in 12..17 {
+            assert_eq!(parse(version, 0x1E), expected);
+        }
 
         let plain = Zone {
             has_sun: false,
