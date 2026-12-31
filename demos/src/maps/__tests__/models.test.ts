@@ -25,7 +25,7 @@ const pkg = createPackageView({
   list: () => [],
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve));
-const place = (...pos: [number, number, number]): ModelPlace => ({ pos, dir: [0, 0, 1], up: [0, 1, 0] });
+const place = (...pos: [number, number, number]): ModelPlace => ({ pos, dir: [0, 0, 1], up: [0, 1, 0], scale: 1 });
 const event = (start_time: number, time_span = -1) => ({
   event_type: 100, fx_file_path: 'fire.gfx', start_time, time_span, once: false,
   hook_name: 'bone', hook_offset: [0, 0, 0], hook_yaw: 0, hook_pitch: 0, hook_rot: 0, bind_parent: true,
@@ -113,7 +113,7 @@ describe('Models', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('turns models as the map does, with their front sides outwards', async () => {
-    const { play, meshes, seen } = setup([place(5, 0, 20), { pos: [-5, 0, 20], dir: [1, 0, 0], up: [0, 1, 0] }], {
+    const { play, meshes, seen } = setup([place(5, 0, 20), { pos: [-5, 0, 20], dir: [1, 0, 0], up: [0, 1, 0], scale: 1 }], {
       actions: [{ name: 'walk', clips: [['x', -1]] }],
     });
     play(0.05);
