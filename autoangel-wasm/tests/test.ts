@@ -1363,7 +1363,8 @@ describe("map files", () => {
     assert.deepEqual(area.mask(1), new Uint8Array([0x00, 0x55, 0xaa, 0xff]));
     assert.throws(() => masks.read(1));
 
-    const light = GroundLightMaps.open(words(0x54324c4d, 2, 1, 128, 1, 4, 28, 0x04030201));
+    const light = GroundLightMaps.open(words(0x54324c4d, 3, 1, 160, 1, 4, 28, 0x04030201));
+    assert.equal(light.border, 16);
     assert.deepEqual(light.read(0), new Uint8Array([1, 2, 3, 4]));
   });
 
