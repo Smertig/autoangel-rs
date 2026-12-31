@@ -18,8 +18,6 @@ const DATA_REF_SIZE: u64 = 8;
 const GRASS_KIND_SIZE: u64 = 24;
 /// `ECBSDFILEGRASS`, the part of a grass area that is the same in every version.
 const GRASS_AREA_SIZE: u64 = 28;
-/// `ECWDFILEECMODEL`: export ID + 3 × vec3, followed by the paths.
-const ANIMATED_MODEL_SIZE: u64 = 40;
 /// `ECBSDFILEHEADER`, followed by the names of sub-terrain data files.
 const SHARED_HEADER_SIZE: u64 = 72;
 
@@ -132,6 +130,7 @@ pub struct AnimatedModel {
     pub dir: [f32; 3],
     /// Where its Y axis points.
     pub up: [f32; 3],
+    pub scale: f32,
 }
 
 /// A sound that comes from a point.
@@ -155,10 +154,10 @@ impl MapScene {
         ecbsd: &DataSource<S>,
     ) -> Result<Self> {
         // Before version 4 buildings were stored in the .ecwld itself.
-        let version = read_version(ecwld, "ecwld", *b"ECWD", 4..=12).await?;
+        let version = read_version(ecwld, "ecwld", *b"ECWD", 4..=17).await?;
         // Offsets in the file count from its start, including the prefix.
         let shared_header = ecbsd.get(detect_moxb_offset(ecbsd).await?..)?;
-        let shared_version = read_version(&shared_header, "ecbsd", *b"BSDF", 4..=12).await?;
+        let shared_version = read_version(&shared_header, "ecbsd", *b"BSDF", 4..=18).await?;
 
         let mut data_files = Vec::new();
         if shared_version >= 7 {
@@ -298,7 +297,7 @@ impl MapScene {
 
             let mut model = effect;
             for _ in 0..num_models {
-                let (parsed, size) = read_animated_model(ecwld, model)
+                let (parsed, size) = read_animated_model(ecwld, model, version)
                     .await
                     .wrap_err_with(|| format!("Animated model at {model}"))?;
                 animated_models.push(parsed);
@@ -536,8 +535,11 @@ async fn read_effect<R: DataReader>(
 async fn read_animated_model<R: DataReader>(
     ecwld: &DataSource<R>,
     offset: u64,
+    version: u32,
 ) -> Result<(AnimatedModel, u64)> {
-    let paths = offset + ANIMATED_MODEL_SIZE;
+    // `ECWDFILEECMODEL` starts with an export ID.
+    let size = if version < 17 { 40 } else { 44 };
+    let paths = offset + size;
     let (model_path, path_size) = read_astring(&ecwld.get(paths..)?).await?;
     let (action, action_size) = read_astring(&ecwld.get(paths + path_size..)?).await?;
     let model = AnimatedModel {
@@ -546,8 +548,12 @@ async fn read_animated_model<R: DataReader>(
         pos: read_vec3(ecwld, offset + 4).await?,
         dir: read_vec3(ecwld, offset + 16).await?,
         up: read_vec3(ecwld, offset + 28).await?,
+        scale: match version {
+            ..17 => 1.0,
+            _ => read_f32(ecwld, offset + 40).await?,
+        },
     };
-    Ok((model, ANIMATED_MODEL_SIZE + path_size + action_size))
+    Ok((model, size + path_size + action_size))
 }
 
 /// Read a sound. Returns it and its size in the file.
@@ -610,11 +616,14 @@ mod tests {
         buf
     }
 
-    fn animated_model_record(path: &str, action: &str) -> Vec<u8> {
+    fn animated_model_record(version: u32, path: &str, action: &str) -> Vec<u8> {
         let mut buf = vec![];
         put(&mut buf, &[11]);
         let floats = [4.0, 5.0, 6.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0f32];
         put(&mut buf, &floats.map(f32::to_bits));
+        if version >= 17 {
+            put(&mut buf, &[2.5f32.to_bits()]);
+        }
         for text in [path, action] {
             put(&mut buf, &[text.len() as u32]);
             buf.extend(text.as_bytes());
@@ -682,7 +691,10 @@ mod tests {
             8 => 48,
             9 => 50,
             10 => 52,
-            _ => 56,
+            11..14 => 56,
+            14..17 => 68,
+            17 => 91,
+            _ => 92,
         };
         put(&mut ecbsd, &[1]);
         put(&mut ecbsd, &vec![0; zone_words - 1]);
@@ -731,7 +743,7 @@ mod tests {
                 buf.extend(effect_record(version, path));
             }
             for action in ["spin", ""].iter().take(effects.len()) {
-                buf.extend(animated_model_record("models\\mill.ecm", action));
+                buf.extend(animated_model_record(version, "models\\mill.ecm", action));
             }
             put(&mut buf, &[13, critters].repeat(others as usize));
             put(&mut buf, &[14, route].repeat(routes as usize));
@@ -796,7 +808,7 @@ mod tests {
 
     #[test]
     fn parses_buildings_of_every_block_layout() {
-        for version in [4, 5, 7, 9, 12] {
+        for version in [4, 5, 7, 9, 12, 17] {
             let scene = parse(scene_files(version, 8)).unwrap();
             assert_eq!((scene.block_rows, scene.block_cols), (1, 2));
             assert_eq!(scene.block_size, 64.0);
@@ -834,7 +846,7 @@ mod tests {
 
     #[test]
     fn parses_grass_of_every_version() {
-        for version in [4, 5, 7, 9, 12] {
+        for version in [4, 5, 7, 9, 12, 17] {
             let scene = parse(scene_files(version, 8)).unwrap();
             assert_eq!(scene.grass_kinds.len(), 2);
             let area = GrassArea {
@@ -904,7 +916,7 @@ mod tests {
 
     #[test]
     fn parses_animated_models_after_effects_of_every_version() {
-        for version in [4, 5, 7, 9, 12] {
+        for version in [4, 5, 7, 9, 12, 17] {
             let models = parse(scene_files(version, 8)).unwrap().animated_models;
             let actions: Vec<_> = models.iter().map(|m| m.action.as_str()).collect();
             assert_eq!(actions, ["spin", ""]);
@@ -913,6 +925,7 @@ mod tests {
                 assert_eq!(model.pos, [4.0, 5.0, 6.0]);
                 assert_eq!(model.dir, [1.0, 0.0, 0.0]);
                 assert_eq!(model.up, [0.0, 1.0, 0.0]);
+                assert_eq!(model.scale, if version < 17 { 1.0 } else { 2.5 });
             }
         }
     }
@@ -989,10 +1002,23 @@ mod tests {
     }
 
     #[test]
+    fn parses_scenes_of_newer_clients() {
+        for version in 13..=17 {
+            for shared_version in 13..=18 {
+                let scene = parse(scene_files(version, shared_version)).unwrap();
+                assert_eq!(scene.zones.len(), 1);
+                assert_eq!(scene.buildings.len(), 2);
+                assert_eq!(scene.sounds.len(), 1);
+            }
+        }
+    }
+
+    #[test]
     fn rejects_other_files_and_versions() {
         let (ecwld, ecbsd) = scene_files(12, 12);
         assert!(parse((ecbsd.clone(), ecbsd)).is_err());
         assert!(parse((ecwld, vec![])).is_err());
-        assert!(parse(scene_files(13, 12)).is_err());
+        assert!(parse(scene_files(18, 12)).is_err());
+        assert!(parse(scene_files(17, 19)).is_err());
     }
 }
