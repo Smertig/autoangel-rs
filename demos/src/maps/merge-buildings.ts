@@ -57,8 +57,11 @@ export function mergeBuildings(
     const positions = new Float32Array(numVertices * 3);
     const normals = new Float32Array(numVertices * 3);
     const uvs = new Float32Array(numVertices * 2);
-    const colors = new Uint8Array(numVertices * 3);
-    const nightColors = new Uint8Array(numVertices * 3);
+    // Bytes cannot hold light that the color of a mesh makes brighter.
+    const isBrighter = meshes.some(({ mesh }) => mesh.color.some((channel) => channel > 1));
+    const [Colors, unit] = isBrighter ? [Float32Array, 1 / 255] as const : [Uint8Array, 1] as const;
+    const colors = new Colors(numVertices * 3);
+    const nightColors = new Colors(numVertices * 3);
     const indices = new Uint32Array(numIndices);
     const owners: MergedPart['owners'] = [];
 
@@ -91,9 +94,11 @@ export function mergeBuildings(
           box.max[k] = Math.max(box.max[k], value);
         }
         uvs.set(mesh.uvs[i], vertex * 2);
-        const [day, night] = [mesh.day_colors[i], mesh.night_colors[i]];
-        colors.set([day >> 16, day >> 8, day], vertex * 3);
-        nightColors.set([night >> 16, night >> 8, night], vertex * 3);
+        for (let k = 0; k < 3; k++) {
+          const channel = (light: number) => ((light >> (16 - k * 8)) & 255) * mesh.color[k] * unit;
+          colors[vertex * 3 + k] = channel(mesh.day_colors[i]);
+          nightColors[vertex * 3 + k] = channel(mesh.night_colors[i]);
+        }
       }
     }
     return { texture, positions, normals, uvs, colors, nightColors, indices, owners };

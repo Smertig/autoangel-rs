@@ -2,7 +2,8 @@ import type { BmdModel } from 'autoangel';
 import { describe, expect, it } from 'vitest';
 import { mergeBuildings } from '../merge-buildings';
 
-const mesh = (texture_map: string) => ({
+const mesh = (texture_map: string, color = [1, 1, 1, 1]) => ({
+  color,
   texture_map,
   positions: [[0, 0, 0], [1, 0, 0], [0, 0, 1]],
   normals: [[0, 1, 0], [0, 1, 0], [0, 1, 0]],
@@ -47,6 +48,13 @@ describe('mergeBuildings', () => {
     expect([...parts[0].colors]).toEqual([...light, ...light]);
     const dark = [1, 2, 3, 4, 5, 6, 7, 8, 9];
     expect([...parts[0].nightColors]).toEqual([...dark, ...dark]);
+  });
+
+  it('multiplies light by the color of the mesh', () => {
+    const { parts } = merge(model({ meshes: [mesh('a.dds', [0.5, 1, 0.25, 1]), mesh('b.dds', [1, 1, 2, 1])] }));
+    expect([...parts[0].colors]).toEqual([0x08, 0x20, 0x0c, 0x20, 0x50, 0x18, 0x38, 0x80, 0x24]);
+    const colors = [...parts[1].colors].map((channel) => Math.round(channel * 255));
+    expect(colors).toEqual([0x10, 0x20, 0x60, 0x40, 0x50, 0xc0, 0x70, 0x80, 0x120]);
   });
 
   it('skips collision models and reports broken ones', () => {

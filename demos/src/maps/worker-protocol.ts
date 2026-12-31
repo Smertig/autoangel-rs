@@ -132,10 +132,10 @@ export interface MergedPart {
   positions: Float32Array<ArrayBuffer>;
   normals: Float32Array<ArrayBuffer>;
   uvs: Float32Array<ArrayBuffer>;
-  /** RGB of the baked daylight, half as bright as it is. */
-  colors: Uint8Array<ArrayBuffer>;
+  /** RGB of the baked daylight, half as bright as it is; in floats 1 is the brightest byte. */
+  colors: Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer>;
   /** The same at night. */
-  nightColors: Uint8Array<ArrayBuffer>;
+  nightColors: Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer>;
   indices: Uint32Array<ArrayBuffer>;
   /** Which building the triangles belong to, by the first triangle, ascending. */
   owners: Array<{ firstTriangle: number; id: number }>;
