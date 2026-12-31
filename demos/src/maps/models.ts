@@ -169,7 +169,8 @@ export class Models {
         model, assets, coGfx,
         action: { ...action, steps },
         models: places.map((place) => {
-          const matrix = placeMatrix(this.THREE, place);
+          const matrix = placeMatrix(this.THREE, place)
+            .scale(new this.THREE.Vector3().setScalar(place.scale));
           return { place, matrix, bounds: bounds.clone().applyMatrix4(matrix), playing: null };
         }),
       };

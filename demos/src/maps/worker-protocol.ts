@@ -47,6 +47,7 @@ export interface ModelPlace {
   /** Where the Z axis of the model points. */
   dir: Vec3;
   up: Vec3;
+  scale: number;
 }
 
 /** Animated models that play the same action. */
