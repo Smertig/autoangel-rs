@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-31-maps-night',
+    date: '2026-12-31',
+    scope: 'maps',
+    title: 'Switch maps between day and night',
+    body: 'Light, fog, sky and effects change gradually, as in the game.',
+  },
+  {
     id: '2026-12-31-maps-zones',
     date: '2026-12-31',
     scope: 'maps',
