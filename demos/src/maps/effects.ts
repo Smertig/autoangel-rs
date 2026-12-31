@@ -15,8 +15,8 @@ import type { EffectKind, EffectPlace } from './worker-protocol';
 const SIZES = 100;
 /** They fade out over this share of the way there. */
 const FADE_SHARE = 0.2;
-/** As in the game. */
-const FADE_IN_SECONDS = 3;
+/** As in the game, also when day and night change. */
+const FADE_SECONDS = 3;
 /** Start new effects for this long in a frame, so that the picture doesn't stop. */
 const START_MS = 4;
 
@@ -41,6 +41,7 @@ interface Effect {
 
 /** What effects from one file share. */
 interface EffectFile {
+  kind: EffectKind;
   gfx: GfxEffect;
   elements: GfxElement[];
   assets: PreloadResult;
@@ -51,6 +52,8 @@ interface EffectFile {
 
 export interface EffectsOptions {
   space: GameSpace;
+  /** From 0 by day to 1 at night. */
+  night: ThreeModule.IUniform<number>;
   kinds: EffectKind[];
   wasm: AutoangelModule;
   pkg: PackageView;
@@ -62,6 +65,8 @@ export interface EffectsOptions {
 export class Effects {
   private readonly files: NearFiles<EffectKind, EffectFile>;
   private visible = 0;
+  /** Opacity by `EffectKind.time`. */
+  private readonly presence = [1, 0, 1];
 
   constructor(private readonly THREE: typeof ThreeModule, private readonly options: EffectsOptions) {
     this.files = new NearFiles({
@@ -87,9 +92,15 @@ export class Effects {
     const { eye, frustum } = this.options.space;
     // The time since the last frame is long when nothing moved before.
     const step = Math.min(0.1, seconds);
+    // As in the game, effects of the day and of the night replace each other halfway.
+    const dark = this.options.night.value > 0.5;
+    [!dark, dark].forEach((on, time) => {
+      const change = step / FADE_SECONDS;
+      this.presence[time] = Math.max(0, Math.min(1, this.presence[time] + (on ? change : -change)));
+    });
     this.visible = 0;
     let starting = 0;
-    for (const file of this.files.update(eye.position)) {
+    for (const file of this.files.update(eye.position, ({ time }) => this.presence[time] > 0)) {
       file.inView = [];
       for (const effect of file.effects) {
         const distance = distanceTo(effect.place, eye.position);
@@ -128,6 +139,7 @@ export class Effects {
       return null;
     }
     return {
+      kind,
       gfx,
       assets,
       // Lights would only matter to other scenes, and distorted air is an option of the game.
@@ -180,7 +192,7 @@ export class Effects {
     return { root, runtimes, particles, opacity, seconds: 0 };
   }
 
-  private play({ gfx, inView }: EffectFile, effect: Effect, playing: Playing, distance: number, step: number): void {
+  private play({ kind, gfx, inView }: EffectFile, effect: Effect, playing: Playing, distance: number, step: number): void {
     const { root, runtimes, opacity } = playing;
     if (!root.parent) this.options.space.scene.add(root);
     inView.push(playing);
@@ -189,8 +201,8 @@ export class Effects {
     const own = gfx.fade_by_dist
       ? Math.max(0, Math.min(1, (gfx.fade_end - distance) / (gfx.fade_end - gfx.fade_start)))
       : effect.place.alpha;
-    opacity.value = gfx.default_alpha * own
-      * Math.min(1, playing.seconds / FADE_IN_SECONDS)
+    opacity.value = gfx.default_alpha * own * this.presence[kind.time]
+      * Math.min(1, playing.seconds / FADE_SECONDS)
       * Math.min(1, (1 - distance / effect.reach) / FADE_SHARE);
     for (const runtime of runtimes) runtime.tick(step);
     root.updateMatrixWorld(true);

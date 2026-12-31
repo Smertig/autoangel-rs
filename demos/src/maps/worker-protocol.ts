@@ -36,6 +36,8 @@ export interface EffectPlace {
 export interface EffectKind {
   /** `.gfx` path as in the game's files, without the folder of effects. */
   path: string;
+  /** When they play: 0 is by day, 1 is at night, 2 is always. */
+  time: number;
   /** In the game's coordinates, unlike buildings and trees: so are the files. */
   places: EffectPlace[];
 }

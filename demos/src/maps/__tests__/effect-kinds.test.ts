@@ -7,12 +7,14 @@ const effect = (gfx_path: string, valid_time: number, x: number): Effect => ({
 });
 
 describe('groupEffects', () => {
-  it('groups effects by file, without those of the night', () => {
+  it('groups effects by file and by the time when they play', () => {
     const kinds = groupEffects({
-      effects: [effect('Town\\Fire.gfx', 2, 1), effect('town\\fire.gfx', 0, 2), effect('lamp.gfx', 1, 3)],
+      effects: [effect('Town\\Fire.gfx', 2, 1), effect('town\\fire.gfx', 0, 2), effect('lamp.gfx', 1, 3),
+        effect('town/fire.gfx', 2, 4)],
     });
-    expect(kinds.map(({ path }) => path)).toEqual(['town/fire.gfx']);
     // The same coordinates as in the files of effects.
-    expect(kinds[0].places.map(({ pos }) => pos)).toEqual([[1, 2, 3], [2, 2, 3]]);
+    expect(kinds.map(({ path, time, places }) => [path, time, places.map(({ pos }) => pos)])).toEqual([
+      ['town/fire.gfx', 2, [[1, 2, 3], [4, 2, 3]]], ['town/fire.gfx', 0, [[2, 2, 3]]], ['lamp.gfx', 1, [[3, 2, 3]]],
+    ]);
   });
 });
