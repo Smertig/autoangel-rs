@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-31-maps-composite-fog',
+    date: '2026-12-31',
+    scope: 'maps',
+    title: 'Fog of newer clients on maps',
+    body: 'Where a map has it, fog changes its color and density as you look up or down, as in the game.',
+  },
+  {
     id: '2026-12-31-maps-new-clients',
     date: '2026-12-31',
     scope: 'maps',

@@ -78,6 +78,26 @@ describe('Daylight', () => {
     [0, 0, day].forEach((part, i) => expect(sunlight.value.toArray()[i]).toBeCloseTo(part));
   });
 
+  it('mixes in the fog of newer clients while the zone changes', () => {
+    const [plain, foggy] = [zone(0, 100), zone(200, 100, { transition_ms: 200 })];
+    foggy.day.fog.density = 0.5;
+    foggy.day.composite_fog = {
+      bottom: 100, top: 300, density_up: 1, density_down: 2, color_down: 0xffff0000,
+      opacity_up: 3, opacity_down: 4, horizon_power: 5, down_power: 6,
+    };
+    const light = new Daylight(THREE, [plain, foggy]);
+    const fog = () => light.uniforms.zoneFog.value.map((part) => part.toArray());
+    light.update([0, 0, -50], 0.016);
+    expect(fog()).toEqual([[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+    light.update([150, 0, -50], 0.1);
+    expect(fog()[0]).toEqual([1, 0, 0, 0.5]);
+    expect(fog().slice(1)).toEqual([[1, 2.5, 5, 6], [3, 4.5, 300, 0.0025]]);
+    light.update([150, 0, -50], 0.1);
+    expect(fog()).toEqual([[1, 0, 0, 1], [1, 2.5, 5, 6], [3, 4.5, 300, 0.0025]]);
+    light.update([0, 0, -50], 0.1);
+    expect(fog()[0]).toEqual([1, 0, 0, expect.closeTo(0.9)]);
+  });
+
   it('turns into the night at once when motion is reduced', () => {
     const light = new Daylight(THREE, [zone(0, 100)], true);
     light.night = 1;

@@ -1,6 +1,8 @@
 import type * as ThreeModule from 'three';
 import { WASH_SHADER } from './wash-shader';
 import { PALETTES, RAMP_STOPS, type Theme } from './relief';
+import { withZoneFog } from './zone-fog';
+import type { LightUniforms } from './zones';
 
 /** Layers of a square: with masks and light they take all 16 textures a shader may use. */
 export const MAX_LAYERS = 12;
@@ -119,13 +121,15 @@ export function createTerrainMaterial(
   THREE: typeof ThreeModule,
   sun: ThreeModule.Vector3,
   pixelRatio: number,
+  zoneFog: LightUniforms['zoneFog'],
 ): ThreeModule.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    vertexShader,
-    fragmentShader,
+    vertexShader: withZoneFog(vertexShader),
+    fragmentShader: withZoneFog(fragmentShader),
     fog: true,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      zoneFog,
       ramp: { value: [] },
       stops: { value: RAMP_STOPS },
       heightRange: { value: new THREE.Vector2(0, 1) },

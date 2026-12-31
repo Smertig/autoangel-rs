@@ -1,15 +1,16 @@
 import type * as ThreeModule from 'three';
+import { withZoneFog } from './zone-fog';
 import type { LightUniforms } from './zones';
 
 type Shader = ThreeModule.WebGLProgramParametersWithUniforms;
 
 /**
  * Light a textured material as the game does: by what is baked into vertex colors, of the day and of the
- * night, when the material has them, or by the zone of the map around the camera.
+ * night, when the material has them, or by the zone of the map around the camera. Fog is that of the zone.
  */
 export function lightByZone(shader: Shader, light: LightUniforms, /** The brightest light. */ limit: number): void {
   Object.assign(shader.uniforms, light);
-  shader.vertexShader = shader.vertexShader
+  shader.vertexShader = withZoneFog(shader.vertexShader)
     .replace('#include <common>', `#include <common>
       #ifdef USE_COLOR
         attribute vec3 nightColor;
@@ -19,7 +20,7 @@ export function lightByZone(shader: Shader, light: LightUniforms, /** The bright
       #ifdef USE_COLOR
         vColor.rgb = mix(vColor.rgb, nightColor, night);
       #endif`);
-  shader.fragmentShader = shader.fragmentShader
+  shader.fragmentShader = withZoneFog(shader.fragmentShader)
     .replace('#include <common>', `#include <common>
       uniform vec3 ambient;
       uniform vec3 sunlight;

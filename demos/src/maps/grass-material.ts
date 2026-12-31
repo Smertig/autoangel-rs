@@ -1,6 +1,7 @@
 import type * as ThreeModule from 'three';
 import { GROUND_LIGHT_SHADER } from './terrain-material';
 import { SWAY_FRAMES } from './wind';
+import { withZoneFog } from './zone-fog';
 
 /** Texels more transparent than this are holes, as in the game. */
 const ALPHA_TEST = 84 / 255;
@@ -79,12 +80,14 @@ export function createGrassMaterial(
   own: GrassUniforms,
   ground: Record<string, ThreeModule.IUniform>,
 ): ThreeModule.ShaderMaterial {
-  const { fogColor, fogNear, fogFar, lightMap, lightBorder, withNight, night, square, textured } = ground;
+  const { fogColor, fogNear, fogFar, zoneFog, lightMap, lightBorder, withNight, night, square, textured } = ground;
   return new THREE.ShaderMaterial({
-    vertexShader,
-    fragmentShader,
+    vertexShader: withZoneFog(vertexShader),
+    fragmentShader: withZoneFog(fragmentShader),
     fog: true,
     side: THREE.DoubleSide,
-    uniforms: { fogColor, fogNear, fogFar, lightMap, lightBorder, withNight, night, square, textured, ...own },
+    uniforms: {
+      fogColor, fogNear, fogFar, zoneFog, lightMap, lightBorder, withNight, night, square, textured, ...own,
+    },
   });
 }

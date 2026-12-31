@@ -11,6 +11,8 @@ export interface LightUniforms {
   haze: ThreeModule.IUniform<ThreeModule.Color>;
   /** From 0 by day to 1 at night. What is baked for both is blended by it. */
   night: ThreeModule.IUniform<number>;
+  /** Fog of newer clients; `zone-fog.ts` tells what is where. */
+  zoneFog: ThreeModule.IUniform<ThreeModule.Vector4[]>;
 }
 
 /** Zones around a point in the game's coordinates: the default one and the one that the game shows. */
@@ -28,11 +30,38 @@ function rgb(color: number): Vec3 {
 /** What the light of the sun turns into while it sets. */
 const SUNSET: Vec3 = [1, 0.5, 0];
 
-/** Three colors, then where the fog starts and ends. */
-function lookValues({ ambient, light, sun_power: power, fog }: ZoneLook): number[] {
+/** Values of `zoneFog`. The game adds the halves itself. */
+function compositeFogValues({ fog, composite_fog: more }: ZoneLook): number[] {
+  if (!more) return Array(12).fill(0);
+  return [
+    ...rgb(more.color_down), 1,
+    more.density_up, more.density_down + 0.5, more.horizon_power, more.down_power,
+    more.opacity_up, more.opacity_down + 0.5,
+    more.top, more.top > more.bottom ? fog.density / (more.top - more.bottom) : 0,
+  ];
+}
+
+/** Where `zoneFog` starts in the values of a look, and where the share of that fog is. */
+const FOG_VALUES = 11;
+const FOG_SHARE = FOG_VALUES + 3;
+
+/** Without that fog a look takes it from the other one, for only its share to change between them. */
+function withFogOf(look: number[], other: number[]): number[] {
+  if (look[FOG_SHARE] > 0) return look;
+  return other.map((value, i) => (i < FOG_VALUES ? look[i] : i === FOG_SHARE ? 0 : value));
+}
+
+function withFogsOf(values: Values, { day, night }: Values): Values {
+  return { day: withFogOf(values.day, day), night: withFogOf(values.night, night) };
+}
+
+/** Three colors, then where the fog starts and ends, then `zoneFog`. */
+function lookValues(look: ZoneLook): number[] {
+  const { ambient, light, sun_power: power, fog } = look;
   return [
     ...rgb(ambient), ...rgb(light).map((part) => part * power), ...rgb(fog.color),
     fog.start, Math.max(fog.start + 1, fog.end),
+    ...compositeFogValues(look),
   ];
 }
 
@@ -73,6 +102,7 @@ export class Daylight {
       toSun: { value: new THREE.Vector3(-0.64, 0.78, -0.42).normalize() },
       haze: { value: new THREE.Color(0.66, 0.77, 0.84) },
       night: { value: 0 },
+      zoneFog: { value: [0, 1, 2].map(() => new THREE.Vector4()) },
     };
   }
 
@@ -89,7 +119,8 @@ export class Daylight {
     if (base) this.uniforms.toSun.value.set(-base.light_dir[0], -base.light_dir[1], base.light_dir[2]);
     if (shown && shown !== this.zone) {
       const to = { day: lookValues(shown.day), night: lookValues(shown.night) };
-      if (this.values) this.change = { from: this.values, to, done: 0 };
+      const from = this.values;
+      if (from) this.change = { from: withFogsOf(from, to), to: withFogsOf(to, from), done: 0 };
       else this.values = to;
       this.zone = shown;
     }
@@ -108,12 +139,13 @@ export class Daylight {
   }
 
   private apply({ day, night }: Values, share: number): void {
-    const { ambient, sunlight, haze } = this.uniforms;
+    const { ambient, sunlight, haze, zoneFog } = this.uniforms;
     const values = mix(day, night, share);
     // As in the game: the sun sets until the middle of the change, then its light turns into the moon's.
     const sun = cap(mix(day.slice(3, 6), SUNSET, share));
     values.splice(3, 3, ...mix(sun, cap(night.slice(3, 6)), Math.max(0, share * 2 - 1)));
     [ambient, sunlight, haze].forEach(({ value }, i) => value.fromArray(values, i * 3));
     this.fog = { start: values[9], end: values[10] };
+    zoneFog.value.forEach((part, i) => part.fromArray(values, FOG_VALUES + i * 4));
   }
 }

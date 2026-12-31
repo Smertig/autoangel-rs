@@ -173,10 +173,11 @@ export class MapWorld {
     light.position.copy(sun);
     this.scene.add(light, new THREE.HemisphereLight('#f3efe0', '#7d8a80', 2));
 
-    this.terrainMaterial = createTerrainMaterial(THREE, sun, pixelRatio);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.daylight = new Daylight(THREE, map.zones, reducedMotion);
+    this.terrainMaterial = createTerrainMaterial(THREE, sun, pixelRatio, this.daylight.uniforms.zoneFog);
 
     v.scene = this.scene;
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const requestRender = () => v.requestRender();
     this.camera = new MapCamera(THREE, {
       map, reducedMotion, requestRender,
@@ -189,7 +190,6 @@ export class MapWorld {
     );
     this.fades = new Fades(reducedMotion);
     this.backdrop = new Backdrop(THREE, map, this.terrainMaterial, this.scene);
-    this.daylight = new Daylight(THREE, map.zones, reducedMotion);
     this.water = new Water(THREE, this.terrainMaterial, this.daylight.uniforms, this.fades);
     this.addWater();
     this.sky = new Sky(THREE, () => v.requestRender());
@@ -551,6 +551,7 @@ export class MapWorld {
     // The game's camera is always near the ground. From higher up its fog would hide what is below.
     fog.near = lerp(daylight.fog.start + 4 * height, 900 + focusDistance * 2, paper);
     fog.far = lerp(daylight.fog.end + 8 * height, 4500 + focusDistance * 4, paper);
+    daylight.uniforms.zoneFog.value[0].w *= 1 - paper;
     const { r, g, b } = daylight.uniforms.haze.value;
     fog.color.setRGB(r, g, b, this.THREE.SRGBColorSpace).lerp(this.mist, paper);
     const { zone, uniforms: { night } } = daylight;
