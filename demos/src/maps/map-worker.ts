@@ -14,6 +14,7 @@ import { groupModels } from './model-kinds';
 import { packMasks } from './ground-masks';
 import { mergeBuildings } from './merge-buildings';
 import { placeRelief } from './relief';
+import { stackImages } from './stack-images';
 import { buildTree, groupTrees } from './tree-models';
 import { mergeWater, type WaterRect } from './water-rects';
 import type { BuildingInfo, EffectKind, GrassPatch, GroundData, LoadProgress, MapOverview, ModelKind, TerrainBlockData, TreeKind, WorkerRequest } from './worker-protocol';
@@ -298,19 +299,35 @@ class MapReader {
     }
   }
 
-  /** Textures of a mask area, by its place in the whole terrain. */
-  async ground(row: number, col: number): Promise<GroundData> {
-    const { block_cols, sub_terrain_blocks, mask_blocks, sub_terrain_names, textures } = this.terrain;
+  /** The sub-terrain that a mask area is on, and the index of the area there. */
+  private maskArea(row: number, col: number): { name: string; index: number } {
+    const { block_cols, sub_terrain_blocks, mask_blocks, sub_terrain_names } = this.terrain;
     const side = sub_terrain_blocks / mask_blocks;
     const subTerrain = Math.floor(row / side) * (block_cols / sub_terrain_blocks) + Math.floor(col / side);
-    const index = (row % side) * side + (col % side);
-    const name = sub_terrain_names[subTerrain];
+    return { name: sub_terrain_names[subTerrain], index: (row % side) * side + (col % side) };
+  }
 
-    const [masks, lightMaps] = await Promise.all([
+  /** Light on a mask area by day with that at night below; null unless there are both. */
+  async lights(row: number, col: number): Promise<GroundData['light']> {
+    const [day, night] = await Promise.all([this.light(row, col, 't2lm'), this.light(row, col, 't2lm1')]);
+    return day && night && stackImages(day, night);
+  }
+
+  private async light(row: number, col: number, extension: 't2lm' | 't2lm1'): Promise<GroundData['light']> {
+    const { name, index } = this.maskArea(row, col);
+    const file = `${name}.${extension}`;
+    if (!this.files.has(file)) return null;
+    const maps = await this.file(this.lightMaps, file, (data) => this.wasm.GroundLightMaps.open(data));
+    return (maps.read(index) ?? null) as GroundData['light'];
+  }
+
+  /** Textures of a mask area, by its place in the whole terrain. */
+  async ground(row: number, col: number): Promise<GroundData> {
+    const { textures } = this.terrain;
+    const { name, index } = this.maskArea(row, col);
+    const [masks, light] = await Promise.all([
       this.file(this.masks, `${name}.t2mk`, (data) => this.wasm.GroundMasks.open(data)),
-      this.files.has(`${name}.t2lm`)
-        ? this.file(this.lightMaps, `${name}.t2lm`, (data) => this.wasm.GroundLightMaps.open(data))
-        : null,
+      this.light(row, col, 't2lm'),
     ]);
     const area = masks.read(index);
     const layers = area.layers.map((l) => ({
@@ -320,7 +337,7 @@ class MapReader {
     }));
     const packed = packMasks(layers.slice(1).map((_, i) => area.mask(i + 1)));
     area.free();
-    return { layers, ...packed, light: (lightMaps?.read(index) ?? null) as GroundData['light'] };
+    return { layers, ...packed, light };
   }
 
   private subTerrain(index: number, onFraction?: OnFraction): Promise<Blocks> {
@@ -407,10 +424,17 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
       if (result.light) transfer.push(result.light.buffer);
       return { result, transfer };
     }
+    case 'lights': {
+      if (!opened) throw new Error('No map is open');
+      const reader = await opened;
+      const result = await reader.lights(request.row, request.col);
+      onProgress({ step: 'Ground', fraction: null, bytes: reader.bytesRead });
+      return { result, transfer: result ? [result.buffer] : [] };
+    }
     case 'buildings': {
       const result = mergeBuildings(request.models, (data) => wasm.parseBmd(data));
       const transfer = result.parts.flatMap((p) => [
-        p.positions.buffer, p.normals.buffer, p.uvs.buffer, p.colors.buffer, p.indices.buffer,
+        p.positions.buffer, p.normals.buffer, p.uvs.buffer, p.colors.buffer, p.nightColors.buffer, p.indices.buffer,
       ]);
       return { result, transfer };
     }

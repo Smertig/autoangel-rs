@@ -120,7 +120,7 @@ export interface GroundData {
   maskSize: number;
   /** RGBA images: a channel holds the opacity of a layer, starting from the second one. */
   masks: Array<Uint8Array<ArrayBuffer>>;
-  /** DDS image; null when the map has none. */
+  /** DDS image of the light by day; null when the map has none. */
   light: Uint8Array<ArrayBuffer> | null;
 }
 
@@ -132,6 +132,8 @@ export interface MergedPart {
   uvs: Float32Array<ArrayBuffer>;
   /** RGB of the baked daylight, half as bright as it is. */
   colors: Uint8Array<ArrayBuffer>;
+  /** The same at night. */
+  nightColors: Uint8Array<ArrayBuffer>;
   indices: Uint32Array<ArrayBuffer>;
   /** Which building the triangles belong to, by the first triangle, ascending. */
   owners: Array<{ firstTriangle: number; id: number }>;
@@ -188,6 +190,8 @@ export type WorkerRequest =
   | { type: 'grass'; row: number; col: number }
   /** Row and column of a square of `groundBlocks` × `groundBlocks` blocks. */
   | { type: 'ground'; row: number; col: number }
+  /** Light on the same square as one DDS image: at the top by day, at the bottom at night. */
+  | { type: 'lights'; row: number; col: number }
   | { type: 'buildings'; models: BuildingModel[] }
   /** Contents of an `.spt` file. */
   | { type: 'tree'; data: Uint8Array };

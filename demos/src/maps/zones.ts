@@ -1,5 +1,5 @@
 import type * as ThreeModule from 'three';
-import type { Zone } from 'autoangel';
+import type { Zone, ZoneLook } from 'autoangel';
 import type { Vec3 } from './worker-protocol';
 
 /** Light of the current zone, for materials. Colors are in the space of the screen, as the game computes with them. */
@@ -9,6 +9,8 @@ export interface LightUniforms {
   /** Towards the sun in scene space; zero when it doesn't shine. */
   toSun: ThreeModule.IUniform<ThreeModule.Vector3>;
   haze: ThreeModule.IUniform<ThreeModule.Color>;
+  /** From 0 by day to 1 at night. What is baked for both is blended by it. */
+  night: ThreeModule.IUniform<number>;
 }
 
 /** Zones around a point in the game's coordinates: the default one and the one that the game shows. */
@@ -23,12 +25,29 @@ function rgb(color: number): Vec3 {
   return [16, 8, 0].map((shift) => ((color >> shift) & 255) / 255) as Vec3;
 }
 
-/** Everything that changes gradually: three colors, then where the fog starts and ends. */
-function dayValues({ day }: Zone): number[] {
+/** What the light of the sun turns into while it sets. */
+const SUNSET: Vec3 = [1, 0.5, 0];
+
+/** Three colors, then where the fog starts and ends. */
+function lookValues({ ambient, light, sun_power: power, fog }: ZoneLook): number[] {
   return [
-    ...rgb(day.ambient), ...rgb(day.light).map((part) => part * day.sun_power), ...rgb(day.fog.color),
-    day.fog.start, Math.max(day.fog.start + 1, day.fog.end),
+    ...rgb(ambient), ...rgb(light).map((part) => part * power), ...rgb(fog.color),
+    fog.start, Math.max(fog.start + 1, fog.end),
   ];
+}
+
+/** The game keeps the light of the sun as a color, whatever its power is. */
+function cap(color: number[]): number[] {
+  return color.map((part) => Math.min(1, part));
+}
+
+function mix(from: number[], to: number[], share: number): number[] {
+  return from.map((value, i) => value + (to[i] - value) * share);
+}
+
+interface Values {
+  day: number[];
+  night: number[];
 }
 
 /** Light and fog around the camera: each zone of a map has its own, and they change gradually. */
@@ -37,20 +56,28 @@ export class Daylight {
   fog = { start: 0, end: 1 };
   /** The last one that the camera was in. */
   zone: Zone | null = null;
-  private values: number[] = [];
-  private change: { from: number[]; to: number[]; done: number } | null = null;
+  /** From 0 by day to 1 at night; the light gets there in the time in which zones change. */
+  night = 0;
+  private values: Values | null = null;
+  private change: { from: Values; to: Values; done: number } | null = null;
 
-  constructor(THREE: typeof ThreeModule, private readonly zones: Zone[]) {
+  constructor(
+    THREE: typeof ThreeModule,
+    private readonly zones: Zone[],
+    /** Whether the night comes at once. */
+    private readonly instant = false,
+  ) {
     this.uniforms = {
       ambient: { value: new THREE.Color(0.55, 0.55, 0.55) },
       sunlight: { value: new THREE.Color(0.7, 0.7, 0.65) },
       toSun: { value: new THREE.Vector3(-0.64, 0.78, -0.42).normalize() },
       haze: { value: new THREE.Color(0.66, 0.77, 0.84) },
+      night: { value: 0 },
     };
   }
 
   get active(): boolean {
-    return this.change !== null;
+    return this.change !== null || this.uniforms.night.value !== this.night;
   }
 
   /** `eye` is in scene space. Called before each frame. */
@@ -61,25 +88,32 @@ export class Daylight {
     // The game takes the direction of light only from default zones.
     if (base) this.uniforms.toSun.value.set(-base.light_dir[0], -base.light_dir[1], base.light_dir[2]);
     if (shown && shown !== this.zone) {
-      const to = dayValues(shown);
-      if (this.zone) this.change = { from: this.values, to, done: 0 };
-      else this.apply(to);
+      const to = { day: lookValues(shown.day), night: lookValues(shown.night) };
+      if (this.values) this.change = { from: this.values, to, done: 0 };
+      else this.values = to;
       this.zone = shown;
     }
-    if (!this.change) return;
-    const { from, to } = this.change;
     // The time since the last frame is long when nothing moved before.
-    const done = this.change.done += Math.min(0.1, seconds) * 1000 / Math.max(1, this.zone!.transition_ms);
-    this.apply(done < 1 ? from.map((value, i) => value + (to[i] - value) * done) : to);
-    if (done >= 1) this.change = null;
+    const step = Math.min(0.1, seconds) * 1000 / Math.max(1, this.zone?.transition_ms ?? 0);
+    const { night } = this.uniforms;
+    const left = this.night - night.value;
+    night.value += this.instant ? left : Math.max(-step, Math.min(step, left));
+    if (this.change) {
+      const { from, to } = this.change;
+      const done = this.change.done = Math.min(1, this.change.done + step);
+      this.values = { day: mix(from.day, to.day, done), night: mix(from.night, to.night, done) };
+      if (done === 1) this.change = null;
+    }
+    if (this.values) this.apply(this.values, night.value);
   }
 
-  private apply(values: number[]): void {
-    this.values = values;
+  private apply({ day, night }: Values, share: number): void {
     const { ambient, sunlight, haze } = this.uniforms;
-    // The game keeps the light of the sun as a color, whatever its power is.
-    const colors = values.slice(0, 9).map((part) => Math.min(1, part));
-    [ambient, sunlight, haze].forEach(({ value }, i) => value.fromArray(colors, i * 3));
+    const values = mix(day, night, share);
+    // As in the game: the sun sets until the middle of the change, then its light turns into the moon's.
+    const sun = cap(mix(day.slice(3, 6), SUNSET, share));
+    values.splice(3, 3, ...mix(sun, cap(night.slice(3, 6)), Math.max(0, share * 2 - 1)));
+    [ambient, sunlight, haze].forEach(({ value }, i) => value.fromArray(values, i * 3));
     this.fog = { start: values[9], end: values[10] };
   }
 }

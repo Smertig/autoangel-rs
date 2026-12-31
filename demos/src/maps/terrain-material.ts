@@ -5,6 +5,24 @@ import { PALETTES, RAMP_STOPS, type Theme } from './relief';
 /** Layers of a square: with masks and light they take all 16 textures a shader may use. */
 export const MAX_LAYERS = 12;
 
+/** GLSL of the baked light on a square of the ground. */
+export const GROUND_LIGHT_SHADER = `
+  uniform sampler2D lightMap;
+  /** Whether the light of the night is there too, below that of the day. */
+  uniform bool withNight;
+  /** From 0 by day to 1 at night. */
+  uniform float night;
+  /** Left and top sides of the square that masks and light cover, and its size. */
+  uniform vec3 square;
+  vec3 groundLight(vec2 area) {
+    if (!withNight) return texture2D(lightMap, area).rgb * 2.0;
+    // Half a texel keeps them from mixing at the border.
+    float margin = 0.5 / float(textureSize(lightMap, 0).x);
+    vec2 day = vec2(area.x, clamp(area.y, margin, 1.0 - margin) * 0.5);
+    return mix(texture2D(lightMap, day), texture2D(lightMap, day + vec2(0.0, 0.5)), night).rgb * 2.0;
+  }
+`;
+
 /** Blend the layers bottom up. Samplers in arrays can only be indexed by constants. */
 export function groundLayerCode(projections: number[]): string {
   const planes = ['vec2(-vWorld.z, vWorld.y)', 'vec2(vWorld.x, -vWorld.z)', 'vec2(vWorld.x, vWorld.y)'];
@@ -47,12 +65,10 @@ const fragmentShader = /* glsl */ `
     #if MASKS > 0
       uniform sampler2D masks[MASKS];
     #endif
-    uniform sampler2D lightMap;
     /** How much of the textures is visible while they fade in. */
     uniform float shown;
     ${WASH_SHADER}
-    /** Left and top sides of the square that masks and light cover, and its size. */
-    uniform vec3 square;
+    ${GROUND_LIGHT_SHADER}
   #endif
   varying vec3 vWorld;
   varying vec3 vNormalWorld;
@@ -83,7 +99,7 @@ const fragmentShader = /* glsl */ `
       // The game's colors are already in the space of the screen.
       vec2 area = (vWorld.xz - square.xy) / square.z;
       // ground layers
-      ground *= texture2D(lightMap, area).rgb * 2.0;
+      ground *= groundLight(area);
       float wet = shown > 0.0 && shown < 1.0 ? wash(vWorld, shown) : shown;
       // The drawn map shows through where detailed ground ends.
       float away = distance(vWorld.xz, textured.xy) / textured.z;

@@ -48,6 +48,7 @@ export interface MapSource {
   water(): Promise<WaterRect[]>;
   terrainBlock(row: number, col: number): Promise<TerrainBlockData>;
   ground(row: number, col: number): Promise<GroundData>;
+  lights(row: number, col: number): Promise<GroundData['light']>;
   grass(row: number, col: number): Promise<GrassPatch[]>;
   mergeBuildings(models: BuildingModel[]): Promise<MergedBuildings>;
   growTree(data: Uint8Array): Promise<TreeData>;
@@ -143,6 +144,7 @@ export class MapWorld {
   private effects: Effects | null = null;
   private models: Models | null = null;
   private archiveBytes = 0;
+  private night = 0;
   private streamed: ThreeModule.Vector2 | null = null;
   private disposed = false;
 
@@ -187,7 +189,7 @@ export class MapWorld {
     );
     this.fades = new Fades(reducedMotion);
     this.backdrop = new Backdrop(THREE, map, this.terrainMaterial, this.scene);
-    this.daylight = new Daylight(THREE, map.zones);
+    this.daylight = new Daylight(THREE, map.zones, reducedMotion);
     this.water = new Water(THREE, this.terrainMaterial, this.daylight.uniforms, this.fades);
     this.addWater();
     this.sky = new Sky(THREE, () => v.requestRender());
@@ -208,7 +210,9 @@ export class MapWorld {
       width: map.width,
       length: map.length,
       fades: this.fades,
+      night: this.daylight.uniforms.night,
       load: (row, col) => source.ground(row, col),
+      loadLights: (row, col) => source.lights(row, col),
       onLoad: () => v.requestRender(),
     });
     this.terrain = new BlockStreamer<TerrainMesh>({
@@ -401,6 +405,18 @@ export class MapWorld {
     this.viewer.requestRender();
   }
 
+  /** Whether the night waits for its light to load. */
+  get nightLoading(): boolean {
+    return this.night > 0 && this.daylight.night === 0;
+  }
+
+  /** From 0 by day to 1 at night; everything gets there gradually from where it is. */
+  setNight(night: number): void {
+    this.night = night;
+    this.ground.setNight(night > 0);
+    this.viewer.requestRender();
+  }
+
   /** A view of the most built-up part of the map. */
   home(): CameraView {
     const center = findCenter(this.options.map.buildings) ?? [0, 0, 0];
@@ -536,6 +552,7 @@ export class MapWorld {
     const { r, g, b } = daylight.uniforms.haze.value;
     fog.color.setRGB(r, g, b, this.THREE.SRGBColorSpace).lerp(this.mist, paper);
     this.sky.update(daylight.zone, paper, lastDt);
+    if (!this.nightLoading || this.ground.pending === 0) daylight.night = this.night;
   }
 
   private addWater(): void {
@@ -614,6 +631,7 @@ export class MapWorld {
       geometry.setAttribute('normal', new THREE.BufferAttribute(part.normals, 3));
       geometry.setAttribute('uv', new THREE.BufferAttribute(part.uvs, 2));
       geometry.setAttribute('color', new THREE.BufferAttribute(part.colors, 3, true));
+      geometry.setAttribute('nightColor', new THREE.BufferAttribute(part.nightColors, 3, true));
       geometry.setIndex(new THREE.BufferAttribute(part.indices, 1));
       const mesh = new THREE.Mesh(geometry, materials.acquire(part.texture) as ThreeModule.Material);
       mesh.userData.owners = part.owners;
