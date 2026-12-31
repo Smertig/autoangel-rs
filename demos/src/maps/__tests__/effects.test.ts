@@ -40,12 +40,13 @@ function assetsWith(texture: { dispose: () => void }, element: Record<string, un
 }
 
 /** Effects of one file, seen from the origin towards the game's +Z. */
-function setup(places: EffectPlace[], { element = {}, path = 'Fire.gfx' } = {}) {
+function setup(places: EffectPlace[], { element = {}, path = 'Fire.gfx', time = 2 } = {}) {
   const texture = { dispose: vi.fn() };
   vi.mocked(preloadGfxGraph).mockResolvedValue(assetsWith(texture, element));
   const space = new GameSpace(THREE);
+  const night = { value: 0 };
   const effects = new Effects(THREE, {
-    space, kinds: [{ path, places }], wasm: {} as AutoangelModule, pkg, onChange: () => {},
+    space, night, kinds: [{ path, time, places }], wasm: {} as AutoangelModule, pkg, onChange: () => {},
   });
   const camera = new THREE.PerspectiveCamera(48, 1, 1, 1000);
   const drawn: Array<[THREE.Scene, THREE.Camera]> = [];
@@ -72,7 +73,7 @@ function setup(places: EffectPlace[], { element = {}, path = 'Fire.gfx' } = {}) 
     });
     return found;
   };
-  return { effects, camera, texture, play };
+  return { effects, camera, texture, night, play };
 }
 
 describe('Effects', () => {
@@ -140,6 +141,28 @@ describe('Effects', () => {
       expect(textures[1].dispose).not.toHaveBeenCalled();
       visit(1000);
       for (const { dispose } of textures) expect(dispose).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([['day', 0, 0.4, 0.6], ['night', 1, 0.6, 0.4]])(
+    'plays effects of the %s only in its half of the change', async (_, time, on, off) => {
+      const { texture, night, play } = setup([place(0, 0, 20)], { time });
+      night.value = off;
+      play(4);
+      await settle();
+      vi.mocked(preloadGfxGraph).mockClear();
+      expect(play()).toEqual([]);
+      expect(preloadGfxGraph).not.toHaveBeenCalled();
+      night.value = on;
+      play();
+      await settle();
+      expect(play().length).toBeGreaterThan(0);
+      texture.dispose.mockClear();
+      night.value = off;
+      // It fades out first.
+      expect(play(0.5).length).toBeGreaterThan(0);
+      expect(play(3)).toEqual([]);
+      expect(texture.dispose).toHaveBeenCalledTimes(1);
     },
   );
 

@@ -42,11 +42,11 @@ export class NearFiles<K extends Kind, F> {
     return this.loading;
   }
 
-  /** Open and close files as the camera needs; returns those that are ready. */
-  update(eye: Point): F[] {
+  /** Open and close files as the camera needs; returns those that are ready. Only `wanted` ones are opened. */
+  update(eye: Point, wanted: (kind: K) => boolean = () => true): F[] {
     const ready: F[] = [];
     for (const kind of this.options.kinds) {
-      if (!kind.places.some((place) => distanceTo(place, eye) < VIEW_DISTANCE)) {
+      if (!wanted(kind) || !kind.places.some((place) => distanceTo(place, eye) < VIEW_DISTANCE)) {
         this.close(kind);
         continue;
       }

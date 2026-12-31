@@ -340,7 +340,8 @@ export class MapWorld {
       onChange: () => v.requestRender(),
     });
     this.effects = new Effects(THREE, {
-      space: this.space, kinds: map.effects, wasm, pkg, onChange: () => v.requestRender(),
+      space: this.space, night: this.daylight.uniforms.night, kinds: map.effects, wasm, pkg,
+      onChange: () => v.requestRender(),
     });
     this.models = new Models(THREE, {
       scene: this.scene, space: this.space, light: this.daylight.uniforms, kinds: map.models, wasm, pkg,
@@ -405,7 +406,7 @@ export class MapWorld {
     this.viewer.requestRender();
   }
 
-  /** Whether the night waits for its light to load. */
+  /** Whether the night waits for its light and sky to load. */
   get nightLoading(): boolean {
     return this.night > 0 && this.daylight.night === 0;
   }
@@ -414,6 +415,7 @@ export class MapWorld {
   setNight(night: number): void {
     this.night = night;
     this.ground.setNight(night > 0);
+    this.sky.night = night > 0;
     this.viewer.requestRender();
   }
 
@@ -551,8 +553,12 @@ export class MapWorld {
     fog.far = lerp(daylight.fog.end + 8 * height, 4500 + focusDistance * 4, paper);
     const { r, g, b } = daylight.uniforms.haze.value;
     fog.color.setRGB(r, g, b, this.THREE.SRGBColorSpace).lerp(this.mist, paper);
-    this.sky.update(daylight.zone, paper, lastDt);
-    if (!this.nightLoading || this.ground.pending === 0) daylight.night = this.night;
+    const { zone, uniforms: { night } } = daylight;
+    this.sky.update(
+      zone && { day: zone.day.sky_paths, night: zone.night.sky_paths, transition_ms: zone.transition_ms },
+      night.value, paper, lastDt,
+    );
+    if (!this.nightLoading || this.ground.pending + this.sky.pending === 0) daylight.night = this.night;
   }
 
   private addWater(): void {
