@@ -4,6 +4,7 @@ import { PALETTES, type Theme } from './relief';
 import type { TextureLoader } from './texture-loader';
 import { WASH_SHADER } from './wash-shader';
 import type { WaterRect } from './water-rects';
+import { withZoneFog } from './zone-fog';
 import type { LightUniforms } from './zones';
 
 const RIPPLES = 'textures/water/waternormal/water_normal00.dds';
@@ -179,8 +180,8 @@ export class Water {
   private createMaterial(stencil: ThreeModule.ShaderMaterialParameters): ThreeModule.ShaderMaterial {
     const { THREE, uniforms } = this;
     return new THREE.ShaderMaterial({
-      vertexShader,
-      fragmentShader,
+      vertexShader: withZoneFog(vertexShader),
+      fragmentShader: withZoneFog(fragmentShader),
       uniforms,
       fog: true,
       side: THREE.DoubleSide,

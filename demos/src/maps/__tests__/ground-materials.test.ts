@@ -27,7 +27,7 @@ function setup(
   });
   const onLoad = vi.fn();
   const ground = new GroundMaterials(THREE, {
-    base: createTerrainMaterial(THREE, new THREE.Vector3(0, 1, 0), 1),
+    base: createTerrainMaterial(THREE, new THREE.Vector3(0, 1, 0), 1, { value: [] }),
     groundBlocks: 4, blockSize: 64, width: 1024, length: 1024, fades: new Fades(true),
     night: { value: 0 }, load, loadLights, onLoad,
   });
