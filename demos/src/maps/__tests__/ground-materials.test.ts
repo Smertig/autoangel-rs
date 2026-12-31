@@ -12,6 +12,7 @@ const square = (...textures: string[]): GroundData => ({
   maskSize: 1,
   masks: textures.length > 1 ? [new Uint8Array(4)] : [],
   light: null,
+  lightBorder: 0,
 });
 
 function setup(

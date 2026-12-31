@@ -14,10 +14,14 @@ export const GROUND_LIGHT_SHADER = `
   uniform float night;
   /** Left and top sides of the square that masks and light cover, and its size. */
   uniform vec3 square;
+  /** Pixels on each side of the light that belong to neighboring squares. */
+  uniform float lightBorder;
   vec3 groundLight(vec2 area) {
+    float width = float(textureSize(lightMap, 0).x);
+    area = mix(vec2(lightBorder), vec2(width - lightBorder), area) / width;
     if (!withNight) return texture2D(lightMap, area).rgb * 2.0;
     // Half a texel keeps them from mixing at the border.
-    float margin = 0.5 / float(textureSize(lightMap, 0).x);
+    float margin = 0.5 / width;
     vec2 day = vec2(area.x, clamp(area.y, margin, 1.0 - margin) * 0.5);
     return mix(texture2D(lightMap, day), texture2D(lightMap, day + vec2(0.0, 0.5)), night).rgb * 2.0;
   }
