@@ -32,12 +32,17 @@ export const GROUND_LIGHT_SHADER = `
 /** Blend the layers bottom up. Samplers in arrays can only be indexed by constants. */
 export function groundLayerCode(projections: number[]): string {
   const planes = ['vec2(-vWorld.z, vWorld.y)', 'vec2(vWorld.x, -vWorld.z)', 'vec2(vWorld.x, vWorld.y)'];
-  return projections.map((projection, i) => {
-    const color = `texture2D(layerMaps[${i}], ${planes[projection]} * layerScales[${i}]).rgb`;
+  // How much of each plane the side of the ground faces, as in the game.
+  const facing = `vec3 facing = pow(abs(normal), vec3(10.0));
+    facing /= facing.x + facing.y + facing.z;`;
+  const layers = projections.map((projection, i) => {
+    const [x, y, z] = planes.map((plane) => `texture2D(layerMaps[${i}], ${plane} * layerScales[${i}]).rgb`);
+    const color = [x, y, z][projection] ?? `(${x} * facing.x + ${y} * facing.y + ${z} * facing.z)`;
     if (i === 0) return `vec3 ground = ${color};`;
     const mask = `texture2D(masks[${(i - 1) >> 2}], area).${'rgba'[(i - 1) % 4]}`;
     return `ground = mix(ground, ${color}, ${mask});`;
-  }).join('\n    ');
+  });
+  return [facing, ...layers].join('\n    ');
 }
 
 const vertexShader = /* glsl */ `

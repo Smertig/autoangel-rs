@@ -56,6 +56,20 @@ describe('GroundMaterials', () => {
     expect(material.fragmentShader).toContain('ground = mix(');
   });
 
+  it('projects a texture on all planes where the map says so', async () => {
+    const all = square('a');
+    all.layers[0].projection = 3;
+    const { ground, loader } = setup(async () => all);
+    ground.start(loader);
+    const { fragmentShader } = await vi.waitFor(() => {
+      const material = ground.acquire(0, 0) as THREE.ShaderMaterial;
+      expect(material.defines.LAYERS).toBe(1);
+      return material;
+    });
+    expect(fragmentShader.match(/texture2D\(layerMaps\[0\]/g)).toHaveLength(3);
+    expect(fragmentShader).not.toContain('undefined');
+  });
+
   it('keeps a texture until the last square that uses it is gone', async () => {
     const { ground, loader, read, disposed, onLoad } = setup(async (_, col) =>
       col === 0 ? square('a', 'b') : square('b'));
