@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798724049361,
+  "lastUpdate": 1798726835625,
   "repoUrl": "https://github.com/Smertig/autoangel-rs",
   "entries": {
     "Rust Benchmark (Time)": [
@@ -7007,6 +7007,102 @@ window.BENCHMARK_DATA = {
             "name": "PackageInfo::save_to",
             "value": 767863,
             "range": "± 990",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "noreply@anthropic.com",
+            "name": "Claude",
+            "username": "claude"
+          },
+          "committer": {
+            "email": "Smertig@users.noreply.github.com",
+            "name": "Alexander Karaev",
+            "username": "Smertig"
+          },
+          "distinct": true,
+          "id": "5afadf726948f5ea1a6e8a432f653cdc1e50e62d",
+          "message": "fix [demos]: ground of maps with textures on all planes\n\nIt was not drawn, as its shader did not compile. The newer client has such ground on a118.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2026-12-31T16:18:08+02:00",
+          "tree_id": "384286a63241b505887eabb12aaa9c420935b31d",
+          "url": "https://github.com/Smertig/autoangel-rs/commit/5afadf726948f5ea1a6e8a432f653cdc1e50e62d"
+        },
+        "date": 1798726833720,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "DataView::parse",
+            "value": 22429,
+            "range": "± 328",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::find_entry",
+            "value": 102,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::access_fields",
+            "value": 74,
+            "range": "± 4",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::deep_clone",
+            "value": 160,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::write",
+            "value": 9997,
+            "range": "± 123",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::iterate_lists",
+            "value": 20933,
+            "range": "± 404",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::modify_field",
+            "value": 53,
+            "range": "± 1",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::parse",
+            "value": 151058,
+            "range": "± 2463",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::find_prefix",
+            "value": 5867,
+            "range": "± 31",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::get_file",
+            "value": 1596,
+            "range": "± 12",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::get_all_files",
+            "value": 7372009,
+            "range": "± 98646",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::save_to",
+            "value": 372562,
+            "range": "± 11787",
             "unit": "ns/iter"
           }
         ]
