@@ -45,13 +45,18 @@ impl<R: DataReader> WaterAreas<R> {
 
     async fn read_at(&self, offset: u64) -> Result<WaterArea> {
         let data = &self.file.data;
-        // The version and the ID are followed by a color, which the game does not use.
+        // In old versions the ID is followed by a color, which the game does not use. In new
+        // ones colors and other parameters come between the size of the grid and its cells.
         let version = read_u32(data, offset).await?;
         let (height_at, grid_at, cells_at) = match version {
             0x1000_0000 => (8, 12, 36),
             0x1000_1000 => (12, 16, 40),
             0x1000_2000 => (12, 20, 44),
             0x1000_3000 => (12, 20, 45),
+            1 => (8, 16, 104),
+            2 => (8, 16, 108),
+            3 => (8, 16, 116),
+            4 | 0x1000_4000 => (8, 16, 124),
             _ => eyre::bail!("Not water or unsupported version 0x{version:08X}"),
         };
         let grid = offset + grid_at;
@@ -97,18 +102,26 @@ mod tests {
         data.extend(words(&[2, 0, 0xF0]));
         let water = data.len() as u32;
         data.extend(words(&[version, 5]));
-        if version > 0x1000_0000 {
+        let parameters = match version {
+            1 => 64,
+            2 => 68,
+            3 => 76,
+            4 | 0x1000_4000 => 84,
+            _ => 0,
+        };
+        if version > 0x1000_0000 && parameters == 0 {
             data.extend(words(&[0xFFC0_C0C0]));
         }
         data.extend(words(&[216.5f32.to_bits()]));
-        if version > 0x1000_1000 {
+        if version > 0x1000_1000 || parameters > 0 {
             data.extend(words(&[3.0f32.to_bits()]));
         }
         data.extend(words(&[3, 2]));
         data.extend(words(&[10.0f32, 100.0, 216.5, -50.0].map(f32::to_bits)));
-        if version > 0x1000_2000 {
+        if version == 0x1000_3000 {
             data.push(1);
         }
+        data.extend(vec![0xCC; parameters]);
         data.extend([1, 0, 3, 0, 2, 1]);
         data.extend(words(&[0, 12, water, 2]));
         data
@@ -125,7 +138,8 @@ mod tests {
 
     #[test]
     fn reads_water_of_every_version() {
-        for version in [0x1000_0000, 0x1000_1000, 0x1000_2000, 0x1000_3000] {
+        let old = [0x1000_0000, 0x1000_1000, 0x1000_2000, 0x1000_3000];
+        for version in old.into_iter().chain([1, 2, 3, 4, 0x1000_4000]) {
             let area = read_area(data_file(version), 1).unwrap();
             assert_eq!(area.height, 216.5);
             assert_eq!((area.left, area.top), (85.0, -40.0));
