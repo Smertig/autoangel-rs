@@ -5,7 +5,6 @@ import type { Vec3 } from './worker-protocol';
 /** Light of the current zone, for materials. Colors are in the space of the screen, as the game computes with them. */
 export interface LightUniforms {
   ambient: ThreeModule.IUniform<ThreeModule.Color>;
-  /** Its parts may be greater than 1. */
   sunlight: ThreeModule.IUniform<ThreeModule.Color>;
   /** Towards the sun in scene space; zero when it doesn't shine. */
   toSun: ThreeModule.IUniform<ThreeModule.Vector3>;
@@ -78,7 +77,9 @@ export class Daylight {
   private apply(values: number[]): void {
     this.values = values;
     const { ambient, sunlight, haze } = this.uniforms;
-    [ambient, sunlight, haze].forEach(({ value }, i) => value.fromArray(values, i * 3));
+    // The game keeps the light of the sun as a color, whatever its power is.
+    const colors = values.slice(0, 9).map((part) => Math.min(1, part));
+    [ambient, sunlight, haze].forEach(({ value }, i) => value.fromArray(colors, i * 3));
     this.fog = { start: values[9], end: values[10] };
   }
 }

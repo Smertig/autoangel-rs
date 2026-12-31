@@ -49,7 +49,8 @@ describe('Daylight', () => {
     expect(light.uniforms.sunlight.value.r).toBeCloseTo(2 * 0x60 / 255);
     light.update([150, 0, -50], 0.1);
     expect(light.active).toBe(false);
-    expect(light.uniforms.sunlight.value.r).toBeCloseTo(2 * 0x80 / 255);
+    // The game has no light brighter than white.
+    expect(light.uniforms.sunlight.value.r).toBe(1);
   });
 
   it('keeps the zone outside of all of them, and the direction of light inside a small one', () => {
