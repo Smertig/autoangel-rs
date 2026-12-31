@@ -15,7 +15,8 @@ const LIGHT_MAP_DDS: u32 = 0x01;
 pub struct GroundLayer {
     /// Index in the `textures` of the terrain.
     pub texture: usize,
-    /// Plane the texture is projected on: 0 is YZ (U along Z), 1 is XZ, 2 is XY.
+    /// Plane the texture is projected on: 0 is YZ (U along Z), 1 is XZ, 2 is XY. In newer
+    /// clients 3 is all of them, blended by where the ground faces.
     pub projection: u8,
     /// Texture repeats per meter.
     pub u_scale: f32,
