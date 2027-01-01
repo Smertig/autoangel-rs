@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useFileDrop } from '@shared/hooks/useFileDrop';
 import { DiffBadge } from '@shared/components/DiffBadge';
 import { countChanges, currentChanges, type EditHistory } from './types';
 import styles from './edits.module.css';
@@ -7,6 +8,8 @@ interface HistoryPanelProps {
   history: EditHistory;
   onGoTo: (position: number) => void;
   onDownload: () => Promise<void>;
+  /** A patch to apply is picked or dropped here. */
+  onApply: (patch: File) => void;
 }
 
 function UndoIcon({ mirrored = false }: { mirrored?: boolean }) {
@@ -37,7 +40,7 @@ function stepTime(at: number): string {
 }
 
 /** Steps of the edits, newest first, and the patch they make. */
-export function HistoryPanel({ history, onGoTo, onDownload }: HistoryPanelProps) {
+export function HistoryPanel({ history, onGoTo, onDownload, onApply }: HistoryPanelProps) {
   const { steps, position } = history;
   const counts = useMemo(() => countChanges(currentChanges(history)), [history]);
   const [downloading, setDownloading] = useState(false);
@@ -51,10 +54,20 @@ export function HistoryPanel({ history, onGoTo, onDownload }: HistoryPanelProps)
     }
   };
 
+  const { over, dragProps, inputProps, triggerPicker } = useFileDrop({
+    onFiles: ([{ file }]) => onApply(file),
+    accept: '.diff,.patch',
+  });
+
   const smallButton = `${styles.button} ${styles.small}`;
 
   return (
-    <section className={styles.panel} aria-label="Edit history">
+    <section
+      className={styles.panel}
+      aria-label="Edit history"
+      data-over={over || undefined}
+      {...dragProps}
+    >
       <header className={styles.panelHeader}>
         <span className={styles.panelTitle}>History</span>
         <button
@@ -111,14 +124,25 @@ export function HistoryPanel({ history, onGoTo, onDownload }: HistoryPanelProps)
           {counts.added > 0 && <DiffBadge status="added">A {counts.added}</DiffBadge>}
           {counts.deleted > 0 && <DiffBadge status="deleted">D {counts.deleted}</DiffBadge>}
         </div>
-        <button
-          type="button"
-          className={`${styles.button} ${styles.primary}`}
-          disabled={counts.total === 0 || downloading}
-          onClick={() => void download()}
-        >
-          {downloading ? 'Creating .diff\u2026' : 'Download .diff'}
-        </button>
+        <div className={styles.summaryButtons}>
+          <button
+            type="button"
+            className={styles.button}
+            title="Change files as a patch tells. It can also be dropped here."
+            onClick={triggerPicker}
+          >
+            Apply .diff{'\u2026'}
+          </button>
+          <input {...inputProps} className={styles.fileInput} data-testid="patch-input" />
+          <button
+            type="button"
+            className={`${styles.button} ${styles.primary}`}
+            disabled={counts.total === 0 || downloading}
+            onClick={() => void download()}
+          >
+            {downloading ? 'Creating .diff\u2026' : 'Download .diff'}
+          </button>
+        </div>
       </div>
     </section>
   );

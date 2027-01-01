@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-pck-apply-diff',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Apply a .diff to open packages',
+    body: 'While editing, see what a patch changes and choose what to do with files that differ from the expected ones.',
+  },
+  {
     id: '2027-01-01-reload-after-update',
     date: '2027-01-01',
     scope: 'shared',

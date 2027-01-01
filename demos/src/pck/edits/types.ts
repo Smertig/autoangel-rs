@@ -35,6 +35,18 @@ export type Changes = ReadonlyMap<string, ReadonlyMap<string, FileChange>>;
 export const NO_HISTORY: EditHistory = { steps: [], position: 0 };
 export const NO_CHANGES: Changes = new Map();
 
+/** The change that gives a file new contents, or deletes it with `null`. */
+export function changeTo(
+  content: Blob | null,
+  /** Whether the file exists now, with `current` in effect. */
+  exists: boolean,
+  current: FileChange | undefined,
+): FileChange | null {
+  const isInOriginal = current ? current.status !== 'added' : exists;
+  if (content) return { status: isInOriginal ? 'modified' : 'added', content };
+  return isInOriginal ? { status: 'deleted' } : null;
+}
+
 /** Add a step after the current one, dropping the undone ones. */
 export function addStep({ steps, position }: EditHistory, step: EditStep): EditHistory {
   return { steps: [...steps.slice(0, position), step], position: position + 1 };

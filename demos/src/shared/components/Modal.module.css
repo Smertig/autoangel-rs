@@ -10,6 +10,10 @@
   color: var(--text);
 }
 
+.wide {
+  width: 640px;
+}
+
 .modal::backdrop {
   background: rgba(0, 0, 0, 0.45);
 }

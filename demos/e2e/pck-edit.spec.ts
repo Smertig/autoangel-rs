@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -189,6 +189,97 @@ test('references follow the edits', async ({ page }) => {
   await openFile(page, smd);
   await page.getByRole('button', { name: 'Revert to original' }).click();
   await expect(referrer).toBeHidden();
+});
+
+test('a patch is applied as one step, after a choice for files that differ', async ({ page }) => {
+  await page.addStyleTag({ content: FONT_CSS });
+  const input = page.getByTestId('patch-input');
+  const window = page.getByTestId('apply-patch');
+  const makeEdits = async (text: string, added: string) => {
+    await openFile(page, TEXT);
+    await pick(page, 'replace', 'a.txt', text);
+    await expect(page.locator('pre code')).toContainText(text);
+    await addFile(page, ADDED, added);
+    await expect(page.locator('pre code')).toContainText(added);
+  };
+
+  await openPackages(page, [CONFIGS]);
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await makeEdits('patched', 'from the patch');
+  await openFile(page, DELETED);
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(steps(page)).toHaveCount(4);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Download .diff/ }).click();
+  const patch = path.join(mkdtempSync(path.join(tmpdir(), 'pck-edit-')), 'changes.diff');
+  await (await download).saveAs(patch);
+
+  // To the original archive.
+  await steps(page).last().click();
+  await expect(currentStep(page)).toContainText('Original archives');
+  await input.setInputFiles(patch);
+  await expect(window).toContainText('- Replaced actions_npc.txt');
+  await expect(window).toContainText('1 added · 1 changed · 1 deleted');
+  await page.getByRole('button', { name: 'Apply to 3 files' }).click();
+  await expect(window).toBeHidden();
+  await expect(steps(page)).toHaveText([/^Applied changes.diff/, /^Original archives/]);
+  await expect(page.getByLabel('Edit history')).toContainText('3 files changed');
+  expect((await readFile(page, TEXT)).toString()).toBe('patched');
+  expect((await readFile(page, ADDED)).toString()).toBe('from the patch');
+
+  // To files edited in another way.
+  await steps(page).last().click();
+  await makeEdits('mine', 'my file');
+  await input.setInputFiles(patch);
+  await expect(window.getByRole('listitem')).toContainText([ADDED, TEXT, DELETED]);
+  await expect(window).toHaveScreenshot('apply-patch.png', SHOT);
+  await expect(window).toContainText('1 deleted · 2 skipped');
+  await window.getByLabel(`Replace the existing file: ${ADDED}`).check();
+  await expect(window).toContainText('1 changed · 1 deleted · 1 skipped');
+  await page.getByRole('button', { name: 'Apply to 2 files' }).click();
+  await expect(steps(page).first()).toContainText('Applied changes.diff · 1 skipped');
+  expect((await readFile(page, TEXT)).toString()).toBe('mine');
+  expect((await readFile(page, ADDED)).toString()).toBe('from the patch');
+
+  // Not a patch.
+  await input.setInputFiles({ name: 'a.diff', mimeType: 'text/plain', buffer: Buffer.from('text') });
+  await expect(window).toContainText('There are no changes of files in it.');
+  await page.keyboard.press('Escape');
+  await expect(window).toBeHidden();
+});
+
+test('a patch is applied to the chosen one of similar packages', async ({ page }) => {
+  const copy = path.join(mkdtempSync(path.join(tmpdir(), 'pck-edit-')), 'configs_old.pck');
+  copyFileSync(CONFIGS, copy);
+  await openPackages(page, [CONFIGS, copy]);
+  await page.getByRole('button', { name: /Edit/ }).click();
+  const patch = ['configs/new.txt', TEXT].map((p) => [
+    `diff --git a/${p} b/${p}`,
+    'new file mode 100644',
+    'index 0000000000000000000000000000000000000000..3e757656cf36eca53338e520d134963a44f793f8',
+    '--- /dev/null',
+    `+++ b/${p}`,
+    '@@ -0,0 +1 @@',
+    '+new',
+    '',
+  ].join('\n')).join('');
+  await page.getByTestId('patch-input').setInputFiles({
+    name: 'a.diff', mimeType: 'text/plain', buffer: Buffer.from(patch),
+  });
+  await expect(page.getByRole('button', { name: 'Apply to 0 files' })).toBeDisabled();
+  const target = page.getByLabel('Apply configs/ to');
+  await target.selectOption('configs.pck');
+  const replace = page.getByLabel(`Replace the existing file: ${TEXT}`);
+  await replace.check();
+  await expect(page.getByRole('button', { name: 'Apply to 2 files' })).toBeEnabled();
+  // Consent to replace a file is for one package only.
+  await target.selectOption('configs_old.pck');
+  await expect(replace).not.toBeChecked();
+  await page.getByRole('button', { name: 'Apply to 1 file' }).click();
+  await expect(steps(page)).toHaveCount(2);
+  const owners = await page.evaluate(() => window.__autoangelPck!.getSlots()
+    .filter((s) => s.fileList.includes('configs/new.txt')).map((s) => s.stem));
+  expect(owners).toEqual(['configs_old']);
 });
 
 test('looks of the actions and the history', async ({ page }) => {
