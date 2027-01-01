@@ -18,7 +18,7 @@ const EVENT_SOUND = 101;
 export const ecmExtractor: RefExtractor = {
   name: 'ecm',
   ext: '.ecm',
-  version: 2,
+  version: 3,
   extract(data, sourcePath, wasm: AutoangelModule): RawRef[] {
     using ecm = wasm.EcmModel.parse(data);
     const refs: RawRef[] = [];
