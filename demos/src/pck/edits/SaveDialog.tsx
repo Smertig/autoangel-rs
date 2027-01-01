@@ -4,7 +4,7 @@ import { Modal } from '@shared/components/Modal';
 import { formatSize } from '@shared/util/files';
 import { getHandles } from '../history/idb';
 import { fileFingerprint } from '../history/types';
-import { countLabel } from './EditToggle';
+import { countLabel } from '@shared/edits/EditToggle';
 import { NEW_SUFFIX, OLD_SUFFIX } from './replace';
 import type { PackageToSave, SaveProgress } from './save';
 import type { SaveEvent, SaveRequest, SaveTarget } from './save-worker';

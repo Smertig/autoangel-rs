@@ -1,9 +1,10 @@
+import { addStep } from '@shared/edits/history';
 import { beforeEach, describe, expect, it } from 'vitest';
 import 'fake-indexeddb/auto';
 import {
   _resetForTests, clearEdits, deleteEdits, listChangeCounts, loadEdits, moveEdits, saveEdits,
 } from '../store';
-import { NO_HISTORY, addStep, type EditStep } from '../types';
+import { NO_HISTORY, type EditStep } from '../types';
 
 const step = (path: string): EditStep => ({
   at: 1,

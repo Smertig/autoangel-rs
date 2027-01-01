@@ -1,6 +1,7 @@
+import { addStep } from '@shared/edits/history';
 import { describe, expect, it } from 'vitest';
 import {
-  NO_HISTORY, addStep, countChanges, currentChanges, type EditStep, type FileChange,
+  NO_HISTORY, countChanges, currentChanges, type EditStep, type FileChange,
 } from '../types';
 
 const content = new Blob(['x']);

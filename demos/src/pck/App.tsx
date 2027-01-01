@@ -56,7 +56,7 @@ import {
 } from './components/IndexerStatus';
 import { useEditedIndex } from './index/useEditedIndex';
 import { ApplyPatchDialog } from './edits/ApplyPatchDialog';
-import { EditToggle } from './edits/EditToggle';
+import { EditToggle } from '@shared/edits/EditToggle';
 import { FileEditActions } from './edits/FileEditActions';
 import { HistoryPanel } from './edits/HistoryPanel';
 import { SaveDialog } from './edits/SaveDialog';
@@ -815,6 +815,7 @@ function LocalPckApp() {
             editing={edits.editing}
             onChange={edits.setEditing}
             changed={edits.counts.get(currentSessionId) ?? 0}
+            title="Change files and download a patch. The archives stay as they are."
           />
         )}
 

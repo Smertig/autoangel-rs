@@ -3,6 +3,8 @@
  * which are never changed.
  */
 
+import type { History, Step } from '@shared/edits/history';
+
 /** How a file differs from the original archive. */
 export type FileChange =
   | { status: 'added' | 'modified'; content: Blob }
@@ -16,20 +18,11 @@ export interface StepFile {
   change: FileChange | null;
 }
 
-export interface EditStep {
-  at: number;
-  /** What was done, e.g. `Replaced sword.ecm`. */
-  title: string;
-  /** Made by an AI agent, which may undo only its own steps. */
-  byAgent?: boolean;
+export interface EditStep extends Step {
   files: StepFile[];
 }
 
-export interface EditHistory {
-  steps: EditStep[];
-  /** How many of `steps` are in effect; the ones after them are undone. */
-  position: number;
-}
+export type EditHistory = History<EditStep>;
 
 /** Differences from the original archives: `fileId` of the package → path → change. */
 export type Changes = ReadonlyMap<string, ReadonlyMap<string, FileChange>>;
@@ -47,11 +40,6 @@ export function changeTo(
   const isInOriginal = current ? current.status !== 'added' : exists;
   if (content) return { status: isInOriginal ? 'modified' : 'added', content };
   return isInOriginal ? { status: 'deleted' } : null;
-}
-
-/** Add a step after the current one, dropping the undone ones. */
-export function addStep({ steps, position }: EditHistory, step: EditStep): EditHistory {
-  return { steps: [...steps.slice(0, position), step], position: position + 1 };
 }
 
 export function currentChanges({ steps, position }: EditHistory): Changes {
