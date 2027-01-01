@@ -171,7 +171,6 @@ impl MapScene {
 
         let num_blocks = read_count(ecwld, 24).await?;
         let made_by_editor = read_u32(ecwld, 52).await? == 0;
-        let tree_size = if version < 5 { 12 } else { 16 };
         let tree_kinds = read_tree_kinds(ecwld).await?;
         let grass_kinds = read_grass_kinds(ecwld).await?;
 
@@ -194,33 +193,10 @@ impl MapScene {
         let mut route_by_id = HashMap::new();
         let mut sounds = Vec::new();
         for i in 0..num_blocks as u64 {
-            let block = read_u32(ecwld, SCENE_HEADER_SIZE + i * 4).await? as u64;
-            let num_trees = read_count(ecwld, block + 4).await? as u64;
-            let num_waters = read_count(ecwld, block + 8).await? as u64;
-            let num_grasses = read_count(ecwld, block + 12).await? as u64;
-            let num_buildings = read_count(ecwld, block + 16).await? as u64;
-            let num_zones = read_count(ecwld, block + 20).await? as u64;
-            let num_effects = read_count(ecwld, block + 24).await?;
-            let num_models = read_count(ecwld, block + 28).await?;
-            let num_critters = read_count(ecwld, block + 32).await? as u64;
-            let num_routes = match version {
-                ..7 => 0,
-                _ => read_count(ecwld, block + 36).await? as u64,
-            };
-            let num_sounds = match version {
-                ..9 => 0,
-                _ => read_count(ecwld, block + 40).await?,
-            };
-
-            let info_size = match version {
-                ..7 => 36,
-                7..9 => 40,
-                _ => 44,
-            };
-            let block_trees = block + info_size;
+            let block = BlockLayout::read(ecwld, i, version).await?;
             if version >= 5 {
-                for j in 0..num_trees {
-                    let tree = block_trees + j * tree_size;
+                for j in 0..block.num_trees {
+                    let tree = block.trees + j * tree_size(version);
                     let kind = read_u32(ecwld, tree).await? as usize;
                     if kind >= tree_kinds.len() {
                         bail!("ecwld: tree of unknown kind {kind}");
@@ -232,10 +208,9 @@ impl MapScene {
                 }
             }
 
-            let water_refs = block_trees + num_trees * tree_size;
             if shared_version >= 7 {
                 for (id, offset) in
-                    read_new_refs(ecwld, water_refs, num_waters, &mut water_ids).await?
+                    read_new_refs(ecwld, block.waters, block.num_waters, &mut water_ids).await?
                 {
                     let water = read_water_ref(ecbsd, offset, &data_files)
                         .await
@@ -244,10 +219,9 @@ impl MapScene {
                 }
             }
 
-            let building_refs = water_refs + num_waters * DATA_REF_SIZE;
             let mut block_buildings = Vec::new();
-            for j in 0..num_buildings {
-                let reference = building_refs + j * DATA_REF_SIZE;
+            for j in 0..block.num_buildings {
+                let reference = block.buildings + j * DATA_REF_SIZE;
                 let export_id = read_u32(ecwld, reference).await?;
                 let index = match index_by_id.get(&export_id) {
                     Some(&index) => index,
@@ -265,17 +239,17 @@ impl MapScene {
                 block_buildings.push(index);
             }
 
-            let zone_refs = building_refs + num_buildings * DATA_REF_SIZE;
-            for (id, offset) in read_new_refs(ecwld, zone_refs, num_zones, &mut zone_ids).await? {
+            for (id, offset) in
+                read_new_refs(ecwld, block.zones, block.num_zones, &mut zone_ids).await?
+            {
                 let zone = read_zone(ecbsd, offset, shared_version)
                     .await
                     .wrap_err_with(|| format!("Zone {id}"))?;
                 zones.push(zone);
             }
 
-            let grass_refs = zone_refs + num_zones * DATA_REF_SIZE;
             for (id, offset) in
-                read_new_refs(ecwld, grass_refs, num_grasses, &mut grass_ids).await?
+                read_new_refs(ecwld, block.grasses, block.num_grasses, &mut grass_ids).await?
             {
                 let grass = read_grass_area(ecbsd, offset, shared_version, &data_files)
                     .await
@@ -286,8 +260,8 @@ impl MapScene {
                 grasses.push(grass);
             }
 
-            let mut effect = grass_refs + num_grasses * DATA_REF_SIZE;
-            for _ in 0..num_effects {
+            let mut effect = block.effects;
+            for _ in 0..block.num_effects {
                 let (parsed, size) = read_effect(ecwld, effect, version)
                     .await
                     .wrap_err_with(|| format!("Effect at {effect}"))?;
@@ -296,7 +270,7 @@ impl MapScene {
             }
 
             let mut model = effect;
-            for _ in 0..num_models {
+            for _ in 0..block.num_models {
                 let (parsed, size) = read_animated_model(ecwld, model, version)
                     .await
                     .wrap_err_with(|| format!("Animated model at {model}"))?;
@@ -306,7 +280,7 @@ impl MapScene {
 
             let critter_refs = model;
             for (id, offset) in
-                read_new_refs(ecwld, critter_refs, num_critters, &mut critter_ids).await?
+                read_new_refs(ecwld, critter_refs, block.num_critters, &mut critter_ids).await?
             {
                 let critter = read_critter_group(ecbsd, offset, shared_version)
                     .await
@@ -314,8 +288,9 @@ impl MapScene {
                 critters.push(critter);
             }
 
-            let route_refs = critter_refs + num_critters * DATA_REF_SIZE;
-            for (id, offset) in read_new_refs(ecwld, route_refs, num_routes, &mut route_ids).await?
+            let route_refs = critter_refs + block.num_critters * DATA_REF_SIZE;
+            for (id, offset) in
+                read_new_refs(ecwld, route_refs, block.num_routes, &mut route_ids).await?
             {
                 let route = read_route(ecbsd, offset)
                     .await
@@ -324,8 +299,8 @@ impl MapScene {
                 routes.push(route);
             }
 
-            let mut sound = route_refs + num_routes * DATA_REF_SIZE;
-            for _ in 0..num_sounds {
+            let mut sound = route_refs + block.num_routes * DATA_REF_SIZE;
+            for _ in 0..block.num_sounds {
                 let (parsed, size) = read_sound(ecwld, sound, version)
                     .await
                     .wrap_err_with(|| format!("Sound at {sound}"))?;
@@ -334,8 +309,8 @@ impl MapScene {
             }
 
             blocks.push(SceneBlock {
-                row: read_u16(ecwld, block).await?,
-                col: read_u16(ecwld, block + 2).await?,
+                row: read_u16(ecwld, block.start).await?,
+                col: read_u16(ecwld, block.start + 2).await?,
                 buildings: block_buildings,
             });
         }
@@ -369,6 +344,75 @@ impl MapScene {
             sounds,
         })
     }
+}
+
+/// Where the data of a block is in the `.ecwld`. Effects, models, critters, routes and sounds
+/// follow each other, and only reading them tells where the next ones start.
+struct BlockLayout {
+    start: u64,
+    num_trees: u64,
+    num_waters: u64,
+    num_grasses: u64,
+    num_buildings: u64,
+    num_zones: u64,
+    num_effects: u64,
+    num_models: u64,
+    num_critters: u64,
+    num_routes: u64,
+    num_sounds: u64,
+    trees: u64,
+    waters: u64,
+    buildings: u64,
+    zones: u64,
+    grasses: u64,
+    effects: u64,
+}
+
+impl BlockLayout {
+    async fn read<R: DataReader>(ecwld: &DataSource<R>, index: u64, version: u32) -> Result<Self> {
+        let start = read_u32(ecwld, SCENE_HEADER_SIZE + index * 4).await? as u64;
+        let count =
+            async |offset| Ok::<_, eyre::Report>(read_count(ecwld, start + offset).await? as u64);
+        let num_trees = count(4).await?;
+        let num_waters = count(8).await?;
+        let num_grasses = count(12).await?;
+        let num_buildings = count(16).await?;
+        let num_zones = count(20).await?;
+
+        let info_size = match version {
+            ..7 => 36,
+            7..9 => 40,
+            _ => 44,
+        };
+        let trees = start + info_size;
+        let waters = trees + num_trees * tree_size(version);
+        let buildings = waters + num_waters * DATA_REF_SIZE;
+        let zones = buildings + num_buildings * DATA_REF_SIZE;
+        let grasses = zones + num_zones * DATA_REF_SIZE;
+        Ok(Self {
+            start,
+            num_trees,
+            num_waters,
+            num_grasses,
+            num_buildings,
+            num_zones,
+            num_effects: count(24).await?,
+            num_models: count(28).await?,
+            num_critters: count(32).await?,
+            num_routes: if version < 7 { 0 } else { count(36).await? },
+            num_sounds: if version < 9 { 0 } else { count(40).await? },
+            trees,
+            waters,
+            buildings,
+            zones,
+            grasses,
+            effects: grasses + num_grasses * DATA_REF_SIZE,
+        })
+    }
+}
+
+fn tree_size(version: u32) -> u64 {
+    if version < 5 { 12 } else { 16 }
 }
 
 /// Read `count` references to objects in the `.ecbsd`: several blocks may refer to the same
