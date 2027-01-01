@@ -1,3 +1,8 @@
+import { readFileSync } from 'fs';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+
 // Mode-aware URL helper for E2E specs.
 //
 // Default ("pinned" mode, E2E_MODE unset): tests hit pages without
@@ -16,3 +21,20 @@ export function gotoPath(path: string): string {
   const sep = path.includes('?') ? '&' : '?';
   return `${path}${sep}local`;
 }
+
+// Screenshots use one bundled font everywhere so they match across machines.
+export const FONT_CSS = [400, 700]
+  .map((weight) => {
+    const file = require.resolve(
+      `@fontsource/jetbrains-mono/files/jetbrains-mono-latin-${weight}-normal.woff2`,
+    );
+    const data = readFileSync(file).toString('base64');
+    return `@font-face { font-family: 'E2E Mono'; font-weight: ${weight};
+      src: url(data:font/woff2;base64,${data}) format('woff2'); }`;
+  })
+  .join('\n')
+  + "\n* { font-family: 'E2E Mono' !important; }";
+
+// A few pixels of slack: ✓ and ✕ are not in the bundled font's latin subset and
+// fall back to a system font, whose antialiasing differs slightly between machines.
+export const SHOT = { maxDiffPixels: 30 };
