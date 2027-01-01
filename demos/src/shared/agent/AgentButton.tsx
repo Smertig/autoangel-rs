@@ -89,7 +89,7 @@ export function AgentButton({ tools, abilities, changes, onError }: AgentButtonP
           {changes && (
             <label
               className={styles.changes}
-              title="Changes are in the edit history, where you can undo them. Only you can save packages."
+              title="Changes are in the edit history, where you can undo them. Only you can save files."
             >
               <input
                 type="checkbox"

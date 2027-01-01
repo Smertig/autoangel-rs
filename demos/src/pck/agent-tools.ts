@@ -1,10 +1,11 @@
 import { addStep } from '@shared/edits/history';
+import { CHANGE_TIMEOUT_MS, checkAllowed, createUndoTool, describeLastStep, toStepTitle } from '@shared/agent/changes';
 import type { AgentTool } from '@shared/agent/connect';
 import { captureWhenLoaded } from '@shared/agent/screenshot';
 import type { downloadModel } from '@shared/util/download-model';
 import { basename } from '@shared/util/path';
 import { describeChange, planChanges, readContents, type AgentChange, type Originals } from './edits/agentChanges';
-import { countChanges, currentChanges, type StepFile } from './edits/types';
+import { countChanges, currentChanges, type EditStep, type StepFile } from './edits/types';
 import type { EditsApi } from './edits/useEdits';
 import type { PackageSlot } from './usePackageSlots';
 import { resolveFile, type PckDebugHandle } from './usePckDebugHandle';
@@ -47,8 +48,6 @@ interface FileInput {
 
 const DEFAULT_LIMIT = 50;
 const DEFAULT_SETTLE_MS = 300;
-/** A call ends after a minute, so nothing may be changed later than that. */
-const CHANGE_TIMEOUT_MS = 50_000;
 
 /** What an agent can do with the PCK viewer. */
 export function createPckAgentTools(page: PckAgentPage): AgentTool[] {
@@ -158,12 +157,6 @@ function createReadTools(page: PckAgentPage): AgentTool[] {
 }
 
 function createEditTools(getEdits: () => PckAgentEdits): AgentTool[] {
-  const checkAllowed = () => {
-    if (getEdits().allowed) return;
-    throw new Error('The user has not allowed changes. Ask them to click Agent on the page and tick '
-      + '"Let agents change files".');
-  };
-
   return [
     {
       name: 'list_changes',
@@ -183,12 +176,11 @@ function createEditTools(getEdits: () => PckAgentEdits): AgentTool[] {
         const changes = currentChanges(history);
         const files = originals.slots.flatMap(({ pkgId, fileId }) =>
           [...changes.get(fileId) ?? []].map(([path, change]) => describeChange(pkgId, path, change)));
-        const last = history.steps[history.position - 1];
         return {
           editing,
           changesAllowed: allowed,
           counts: countChanges(changes),
-          lastStep: last ? { title: last.title, byAgent: last.byAgent ?? false } : null,
+          lastStep: describeLastStep(history),
           files: files.slice(offset, offset + limit),
           hasMore: files.length > offset + limit,
         };
@@ -233,7 +225,7 @@ function createEditTools(getEdits: () => PckAgentEdits): AgentTool[] {
       annotations: { untrustedContentHint: true },
       async execute(input) {
         const { title, changes } = input as unknown as { title: string; changes: AgentChange[] };
-        checkAllowed();
+        checkAllowed(getEdits().allowed);
         const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
         const contents = await readContents(changes, signal);
         let planned: Array<StepFile & { pkgId: number }> = [];
@@ -243,12 +235,11 @@ function createEditTools(getEdits: () => PckAgentEdits): AgentTool[] {
             slots: slots.filter((slot) => fileIds.includes(slot.fileId)), getFile,
           });
           // All of this took time, in which the user may have taken the permission back.
-          checkAllowed();
+          checkAllowed(getEdits().allowed);
           signal.throwIfAborted();
           return addStep(history, {
             at: Date.now(),
-            // A patch lists the titles, one on a line.
-            title: title.replace(/\s+/g, ' ').trim(),
+            title: toStepTitle(title),
             files: planned.map(({ fileId, path, change }) => ({ fileId, path, change })),
             byAgent: true,
           });
@@ -256,24 +247,6 @@ function createEditTools(getEdits: () => PckAgentEdits): AgentTool[] {
         return { files: planned.map(({ pkgId, path, change }) => describeChange(pkgId, path, change)) };
       },
     },
-    {
-      name: 'undo_change',
-      description: 'Undo the last step of the edit history if an agent made it. Steps of the user cannot be undone.',
-      annotations: { untrustedContentHint: true },
-      async execute() {
-        const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
-        let undone = '';
-        await getEdits().api.change(async ({ steps, position }) => {
-          checkAllowed();
-          signal.throwIfAborted();
-          const last = steps[position - 1];
-          if (!last) throw new Error('There is nothing to undo.');
-          if (!last.byAgent) throw new Error(`The last step is made by the user: ${last.title}`);
-          undone = last.title;
-          return { steps, position: position - 1 };
-        });
-        return { undone };
-      },
-    },
+    createUndoTool<EditStep>(() => getEdits().allowed, (make) => getEdits().api.change(make)),
   ];
 }
