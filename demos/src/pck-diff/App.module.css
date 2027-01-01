@@ -535,24 +535,6 @@
   font-size: 14px;
 }
 
-/* --- Diff status badge in tree --- */
-
-.diffBadge {
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  padding: 1px 4px;
-  border-radius: 3px;
-  flex-shrink: 0;
-  margin-left: auto;
-  letter-spacing: 0.02em;
-}
-
-.diffBadge_added { background: var(--badge-added-bg); color: var(--added-text); }
-.diffBadge_deleted { background: var(--badge-deleted-bg); color: var(--removed-text); }
-.diffBadge_modified { background: var(--badge-modified-bg); color: var(--modified-text); }
-.diffBadge_pending { background: var(--badge-pending-bg); color: var(--pending-text); }
-
 .scanDot {
   width: 5px;
   height: 5px;
@@ -563,7 +545,7 @@
 }
 
 /* When scan dot precedes a badge */
-.scanDot + .diffBadge {
+.scanDot + * {
   margin-left: 4px;
 }
 

@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { DiffStatus, DiffStatusValue } from '../types';
+import { DiffBadge } from '@shared/components/DiffBadge';
 import { HighlightedLabel } from '@shared/components/FileTree';
 import { useStateSyncedWith } from '@shared/hooks/useStateSyncedWith';
 import { normalizeFilter } from '@shared/util/files';
@@ -169,9 +170,9 @@ function DiffFileRow({
       {liveStatus === DiffStatus.PENDING ? (
         <span className={styles.scanDot} />
       ) : liveStatus !== DiffStatus.UNCHANGED ? (
-        <span className={`${styles.diffBadge} ${styles[`diffBadge_${liveStatus}`] ?? ''}`}>
+        <DiffBadge status={liveStatus}>
           {STATUS_LETTER[liveStatus]}
-        </span>
+        </DiffBadge>
       ) : null}
     </div>
   );
@@ -238,9 +239,9 @@ function DiffFolderNode({
         <HighlightedLabel text={name} filterLower={filterLower} />
         {fPending && <span className={styles.scanDot} />}
         {fStatus !== DiffStatus.UNCHANGED && fStatus !== DiffStatus.PENDING && (
-          <span className={`${styles.diffBadge} ${styles[`diffBadge_${fStatus}`] ?? ''}`}>
+          <DiffBadge status={fStatus}>
             {STATUS_LETTER[fStatus]}
-          </span>
+          </DiffBadge>
         )}
       </div>
       <div className={[sharedStyles.treeChildren, isExpanded ? sharedStyles.expanded : ''].filter(Boolean).join(' ')}>

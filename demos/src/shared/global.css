@@ -60,6 +60,16 @@
   /* BON viewer: warm contrast for hook points so they read as distinct from
      the cool-blue bone lines without conflicting with selection-highlight. */
   --bon-hook: #fab005;
+
+  /* Difference of a file from its original */
+  --added-text: #2b8a3e;
+  --removed-text: #c92a2a;
+  --modified-text: #e67700;
+  --pending-text: #1971c2;
+  --badge-added-bg: rgba(64, 192, 87, 0.15);
+  --badge-deleted-bg: rgba(250, 82, 82, 0.15);
+  --badge-modified-bg: rgba(250, 176, 5, 0.15);
+  --badge-pending-bg: rgba(51, 154, 240, 0.15);
 }
 
 [data-theme="dark"] {
@@ -103,6 +113,15 @@
   --hunk-bg-hover: #373a40;
 
   --bon-hook: #ffd43b;
+
+  --added-text: #69db7c;
+  --removed-text: #ff8787;
+  --modified-text: #ffd43b;
+  --pending-text: #74c0fc;
+  --badge-added-bg: rgba(81, 207, 102, 0.15);
+  --badge-deleted-bg: rgba(255, 107, 107, 0.15);
+  --badge-modified-bg: rgba(252, 196, 25, 0.15);
+  --badge-pending-bg: rgba(77, 171, 247, 0.15);
 }
 
 body {
