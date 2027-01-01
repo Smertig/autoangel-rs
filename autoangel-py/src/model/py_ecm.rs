@@ -85,6 +85,12 @@ impl PyEcmModel {
         self.inner.child_models.get(i).cloned()
     }
 
+    /// File of the physical model in the directory of the ECM, if any.
+    #[getter]
+    fn phys_file_name(&self) -> Option<&str> {
+        self.inner.phys_file_name.as_deref()
+    }
+
     /// Number of combined actions.
     #[getter]
     fn combine_action_count(&self) -> usize {
@@ -134,6 +140,11 @@ impl PyEcmModel {
     #[getter]
     fn co_gfx_count(&self) -> usize {
         self.inner.co_gfx.len()
+    }
+
+    /// Return the persistent CoGfx event at `i`, or None if out of bounds.
+    fn get_co_gfx(&self, i: usize) -> Option<ecm::EcmEvent> {
+        self.inner.co_gfx.get(i).cloned()
     }
 
     /// FX file path of persistent CoGfx event at index `i`.

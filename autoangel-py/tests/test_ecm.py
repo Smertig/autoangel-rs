@@ -22,6 +22,7 @@ def test_get_event_fallen_general_gfx_event():
     assert isinstance(ev.time_span, int)
     assert isinstance(ev.once, bool)
     assert isinstance(ev.fx_file_path, str)
+    assert ev.other_fx_file_paths == []
     assert isinstance(ev.hook_name, str)
 
 
@@ -36,6 +37,29 @@ def test_get_event_fallen_general_sound_event():
     assert ev.volume == 100
     # GFX-only fields are absent for Sound events.
     assert ev.gfx_scale is None
+
+
+def test_get_co_gfx_with_several_files():
+    with open('../test_data/models/co_gfx/co_gfx_v71.ecm', 'rb') as f:
+        data = f.read().replace(b'FxFileNum: 1\r\n', b'FxFileNum: 2\r\nFxFilePath: a.gfx\r\n')
+
+    ecm = autoangel.read_ecm(data)
+    ev = ecm.get_co_gfx(0)
+    assert ev is not None
+    assert ev.fx_file_path == 'a.gfx'
+    assert ev.other_fx_file_paths == ['weapon\\glow.gfx']
+    assert ecm.get_co_gfx(1) is None
+
+
+def test_phys_file_name():
+    with open('../test_data/models/co_gfx/co_gfx_v71.ecm', 'rb') as f:
+        data = f.read()
+
+    ecm = autoangel.read_ecm(data)
+    assert ecm.phys_file_name is None
+
+    ecm = autoangel.read_ecm(data + b'PhysFileName: a.mphy\r\n')
+    assert ecm.phys_file_name == 'a.mphy'
 
 
 def test_get_event_out_of_bounds_returns_none():
