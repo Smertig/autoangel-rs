@@ -7,7 +7,7 @@ A library for parsing and manipulating Angelica Engine game files, with Python a
 ## Live Demo
 
 - [PCK Viewer](https://smertig.github.io/autoangel-rs/master/demo/pck/) — browse and extract files from one or more `.pck`/`.pkx` packages in the browser with a merged, color-coded file tree, replace, add and delete files in them, download the changes as a `.diff` and apply one to other packages ([supported GFX features](demos/README.md#gfx-support-in-the-pck-viewer))
-- [PCK Diff](https://smertig.github.io/autoangel-rs/master/demo/pck-diff/) — compare two `.pck` archives side-by-side and see what was added, removed, or modified
+- [PCK Diff](https://smertig.github.io/autoangel-rs/master/demo/pck-diff/) — compare two `.pck` archives side-by-side and see what was added, removed, or modified, and download the differences as a `.diff`
 - [Elements Viewer](https://smertig.github.io/autoangel-rs/master/demo/elements/) — inspect `elements.data` structures in the browser
 
 All demos use the autoangel WASM package.

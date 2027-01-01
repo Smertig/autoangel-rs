@@ -35,6 +35,7 @@ import {
   STATUS_PREFIX,
 } from './components/DiffTree';
 import { ChooserPanel } from './components/ChooserPanel';
+import { DownloadPatchMenu, type PatchSide } from './components/DownloadPatchMenu';
 import { ProgressPanel } from './components/ProgressPanel';
 import { ContentHeader } from './components/ContentHeader';
 import styles from './App.module.css';
@@ -393,12 +394,20 @@ export function App() {
 
   // --- Get file data ---
 
-  async function getFileData(side: 'left' | 'right', path: string): Promise<Uint8Array> {
+  function getFileData(side: 'left' | 'right', path: string): Promise<Uint8Array> {
     // Use workerSidesRef so that post-swap calls use the swapped worker
-    const worker = workerSidesRef.current[side].worker;
+    return readFile(workerSidesRef.current[side].worker, path);
+  }
+
+  async function readFile(worker: typeof leftWorker, path: string): Promise<Uint8Array> {
     const result: { data: ArrayBuffer; byteOffset: number; byteLength: number } =
       await worker.call({ type: 'getFile', path });
     return new Uint8Array(result.data, result.byteOffset, result.byteLength);
+  }
+
+  function getPatchSide(side: 'left' | 'right'): PatchSide {
+    const { worker, pckFile } = workerSidesRef.current[side];
+    return { name: pckFile!.name, getFile: (path) => readFile(worker, path) };
   }
 
   // --- Verify queue processing ---
@@ -793,6 +802,14 @@ export function App() {
               })}
             </div>
             <div className={styles.summaryActions}>
+              <DownloadPatchMenu
+                wasm={wasm}
+                getSides={() => ({ left: getPatchSide('left'), right: getPatchSide('right') })}
+                fileStatus={engine.fileStatus}
+                changed={changedCount}
+                pending={counts.pending}
+                onError={(message) => dispatch({ type: 'SET_ERROR', message })}
+              />
               <button className={`${styles.btn} ${styles.btnSmall}`} onClick={handleSwap} title="Swap left and right">
                 &#8644; Swap
               </button>

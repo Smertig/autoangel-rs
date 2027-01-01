@@ -1,4 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
+import { execFileSync } from 'child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { gotoPath } from './helpers';
@@ -95,4 +98,61 @@ test('navigates between text and image diffs without error', async ({ page }) =>
   // Switch back to text
   await page.locator('[data-path*="game.ini"]').click();
   await expect(page.locator('[class*="diffLine"], [class*="diff-line"]')).not.toHaveCount(0, { timeout: 5000 });
+});
+
+test('downloads patches in both directions, which git applies', async ({ page }) => {
+  await loadAndCompare(page);
+  const menuButton = page.getByRole('button', { name: /Download .diff/ });
+  const download = async (item: string) => {
+    await expect(menuButton).toBeEnabled({ timeout: 10000 });
+    await menuButton.click();
+    const event = page.waitForEvent('download');
+    await page.getByTestId('patch-menu').getByRole('button', { name: item }).click();
+    const file = await event;
+    return { name: file.suggestedFilename(), path: await file.path() };
+  };
+  const dir = mkdtempSync(path.join(tmpdir(), 'pck-diff-'));
+
+  // Escape closes the menu and not the comparison.
+  await expect(menuButton).toBeEnabled({ timeout: 10000 });
+  await menuButton.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('patch-menu')).toBeHidden();
+  await expect(menuButton).toBeVisible();
+
+  // Filters are only for the view.
+  await page.getByRole('button', { name: /added$/ }).click();
+  const forward = await download('left.pck → right.pck');
+  const back = await download('right.pck → left.pck');
+  expect([forward.name, back.name]).toEqual(['left-to-right.diff', 'right-to-left.diff']);
+
+  const left: Record<string, string> = {
+    'game.ini': '[Settings]\nfps=60\nresolution=1920x1080',
+    'removed.ini': '[Old]\nthis=will be removed',
+    'binary.dat': String.fromCharCode(...Array(16).keys()),
+  };
+  const text = readFileSync(forward.path, 'utf8');
+  expect(text).toContain('left.pck → right.pck');
+  expect(text.match(/^diff --git /gm)).toHaveLength(7);
+  for (const name of ['unchanged.txt', 'server.ini']) expect(text).not.toContain(name);
+  mkdirSync(path.join(dir, 'configs'));
+  for (const [name, content] of Object.entries(left)) {
+    writeFileSync(path.join(dir, 'configs', name), content, 'latin1');
+  }
+  const include = Object.keys(left).concat('added.ini').map((name) => `--include=configs/${name}`);
+  const apply = (patch: string) => execFileSync('git', ['apply', ...include, patch], {
+    cwd: dir, env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(dir) },
+  });
+  const read = (name: string) => readFileSync(path.join(dir, 'configs', name), 'latin1');
+  apply(forward.path);
+  expect(read('game.ini')).toBe('[Settings]\nfps=120\nresolution=2560x1440\nvsync=true');
+  expect(read('added.ini')).toBe('[New]\nthis=was added');
+  apply(back.path);
+  for (const [name, content] of Object.entries(left)) expect(read(name)).toBe(content);
+
+  // After a swap the same patch is for the other direction.
+  await page.getByRole('button', { name: /Swap/ }).click();
+  const swapped = await download('Left → right');
+  expect(swapped.name).toBe('right-to-left.diff');
+  expect(readFileSync(swapped.path)).toEqual(readFileSync(back.path));
 });
