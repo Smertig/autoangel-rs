@@ -10,6 +10,7 @@ import {
   markScopeSeen,
   unseenIdsSnapshot,
 } from '../changelog';
+import { useDismiss } from '../hooks/useDismiss';
 import styles from './ChangelogButton.module.css';
 
 interface ChangelogButtonProps {
@@ -43,23 +44,7 @@ export function ChangelogButton({ scope, entries = CHANGELOG }: ChangelogButtonP
     setViewAll(false);
   }
 
-  useEffect(() => {
-    if (!open) return;
-
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') close();
-    }
-    function onMouseDown(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) close();
-    }
-
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('mousedown', onMouseDown);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('mousedown', onMouseDown);
-    };
-  }, [open]);
+  useDismiss(containerRef, open, close);
 
   function toggle() {
     if (open) {
