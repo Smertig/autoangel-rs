@@ -2,9 +2,12 @@ import type { AutoangelModule } from '../../../types/autoangel';
 import type { RefExtractor } from '../../../pck/index/extractors';
 import type { RawRef } from '../../../pck/index/types';
 import { ENGINE_PATH_PREFIXES, withEnginePrefixes } from '../../components/gfx/util/resolveEnginePath';
+import { normalizePath } from '../../util/path';
 
 /** Extracts asset refs from a GFX file. Each element may carry:
  *  - per-element `tex_file` (particles especially) — engine textures dir
+ *  - extra textures of its shader: pixel shaders name them inside the
+ *    engine textures dir, HLSL ones by full path
  *  - container body's `gfx_path` — engine gfx dir
  *  - model body's `model_path` — engine models dir
  *  - sound body's `paths` — engine sound dir
@@ -20,12 +23,16 @@ export const gfxExtractor: RefExtractor = {
     const refs: RawRef[] = [];
 
     for (const el of gfx.elements ?? []) {
-      if (el.tex_file) {
+      for (const file of [el.tex_file, el.pixel_shader?.texture]) {
+        if (!file) continue;
         refs.push({
           kind: 'texture',
-          raw: el.tex_file,
-          candidates: withEnginePrefixes(el.tex_file, ENGINE_PATH_PREFIXES.textures),
+          raw: file,
+          candidates: withEnginePrefixes(file, ENGINE_PATH_PREFIXES.textures),
         });
+      }
+      for (const { path } of el.hlsl_shader?.textures ?? []) {
+        if (path) refs.push({ kind: 'texture', raw: path, candidates: [normalizePath(path)] });
       }
       const body = el.body;
       if (!body) continue;

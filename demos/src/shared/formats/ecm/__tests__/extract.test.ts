@@ -12,6 +12,7 @@ function makeWasm(parsed: {
   children?: Array<{ path: string } | null>;
   /** Each combined action is a flat list of events. */
   combinedActions?: MockEvent[][];
+  coGfx?: MockEvent[];
 }): any {
   const children = parsed.children ?? [];
   const actions = parsed.combinedActions ?? [];
@@ -24,6 +25,8 @@ function makeWasm(parsed: {
         getChild(i: number) {
           return children[i];
         },
+        coGfxCount: parsed.coGfx?.length ?? 0,
+        getCoGfx: (i: number) => parsed.coGfx?.[i],
         combineActionCount: actions.length,
         combineActionEventCount(i: number) {
           return actions[i]?.length ?? 0;
@@ -120,6 +123,13 @@ describe('ecmExtractor', () => {
         raw: 'shared\\bar.gfx',
         candidates: ['gfx/shared/bar.gfx'],
       },
+    ]);
+  });
+
+  it('emits refs of persistent events', () => {
+    const wasm = makeWasm({ coGfx: [{ event_type: 100, fx_file_path: 'glow.gfx' }] });
+    expect(ecmExtractor.extract(new Uint8Array(0), 'a.ecm', wasm)).toEqual([
+      { kind: 'gfx', raw: 'glow.gfx', candidates: ['gfx/glow.gfx'] },
     ]);
   });
 

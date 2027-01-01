@@ -3,8 +3,9 @@ import type { AutoangelModule } from '../../types/autoangel';
 import { findFormat, lazyFormatComponent } from '@shared/formats/registry';
 import { getExtension } from '@shared/util/files';
 import { downloadFile } from '@shared/util/download';
-import type { DownloadAction, StatePorts } from '@shared/formats/types';
+import type { DownloadAction, DownloadReport, StatePorts } from '@shared/formats/types';
 import type { PackageView } from '@shared/package';
+import { MissingFilesPanel } from './MissingFilesPanel';
 import styles from './FilePreview.module.css';
 
 interface FilePreviewProps {
@@ -18,9 +19,10 @@ interface FilePreviewProps {
 
 interface DownloadButtonProps {
   actions: DownloadAction[];
+  onReport: (report: DownloadReport) => void;
 }
 
-function DownloadButton({ actions }: DownloadButtonProps) {
+function DownloadButton({ actions, onReport }: DownloadButtonProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const groupRef = useRef<HTMLDivElement>(null);
@@ -44,11 +46,12 @@ function DownloadButton({ actions }: DownloadButtonProps) {
     setOpen(false);
     setBusy(true);
     try {
-      await action.onClick();
+      const report = await action.onClick();
+      if (report) onReport(report);
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [onReport]);
 
   const isSingle = actions.length === 1;
   const label = busy ? '⬇ Collecting…' : (isSingle ? actions[0].label : `${actions[0].label} ▾`);
@@ -117,11 +120,20 @@ export function FilePreview({
 
   const actions = customActions ?? defaultActions;
 
+  // Kept with its file: a download may finish after another one is opened.
+  const [download, setDownload] = useState<{ path: string; report: DownloadReport } | null>(null);
+  const onReport = useCallback(
+    (report: DownloadReport) => setDownload({ path, report }),
+    [path],
+  );
+  const report = download?.path === path ? download.report : null;
+
   return (
     <div className={styles.filePreviewWrapper}>
       <div className={styles.actionsBar}>
-        <DownloadButton actions={actions} />
+        <DownloadButton actions={actions} onReport={onReport} />
       </div>
+      {report && <MissingFilesPanel report={report} pkg={pkg} onClose={() => setDownload(null)} />}
       <div className={styles.previewContent}>
         <Suspense fallback={<div>Loading…</div>}>
           <Viewer

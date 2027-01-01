@@ -252,3 +252,39 @@ for name in npc.file_list():
         data = text.replace("CombineActName: 站立", "CombineActName: stand").encode("gbk")
     placed.add_file(name, data)
 placed.save(str(FIXTURES_DIR / "placed_npc.pck"))
+
+# --- Model with broken links (pck-model-download.spec.ts) ---
+# Two models refer to the same sound of an archive that isn't there; a skin is
+# missing from `models\\` and the effect can't be parsed. Paths are ASCII, as
+# the font of screenshots has no other characters.
+def event(event_type: int, file: str, fields: list[str]) -> list[str]:
+    return [
+        f"EventType: {event_type}", "StartTime: 0", "TimeSpan: -1", "Once: 0",
+        f"FxFilePath: {file}", "HookName: ", "HookOffset: 0.0, 0.0, 0.0",
+        "HookYaw: 0.0", "HookPitch: 0.0", "HookRot: 0.0", "BindParent: 0",
+        "FadeOut: 0", "UseModelAlpha: 0", *fields,
+    ]
+
+
+def broken_ecm(skins: list[str], children: list[str]) -> bytes:
+    lines = [
+        "MOXTVersion: 21", "SkinModelPath: doll.smd", "OrgColor: ffffffff",
+        "SrcBlend: 5", "DestBlend: 6", "OuterNum: 0", "BoneNum: 0",
+        "CoGfxNum: 2", "ComActCount: 0",
+        *event(100, "broken.gfx", ["GfxScale: 1.0", "GfxSpeed: 1.0", "GfxParamCount: 0"]),
+        *event(101, "lost.wav", [
+            "SoundVer: 1", "Force2D: 0", "IsLoop: 0", "Volume: 100", "MinDist: 1.0", "MaxDist: 9.0",
+        ]),
+        f"AddiSkinCount: {len(skins)}", *(f"AddiSkinPath: {s}" for s in skins),
+        f"ChildCount: {len(children)}",
+    ]
+    for child in children:
+        lines += ["ChildName: c", f"ChildPath: {child}", "HHName: ", "CCName: "]
+    return "\r\n".join([*lines, ""]).encode()
+
+
+broken = autoangel.PackageBuilder()
+broken.add_file("models\\doll.ecm", broken_ecm(["lost.ski"], ["hat.ecm"]))
+broken.add_file("models\\hat.ecm", broken_ecm([], []))
+broken.add_file("gfx\\broken.gfx", b"not an effect")
+broken.save(str(FIXTURES_DIR / "broken_links.pck"))

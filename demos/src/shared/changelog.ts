@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-pck-model-download-effects',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Download models with their effects and sounds',
+    body: 'Files that are not in the open archives are listed with the files that refer to them.',
+  },
+  {
     id: '2027-01-01-pck-sound-links',
     date: '2027-01-01',
     scope: 'pck',
