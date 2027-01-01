@@ -150,6 +150,19 @@ Objects that are not freed will leak memory until the page is reloaded.
 | `.fileList()` | Get all file paths |
 | `.findPrefix(prefix)` | Find files matching prefix |
 | `.getFile(path)` | Extract file content (`Uint8Array` or `undefined`) |
+| `.toBuilder()` | Create a `PckBuilder` with the files of this package |
+
+### `PckBuilder`
+
+| | |
+|---|---|
+| `new PckBuilder()` | Create an empty package |
+| `.addFile(path, bytes)` | Add or overwrite a file |
+| `.removeFile(path)` | Remove a file; `false` if there is none |
+| `.fileList()`, `.fileCount` | Files of the package to be written |
+| `.partSizes(config?)` | Sizes of the files `save` writes: `.pck`, `.pkx`, `.pkx1`, … |
+| `.save(onChunk, config?)` | Write the package in chunks, without assembling it in memory; `onChunk(part, chunk)` may return a promise |
+| `.toBytes(config?)` | Serialize to a single `Uint8Array` |
 
 Full TypeScript definitions are included in the package (`autoangel.d.ts`).
 
