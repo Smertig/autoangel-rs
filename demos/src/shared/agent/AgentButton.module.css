@@ -1,0 +1,22 @@
+.button {
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.button:hover {
+  color: var(--text);
+  background: var(--tree-hover);
+}
+
+.button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-light);
+}

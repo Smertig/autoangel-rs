@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { downloadBlob } from '@shared/util/download';
 import { normalizePath } from '@shared/util/path';
 import type { PackageSlot } from './usePackageSlots';
@@ -41,26 +41,24 @@ declare global {
 
 const DEFAULT_FIND_LIMIT = 50;
 
+/** The path as in the slot's file list, so that local and remote modes accept the same slash/case variants. */
+export function resolveFile(slots: PackageSlot[], pkgId: number, path: string): string {
+  const slot = slots.find((s) => s.pkgId === pkgId);
+  if (!slot) throw new Error(`Unknown package slot: ${pkgId}`);
+  const normalized = normalizePath(path);
+  if (!slot.fileList.includes(normalized)) {
+    throw new Error(`File not found in ${slot.pckName}: ${path}`);
+  }
+  return normalized;
+}
+
 export function createPckDebugHandle(
   mode: 'local' | 'remote',
   getSlots: () => PackageSlot[],
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>,
 ): PckDebugHandle {
-  const resolveSlot = (pkgId: number): PackageSlot => {
-    const slot = getSlots().find((s) => s.pkgId === pkgId);
-    if (!slot) throw new Error(`Unknown package slot: ${pkgId}`);
-    return slot;
-  };
-
-  const readFile = async (pkgId: number, path: string): Promise<Uint8Array> => {
-    const slot = resolveSlot(pkgId);
-    // Normalize so local and remote modes accept the same slash/case variants.
-    const normalized = normalizePath(path);
-    if (!slot.fileList.includes(normalized)) {
-      throw new Error(`File not found in ${slot.pckName}: ${path}`);
-    }
-    return getFile(pkgId, normalized);
-  };
+  const readFile = async (pkgId: number, path: string): Promise<Uint8Array> =>
+    getFile(pkgId, resolveFile(getSlots(), pkgId, path));
 
   const readText = async (pkgId: number, path: string, encoding = 'utf-8'): Promise<string> => {
     const bytes = await readFile(pkgId, path);
@@ -124,23 +122,29 @@ export function usePckDebugHandle(
   mode: 'local' | 'remote',
   slots: PackageSlot[],
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>,
-): void {
+): PckDebugHandle {
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
   const getFileRef = useRef(getFile);
   getFileRef.current = getFile;
 
-  useEffect(() => {
-    const handle = createPckDebugHandle(
+  const handle = useMemo(
+    () => createPckDebugHandle(
       mode,
       () => slotsRef.current,
       (pkgId, path) => getFileRef.current(pkgId, path),
-    );
+    ),
+    [mode],
+  );
+
+  useEffect(() => {
     window.__autoangelPck = handle;
     return () => {
       if (window.__autoangelPck === handle) {
         delete window.__autoangelPck;
       }
     };
-  }, [mode]);
+  }, [handle]);
+
+  return handle;
 }

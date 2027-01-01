@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-pck-agent',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Connect an AI agent to the PCK viewer',
+    body: 'An agent on your computer can find, open and download files and take screenshots of them.',
+  },
+  {
     id: '2027-01-01-pck-model-download-effects',
     date: '2027-01-01',
     scope: 'pck',

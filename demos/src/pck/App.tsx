@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { resolveCDN } from '../cdn';
 import { initWasm } from '../wasm';
 import type { AutoangelModule } from '../types/autoangel';
@@ -8,6 +8,7 @@ import { findFormat } from '@shared/formats/registry';
 import type { PackageView } from '@shared/package';
 import type { StatePorts } from '@shared/formats/types';
 import type { PickedItem } from '@shared/hooks/useFileDrop';
+import { AgentButton } from '@shared/agent/AgentButton';
 import { NavBar } from '@shared/components/NavBar';
 import { ErrorBanner } from '@shared/components/ErrorBanner';
 import { ResizableSplit } from '@shared/components/ResizableSplit';
@@ -31,6 +32,7 @@ import { RecentEntries } from './components/RecentEntries';
 import type { TaggedTreeFile } from './merge-tree';
 import { usePackageSlots, type PackageSlot } from './usePackageSlots';
 import { usePackageView } from './usePackageView';
+import { usePckAgentTools } from './usePckAgentTools';
 import { usePckDebugHandle } from './usePckDebugHandle';
 import { createPckRelayHandler, type PckShareIndex } from './share/host';
 import { JoinProgress } from './components/JoinProgress';
@@ -108,6 +110,7 @@ interface PckWorkspaceProps {
   onSelectFile: (file: TreeFile) => void;
   onNavigateToFile: (path: string) => void;
   onResetSelection: () => void;
+  previewRef: RefObject<HTMLDivElement | null>;
   viewerStatePorts?: StatePorts;
   sidebarFooter?: ReactNode;
   rightPanel?: ReactNode;
@@ -127,6 +130,7 @@ function PckWorkspace({
   onSelectFile,
   onNavigateToFile,
   onResetSelection,
+  previewRef,
   viewerStatePorts,
   sidebarFooter,
   rightPanel,
@@ -205,7 +209,7 @@ function PckWorkspace({
         packageLabel={selectedSlot ? `${selectedSlot.stem}.pck` : undefined}
         packageColor={selectedSlot?.color}
       />
-      <div className={styles.previewArea}>
+      <div ref={previewRef} className={styles.previewArea}>
         {selectedFile && wasm ? (
           <Suspense fallback={<div className={styles.placeholder}>Loading preview&hellip;</div>}>
             <FilePreview
@@ -318,7 +322,7 @@ function LocalPckApp() {
   }, [selectedPkgId]);
 
   const { mergedTree, slotLookup, pathIndex, pkg } = usePackageView(slots, selectedPkgId, getFile);
-  usePckDebugHandle('local', slots, getFile);
+  const debugHandle = usePckDebugHandle('local', slots, getFile);
 
   // HTTP relay share host
   const slotsRef = useRef(slots);
@@ -446,21 +450,28 @@ function LocalPckApp() {
     setPendingSelection(null);
   }, [pendingSelection, isStable, slots, pathIndex]);
 
-  const handleSelectFile = useCallback(
-    (file: TreeFile) => {
-      const pkgId = (file as TaggedTreeFile).pkgIndex;
-      setSelectedFile({ pkgId, path: file.fullPath });
-      const slot = slotLookup.get(pkgId);
+  const openFile = useCallback(
+    (file: SelectedFile) => {
+      setSelectedFile(file);
+      const slot = slotLookup.get(file.pkgId);
       if (slot) {
         sessionsApi.recordExplored(currentSessionId, {
           pckName: `${slot.stem}.pck`,
-          path: file.fullPath,
+          path: file.path,
           at: Date.now(),
         });
       }
     },
     [sessionsApi, currentSessionId, slotLookup],
   );
+
+  const handleSelectFile = useCallback(
+    (file: TreeFile) => openFile({ pkgId: (file as TaggedTreeFile).pkgIndex, path: file.fullPath }),
+    [openFile],
+  );
+
+  const previewRef = useRef<HTMLDivElement>(null);
+  const agentTools = usePckAgentTools(debugHandle, slots, selectedFile, openFile, previewRef);
 
   const handleSelectRecent = useCallback(
     (target: { pkgId: number; path: string }) => {
@@ -631,6 +642,8 @@ function LocalPckApp() {
           sharedItemsTitle="Shared packages"
         />
 
+        <AgentButton tools={agentTools} onError={setError} />
+
         <SourceLink
           href="https://github.com/Smertig/autoangel-rs/tree/master/demos/pck"
           className={styles.sourceLink}
@@ -662,6 +675,7 @@ function LocalPckApp() {
           onSelectFile={handleSelectFile}
           onNavigateToFile={handleNavigateToFile}
           onResetSelection={handleReset}
+          previewRef={previewRef}
           viewerStatePorts={viewerStatePorts}
           sidebarFooter={
             <RecentEntries
@@ -756,7 +770,7 @@ function RemotePckApp({
   }, [selectedPkgId]);
 
   const { mergedTree, slotLookup, pathIndex, pkg } = usePackageView(slots, selectedPkgId, getFile);
-  usePckDebugHandle('remote', slots, getFile);
+  const debugHandle = usePckDebugHandle('remote', slots, getFile);
   const {
     toasts,
     dismissToast,
@@ -767,6 +781,9 @@ function RemotePckApp({
     const pkgId = (file as TaggedTreeFile).pkgIndex;
     setSelectedFile({ pkgId, path: file.fullPath });
   }, []);
+
+  const previewRef = useRef<HTMLDivElement>(null);
+  const agentTools = usePckAgentTools(debugHandle, slots, selectedFile, setSelectedFile, previewRef);
 
   const handleNavigateToFile = useCallback(
     (path: string) => {
@@ -822,6 +839,8 @@ function RemotePckApp({
           Leave
         </button>
 
+        <AgentButton tools={agentTools} onError={setWasmError} />
+
         <SourceLink
           href="https://github.com/Smertig/autoangel-rs/tree/master/demos/pck"
           className={styles.sourceLink}
@@ -856,6 +875,7 @@ function RemotePckApp({
           onSelectFile={handleSelectFile}
           onNavigateToFile={handleNavigateToFile}
           onResetSelection={handleReset}
+          previewRef={previewRef}
           footerLeftExtra=" · Read-only (remote)"
           rightPanel={
             indexingEnabled ? (
