@@ -25,7 +25,7 @@ const pkg = createPackageView({
   list: () => [],
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve));
-const place = (...pos: [number, number, number]): ModelPlace => ({ pos, dir: [0, 0, 1], up: [0, 1, 0], scale: 1 });
+const place = (...pos: [number, number, number]): ModelPlace => ({ id: pos[0], pos, dir: [0, 0, 1], up: [0, 1, 0], scale: 1 });
 const event = (start_time: number, time_span = -1) => ({
   event_type: 100, fx_file_path: 'fire.gfx', start_time, time_span, once: false,
   hook_name: 'bone', hook_offset: [0, 0, 0], hook_yaw: 0, hook_pitch: 0, hook_rot: 0, bind_parent: true,
@@ -113,7 +113,7 @@ describe('Models', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('turns models as the map does, with their front sides outwards', async () => {
-    const { play, meshes, seen } = setup([place(5, 0, 20), { pos: [-5, 0, 20], dir: [1, 0, 0], up: [0, 1, 0], scale: 1 }], {
+    const { play, meshes, seen } = setup([place(5, 0, 20), { id: -5, pos: [-5, 0, 20], dir: [1, 0, 0], up: [0, 1, 0], scale: 1 }], {
       actions: [{ name: 'walk', clips: [['x', -1]] }],
     });
     play(0.05);
@@ -222,7 +222,7 @@ describe('Models', () => {
     ['the model is missing', () => vi.mocked(loadModel).mockResolvedValue(null), [0, 1]],
     ['the model fails', () => vi.mocked(loadModel).mockRejectedValue(new Error('broken')), [0, 1]],
     ['effects fail', () => vi.mocked(preloadGfxGraph).mockRejectedValue(new Error('broken')), [1, 0]],
-    ['the size is unknown', () => vi.spyOn(THREE.Box3.prototype, 'getBoundingSphere').mockImplementation(() => {
+    ['the size is unknown', () => vi.spyOn(THREE.Box3.prototype, 'union').mockImplementation(() => {
       throw new Error('broken');
     }), [1, 1]],
   ])('frees what has loaded when %s', async (_, spoil, freed) => {
@@ -260,5 +260,40 @@ describe('Models', () => {
     camera.position.x = 1000;
     play(0.1);
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on playing models that move or stay when the map changes', async () => {
+    const { models, play, seen } = setup([place(5, 0, 20), place(-5, 0, 20)], {
+      actions: [{ name: 'walk', clips: [['x', -1]] }],
+    });
+    const show = (places: ModelPlace[]) => models.setKinds([{ path: 'models/horse.ecm', action: 'walk', places }]);
+    // Changes made while the file loads count too.
+    play(0.05);
+    show([place(5, 0, 20), place(-5, 0, 20), place(0, 0, 30)]);
+    await settle();
+    play(0.5);
+    expect(seen()).toEqual([[5.5, 0, -20], [-4.5, 0, -20], [0.5, 0, -30]]);
+    expect(models.box(5)!.containsPoint(new THREE.Vector3(5.5, 0.5, 20))).toBe(true);
+
+    show([{ ...place(5, 0, 20), pos: [3, 0, 25] }, place(-5, 0, 20)]);
+    play(0.05);
+    expect(seen()).toEqual([[3.55, 0, -25], [-4.45, 0, -20]]);
+    expect([models.box(5)!.min.x, models.box(0)]).toEqual([expect.closeTo(3, 5), null]);
+    models.setKinds([]);
+    play(0.05);
+    expect(seen()).toEqual([]);
+  });
+
+  it('finds the model on a ray where it is now', async () => {
+    const { models, play, meshes } = setup([place(0, 0, 20), place(1, 0, 30)], {
+      actions: [{ name: 'walk', clips: [['x', -1]] }],
+    });
+    play(0.05);
+    await settle();
+    play(0.5);
+    meshes();
+    // From the side that the triangles face.
+    const at = (x: number) => models.pick(new THREE.Raycaster(new THREE.Vector3(x, 0.2, -50), new THREE.Vector3(0, 0, 1)));
+    expect([at(0.6), at(1.7), at(5)]).toEqual([{ id: 0, distance: 30 }, { id: 1, distance: 20 }, null]);
   });
 });

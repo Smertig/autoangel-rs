@@ -10,14 +10,13 @@ import type { MapFiles } from './client-files';
 import { readBody, responseSize } from '@shared/share/relay';
 import { groupEffects } from './effect-kinds';
 import { type GroundSquare, overlap, scatterGrass } from './grass-scatter';
-import { groupModels } from './model-kinds';
 import { packMasks } from './ground-masks';
 import { mergeBuildings } from './merge-buildings';
 import { placeRelief } from './relief';
 import { stackImages } from './stack-images';
 import { buildTree, groupTrees } from './tree-models';
 import { mergeWater, type WaterRect } from './water-rects';
-import type { BuildingInfo, EffectKind, GrassPatch, GroundData, LoadProgress, MapOverview, ModelKind, TerrainBlockData, TreeKind, WorkerRequest } from './worker-protocol';
+import type { BuildingInfo, EffectKind, GrassPatch, GroundData, LoadProgress, MapOverview, TerrainBlockData, TreeKind, WorkerRequest } from './worker-protocol';
 
 /** Progress is reported at least this often. */
 const PROGRESS_BYTES = 100_000;
@@ -84,8 +83,7 @@ class MapReader {
     private readonly buildings: BuildingInfo[],
     private readonly trees: TreeKind[],
     private readonly effects: EffectKind[],
-    private readonly models: ModelKind[],
-    private readonly areas: Pick<MapScene, 'waters' | 'grass_kinds' | 'grasses' | 'zones'>,
+    private readonly areas: Pick<MapScene, 'animated_models' | 'waters' | 'grass_kinds' | 'grasses' | 'zones'>,
     /** The most cells that the overview may have along a side. */
     maxCells: number,
   ) {
@@ -113,7 +111,7 @@ class MapReader {
       pos: [b.pos[0], b.pos[1], -b.pos[2]] as [number, number, number],
     }));
     return new MapReader(
-      wasm, files, wasm.parseTerrain(trn2), buildings, groupTrees(scene), groupEffects(scene), groupModels(scene),
+      wasm, files, wasm.parseTerrain(trn2), buildings, groupTrees(scene), groupEffects(scene),
       scene, maxCells,
     );
   }
@@ -143,7 +141,7 @@ class MapReader {
       buildings: this.buildings,
       trees: this.trees,
       effects: this.effects,
-      models: this.models,
+      models: this.areas.animated_models,
       grass: this.areas.grass_kinds.map((kind) => ({
         model: normalizePath(kind.model_path), range: kind.sight_range, softness: kind.softness,
       })),

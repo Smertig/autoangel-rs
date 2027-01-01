@@ -1,3 +1,4 @@
+import type { AnimatedModel } from 'autoangel';
 import type * as ThreeModule from 'three';
 import type { PackageView } from '@shared/package';
 import { ensureThree, getThree } from '@shared/components/model-viewer/internal/three';
@@ -13,9 +14,11 @@ import { Fades } from './fades';
 import { GameSpace } from './game-space';
 import { Grass } from './grass';
 import { MapGestures } from './map-gestures';
+import { groupModels } from './model-kinds';
 import { Models } from './models';
 import { heightRange, PALETTES, type Theme } from './relief';
 import { GroundMaterials } from './ground-materials';
+import { flipZ } from './location';
 import { createTerrainMaterial, setTerrainTheme } from './terrain-material';
 import { Sky } from './sky';
 import { TextureLoader } from './texture-loader';
@@ -72,6 +75,20 @@ export interface MapWorldOptions {
   onRelief: () => void;
   /** A part of the relief or water failed to load. */
   onError: (error: unknown) => void;
+}
+
+/** In CSS pixels of the container. */
+interface ScreenRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** A point of a building or of the ground in scene space. */
+export interface Surface {
+  point: Vec3;
+  isGround: boolean;
 }
 
 interface ReliefSquare {
@@ -143,6 +160,8 @@ export class MapWorld {
   private readonly space: GameSpace;
   private effects: Effects | null = null;
   private models: Models | null = null;
+  /** What `models` show. */
+  private placedModels: readonly AnimatedModel[];
   private archiveBytes = 0;
   private night = 0;
   private streamed: ThreeModule.Vector2 | null = null;
@@ -157,6 +176,7 @@ export class MapWorld {
     const { THREE } = getThree();
     this.THREE = THREE;
     const { container, map, source, theme } = options;
+    this.placedModels = map.models;
     this.buildingsById = new Map(map.buildings.map((b) => [b.id, b]));
 
     const v = getViewer(container, { stencil: true });
@@ -185,7 +205,7 @@ export class MapWorld {
     });
     v.camera = this.camera.object;
     this.gestures = new MapGestures(
-      THREE, v.renderer.domElement, this.camera, (ray) => this.surface(ray),
+      THREE, v.renderer.domElement, this.camera, (ray) => this.surface(ray)?.point ?? null,
       { smooth: !reducedMotion, requestRender },
     );
     this.fades = new Fades(reducedMotion);
@@ -344,7 +364,8 @@ export class MapWorld {
       onChange: () => v.requestRender(),
     });
     this.models = new Models(THREE, {
-      scene: this.scene, space: this.space, light: this.daylight.uniforms, kinds: map.models, wasm, pkg,
+      scene: this.scene, space: this.space, light: this.daylight.uniforms,
+      kinds: groupModels(this.placedModels), wasm, pkg,
       onChange: () => v.requestRender(),
     });
     const byBlock = new Map<number, BuildingInfo[]>();
@@ -427,14 +448,36 @@ export class MapWorld {
 
   frame(id: number): void {
     const building = this.buildingsById.get(id);
-    if (!building) return;
-    const box = this.boxes.get(id);
+    if (building) this.frameBox(this.boxes.get(id), building.pos, 90);
+  }
+
+  frameModel(id: number): void {
+    const model = this.placedModels.find((m) => m.export_id === id);
+    if (model) this.frameBox(this.modelBox(id), flipZ(model.pos), 20);
+  }
+
+  /** Look at what is at `pos` from a distance that suits its bounds, if they are known. */
+  private frameBox(box: ThreeModule.Box3 | undefined, pos: Vec3, distance: number): void {
     if (!box) {
-      this.camera.flyTo(this.camera.viewOf(building.pos, 90));
+      this.camera.flyTo(this.camera.viewOf(pos, distance));
       return;
     }
     const size = box.getSize(new this.THREE.Vector3()).length();
     this.camera.flyTo(this.camera.viewOf(box.getCenter(new this.THREE.Vector3()).toArray(), Math.max(12, size * 1.5)));
+  }
+
+  /** Show other animated models instead of those of the map. */
+  setModels(models: readonly AnimatedModel[]): void {
+    if (this.disposed) return;
+    this.placedModels = models;
+    this.models?.setKinds(groupModels(models));
+    this.viewer.requestRender();
+  }
+
+  /** In scene space; undefined unless the model is loaded. */
+  private modelBox(id: number): ThreeModule.Box3 | undefined {
+    const { THREE } = this;
+    return this.models?.box(id)?.clone().applyMatrix4(new THREE.Matrix4().makeScale(1, 1, -1));
   }
 
   /** Bounds of a building in scene space; null unless it is loaded. */
@@ -456,6 +499,47 @@ export class MapWorld {
 
   /** The building under a point of the page. */
   pick(clientX: number, clientY: number): number | null {
+    const hit = this.hitBuilding(this.rayAt(clientX, clientY));
+    if (!hit) return null;
+    const owners = hit.object.userData.owners as Array<{ firstTriangle: number; id: number }>;
+    const next = owners.findIndex((o) => o.firstTriangle > hit.faceIndex!);
+    return owners[next === -1 ? owners.length - 1 : next - 1].id;
+  }
+
+  /** The animated model under a point of the page, if nothing is before it. */
+  pickModel(clientX: number, clientY: number): number | null {
+    const raycaster = this.rayAt(clientX, clientY);
+    const model = this.models?.pick(raycaster);
+    if (!model) return null;
+    const surface = this.surface(raycaster.ray)?.point;
+    // The ground is in low detail and may cover the feet.
+    return surface && surface.distanceTo(raycaster.ray.origin) < model.distance - 1 ? null : model.id;
+  }
+
+  /** The building or the ground, in low detail, under a point of the page. */
+  surfaceAt(clientX: number, clientY: number): Surface | null {
+    const hit = this.surface(this.rayAt(clientX, clientY).ray);
+    return hit && { point: hit.point.toArray(), isGround: hit.isGround };
+  }
+
+  /** What is under a point of the map, which may stand a little inside of it. */
+  floorUnder([x, y, z]: Vec3): Surface {
+    const { THREE } = this;
+    const ground = this.camera.groundAt(x, z);
+    const roof = this.hitBuilding(new THREE.Raycaster(new THREE.Vector3(x, y + 0.5, z), new THREE.Vector3(0, -1, 0)));
+    const isGround = !roof || roof.point.y < ground;
+    return { point: [x, isGround ? ground : roof.point.y, z], isGround };
+  }
+
+  /** Where a point of the map is on the page; null when it is behind the camera. */
+  toPage(pos: Vec3): { x: number; y: number } | null {
+    const point = new this.THREE.Vector3(...pos).project(this.camera.object);
+    if (point.z > 1) return null;
+    const rect = this.viewer.renderer.domElement.getBoundingClientRect();
+    return { x: rect.left + ((point.x + 1) / 2) * rect.width, y: rect.top + ((1 - point.y) / 2) * rect.height };
+  }
+
+  private rayAt(clientX: number, clientY: number): ThreeModule.Raycaster {
     const { THREE } = this;
     const rect = this.viewer.renderer.domElement.getBoundingClientRect();
     const raycaster = new THREE.Raycaster();
@@ -466,11 +550,7 @@ export class MapWorld {
       ),
       this.camera.object,
     );
-    const hit = this.hitBuilding(raycaster);
-    if (!hit) return null;
-    const owners = hit.object.userData.owners as Array<{ firstTriangle: number; id: number }>;
-    const next = owners.findIndex((o) => o.firstTriangle > hit.faceIndex!);
-    return owners[next === -1 ? owners.length - 1 : next - 1].id;
+    return raycaster;
   }
 
   private hitBuilding(raycaster: ThreeModule.Raycaster): ThreeModule.Intersection | undefined {
@@ -479,18 +559,27 @@ export class MapWorld {
   }
 
   /** The nearest building or ground on a ray. */
-  private surface(ray: ThreeModule.Ray): ThreeModule.Vector3 | null {
+  private surface(ray: ThreeModule.Ray): { point: ThreeModule.Vector3; isGround: boolean } | null {
     const { THREE } = this;
     const building = this.hitBuilding(new THREE.Raycaster(ray.origin, ray.direction, this.camera.object.near));
     const { width, length } = this.options.map;
     const limit = building?.distance ?? 3 * Math.max(width, length);
     const ground = this.camera.groundDistance(ray.origin, ray.direction, limit);
-    return ground === null ? building?.point ?? null : ray.at(ground, new THREE.Vector3());
+    if (ground !== null) return { point: ray.at(ground, new THREE.Vector3()), isGround: true };
+    return building ? { point: building.point, isGround: false } : null;
   }
 
   /** Bounds of a loaded building in CSS pixels of the container; null when it is not visible. */
-  screenRect(id: number): { left: number; top: number; width: number; height: number } | null {
-    const box = this.boxes.get(id);
+  screenRect(id: number): ScreenRect | null {
+    return this.boxRect(this.boxes.get(id));
+  }
+
+  /** The same for an animated model. */
+  modelScreenRect(id: number): ScreenRect | null {
+    return this.boxRect(this.modelBox(id));
+  }
+
+  private boxRect(box: ThreeModule.Box3 | undefined): ScreenRect | null {
     if (!box) return null;
     const { clientWidth, clientHeight } = this.options.container;
     let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];

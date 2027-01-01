@@ -125,13 +125,21 @@ function scene(models: string[], lit: boolean): [ecwld: Buffer, ecbsd: Buffer] {
   const model = new Bytes().u32(2).f32(...MODEL, 0, 0, -1, 0, 1, 0).string('Models\\npc.ecm').string('stand').build();
   const zoneRef = lit ? [1, placed.length] : [];
   if (lit) placed.raw(zone());
-  const headerSize = 116;
-  const list = new Bytes()
-    .u32(0x45435744, 12).f32(SIZE, SIZE, BLOCK_SIZE).u32(GRID, 1, BLOCKS, BLOCKS)
-    .padTo(headerSize)
-    .u32(headerSize + 4)
+  const contents = new Bytes()
     .u32(0, 0, 1, 0, models.length, zoneRef.length / 2, 1, 1, 0, 0, 0, 1, water, ...refs, ...zoneRef)
-    .raw(effect).raw(model);
+    .raw(effect).raw(model).build();
+  // The model has to be in the block that it stands on.
+  const filled = Math.floor((SIZE / 2 - MODEL[2]) / BLOCK_SIZE) * BLOCKS + Math.floor((MODEL[0] + SIZE / 2) / BLOCK_SIZE);
+  const blocks = Array.from({ length: BLOCKS * BLOCKS }, (_, i) => (i === filled ? contents : Buffer.alloc(12 * 4)));
+  const list = new Bytes()
+    .u32(0x45435744, 12).f32(SIZE, SIZE, BLOCK_SIZE).u32(GRID, blocks.length, BLOCKS, BLOCKS)
+    .padTo(116);
+  let offset = list.length + blocks.length * 4;
+  for (const block of blocks) {
+    list.u32(offset);
+    offset += block.length;
+  }
+  list.raw(Buffer.concat(blocks));
   return [list.build(), placed.build()];
 }
 

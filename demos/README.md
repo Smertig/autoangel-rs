@@ -12,6 +12,10 @@ In the PCK viewer, agents can also change files if you tick **Let agents change 
 
 With several agents, the button shows the name of the one started first.
 
+## Editing maps
+
+Click **Edit** on an open map to add animated models from `models.pck`, and to move, turn, raise and delete those that are already there. Buildings and trees cannot be changed yet. The steps stay in the browser; **Download** gives the changed `.ecwld`, which replaces the one in the folder of the map.
+
 ## GFX support in the PCK viewer
 
 What the viewer draws from `.gfx` files, compared with the engine. The GFX viewer and the model viewer share the same code, so the tables apply to both. The hover preview of a `.gfx` file is simpler: it skips nested GFX and effects carried by particles, and elements don't follow each other.

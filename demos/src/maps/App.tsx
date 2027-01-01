@@ -59,6 +59,7 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, sh
   const files = location && maps.get(location.map);
 
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+  const warn = useCallback((title: string) => pushToast({ kind: 'warning', title }), [pushToast]);
   const viewRef = useRef<MapViewHandle>(null);
   const currentRef = useRef({ maps, shownName: location?.map });
   currentRef.current = { maps, shownName: location?.map };
@@ -89,6 +90,7 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, sh
           previews={previews}
           call={call}
           connectionError={error}
+          onWarning={warn}
         />
       ) : (
         <Gallery
@@ -102,7 +104,7 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, sh
         <AgentButton
           tools={agentTools}
           abilities="open maps, find buildings, move the camera and take screenshots"
-          onError={(title) => pushToast({ kind: 'warning', title })}
+          onError={warn}
         />
         {share}
       </div>

@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-map-edit',
+    date: '2027-01-01',
+    scope: 'maps',
+    title: 'Add, move and delete animated models',
+    body: 'Click Edit on an open map; the changed .ecwld is downloaded, and the steps are kept in the browser.',
+  },
+  {
     id: '2027-01-01-pck-agent-edit',
     date: '2027-01-01',
     scope: 'pck',
