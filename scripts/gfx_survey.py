@@ -145,6 +145,7 @@ def main(pck_path: str) -> None:
         140: EB.Ring.__name__,
         160: EB.Model.__name__,
         200: EB.Container.__name__,
+        230: EB.EcModel.__name__,
     }
     print()
     print("=== Body variant dispatch cross-tab ===")

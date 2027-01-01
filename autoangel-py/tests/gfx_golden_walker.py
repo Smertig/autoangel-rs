@@ -20,6 +20,7 @@ _ELEMENT_BODY_TAG = {
     "Ring": "ring",
     "Model": "model",
     "Container": "container",
+    "EcModel": "ec_model",
     "Particle": "particle",
     "GridDecal3D": "grid_decal_3d",
     "Lightning": "lightning",
