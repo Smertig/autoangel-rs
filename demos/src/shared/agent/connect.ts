@@ -25,6 +25,9 @@ export interface ConnectedRelay {
   label?: string;
 }
 
+/** Left alone, the widget looks for a relay again only after two minutes, while agents start at any time. */
+const SEARCH_INTERVAL_MS = 5000;
+
 const SOCKET_EVENT = 'agent-relay-socket';
 /** The widget does not tell the page about its connection, so its sockets are passed to the frame element. */
 const SHARE_SOCKETS = `window.WebSocket = class extends WebSocket {
@@ -105,16 +108,26 @@ async function addRelayFrame(
   frame.hidden = true;
   frame.title = 'Agent relay';
   frame.allow = 'loopback-network; local-network; local-network-access';
+  // Searches of the widget may overlap and connect twice.
+  let connections = 0;
   frame.addEventListener(SOCKET_EVENT, (event) => {
     watchSocket((event as CustomEvent<WebSocket>).detail, (relay) => {
-      if (!signal.aborted) onRelayChange(relay);
+      if (signal.aborted) return;
+      connections += relay ? 1 : -1;
+      if (relay || connections === 0) onRelayChange(relay);
     });
   });
   // Such a frame has the origin of the page, so it can reach the page's tools.
   const setup = `<script>window.__WEBMCP_RELAY_CONFIG = ${config}; ${SHARE_SOCKETS}</script>`;
   frame.srcdoc = html.replace('</head>', () => `${setup}</head>`);
   document.body.append(frame);
-  signal.addEventListener('abort', () => frame.remove(), { once: true });
+  const search = setInterval(() => {
+    if (connections === 0) frame.contentWindow?.postMessage({ type: 'webmcp.connect' }, location.origin);
+  }, SEARCH_INTERVAL_MS);
+  signal.addEventListener('abort', () => {
+    clearInterval(search);
+    frame.remove();
+  }, { once: true });
 }
 
 /** Lets agents on this computer call `tools` until `signal` is aborted. */
