@@ -289,6 +289,21 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
     })
 }
 
+/// Skip the Lua scripts (v25+), each stored as lines of base64.
+fn skip_scripts(r: &mut Lines, version: u32) -> Result<()> {
+    if r.peek_key() != Some("ScriptCount") {
+        return Ok(());
+    }
+    for _ in 0..r.read::<i32>("ScriptCount")? {
+        r.read::<i32>("id")?;
+        let line_count = r.read_if(version >= 26, "ScriptLines")?.unwrap_or(1);
+        for _ in 0..line_count {
+            r.next_line()?;
+        }
+    }
+    Ok(())
+}
+
 impl EcmModel {
     pub fn parse(data: &[u8]) -> Result<Self> {
         let text = decode_gbk(data)?;
@@ -498,6 +513,8 @@ impl EcmModel {
             }
         }
 
+        skip_scripts(&mut r, version)?;
+
         // Additional skins
         if !r.done() && r.peek_key() == Some("AddiSkinCount") {
             let addi_count = r.read::<i32>("AddiSkinCount")? as usize;
@@ -564,6 +581,27 @@ mod tests {
         let data = b"MOXTVersion: 21\r\nSkinModelPath: m.SMD\r\nOrgColor: ffffffff\r\nSrcBlend: 5\r\nDestBlend: 6\r\nOuterNum: 0\r\nBoneNum: 0\r\nCoGfxNum: 0\r\nComActCount: 0\r\nAddiSkinCount: 1\r\nAddiSkinPath: m.SKI\r\n";
         let ecm = EcmModel::parse(data).unwrap();
         assert_eq!(ecm.additional_skins, vec!["m.SKI"]);
+    }
+
+    #[test]
+    fn parse_skins_and_children_after_scripts() {
+        let tail = "AddiSkinCount: 1\nAddiSkinPath: m.SKI\nChildCount: 1\nChildName: wq\nChildPath: w.ecm\nHHName: HH\nCCName: CC\n";
+        for (version, scripts) in [
+            (25, "ScriptCount: 1\nid: 0\nYWJj\n"),
+            (26, "ScriptCount: 0\n"),
+            (
+                26,
+                "ScriptCount: 2\nid: 0\nScriptLines: 2\nYWJj\nZGVm\nid: 3\nScriptLines: 1\nYWJj\n",
+            ),
+        ] {
+            let data = format!(
+                "MOXTVersion: {version}\nSkinModelPath: m.SMD\nOrgColor: ffffffff\nSrcBlend: 5\nDestBlend: 6\nOuterNum: 0\nBoneNum: 0\nCoGfxNum: 0\nComActCount: 0\n{scripts}{tail}"
+            );
+            let ecm = EcmModel::parse(data.as_bytes()).unwrap();
+            assert_eq!(ecm.additional_skins, vec!["m.SKI"]);
+            assert_eq!(ecm.child_models.len(), 1);
+            assert_eq!(ecm.child_models[0].path, "w.ecm");
+        }
     }
 
     #[test]
