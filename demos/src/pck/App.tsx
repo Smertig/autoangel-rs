@@ -559,8 +559,10 @@ function LocalPckApp() {
   );
 
   const previewRef = useRef<HTMLDivElement>(null);
+  const [agentMayEdit, setAgentMayEdit] = useState(false);
   const agentTools = usePckAgentTools({
     handle: debugHandle, slots, openFile: selectedFile, onOpenFile: openFile, viewFrom, getReadIdleTime, wasmRef, previewRef,
+    edits: { api: edits, allowed: agentMayEdit, originals: { slots: originalSlots, getFile: getOriginalFile } },
   });
 
   const handleSelectRecent = useCallback(
@@ -818,7 +820,12 @@ function LocalPckApp() {
           sharedItemsTitle="Shared packages"
         />
 
-        <AgentButton tools={agentTools} abilities={AGENT_ABILITIES} onError={setError} />
+        <AgentButton
+          tools={agentTools}
+          abilities={AGENT_ABILITIES}
+          changes={{ allowed: agentMayEdit, onAllow: setAgentMayEdit }}
+          onError={setError}
+        />
 
         <SourceLink
           href="https://github.com/Smertig/autoangel-rs/tree/master/demos/pck"

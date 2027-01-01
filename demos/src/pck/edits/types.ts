@@ -20,6 +20,8 @@ export interface EditStep {
   at: number;
   /** What was done, e.g. `Replaced sword.ecm`. */
   title: string;
+  /** Made by an AI agent, which may undo only its own steps. */
+  byAgent?: boolean;
   files: StepFile[];
 }
 

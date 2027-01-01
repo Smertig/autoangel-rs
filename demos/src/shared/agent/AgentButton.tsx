@@ -8,11 +8,13 @@ interface AgentButtonProps {
   tools: AgentTool[];
   /** What agents can do with the tools, to continue “Agents can”. */
   abilities: string;
+  /** Whether agents may also change files, where the page lets them. */
+  changes?: { allowed: boolean; onAllow: (allowed: boolean) => void };
   onError: (message: string) => void;
 }
 
 /** Lets the user give AI agents on this computer access to the page's tools. */
-export function AgentButton({ tools, abilities, onError }: AgentButtonProps) {
+export function AgentButton({ tools, abilities, changes, onError }: AgentButtonProps) {
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [relay, setRelay] = useState<ConnectedRelay | null>(null);
@@ -28,6 +30,11 @@ export function AgentButton({ tools, abilities, onError }: AgentButtonProps) {
     accessRef.current = null;
     setEnabled(false);
     setRelay(null);
+  }
+
+  function stop() {
+    disable();
+    changes?.onAllow(false);
   }
 
   async function enable() {
@@ -71,7 +78,7 @@ export function AgentButton({ tools, abilities, onError }: AgentButtonProps) {
           <div className={styles.statusRow}>
             <span className={styles.status}>{status}</span>
             {enabled ? (
-              <button type="button" className={styles.stop} onClick={disable}>Stop</button>
+              <button type="button" className={styles.stop} onClick={stop}>Stop</button>
             ) : (
               <button type="button" className={styles.allow} onClick={() => void enable()}>Allow access</button>
             )}
@@ -79,6 +86,19 @@ export function AgentButton({ tools, abilities, onError }: AgentButtonProps) {
           <p className={styles.hint}>
             Agents can {abilities}. Give yours this link: it tells how to connect.
           </p>
+          {changes && (
+            <label
+              className={styles.changes}
+              title="Changes are in the edit history, where you can undo them. Only you can save packages."
+            >
+              <input
+                type="checkbox"
+                checked={changes.allowed}
+                onChange={(e) => changes.onAllow(e.target.checked)}
+              />
+              Let agents change files
+            </label>
+          )}
           <div className={styles.linkRow}>
             <input
               type="text"

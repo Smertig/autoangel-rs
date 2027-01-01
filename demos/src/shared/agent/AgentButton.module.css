@@ -93,6 +93,14 @@
   composes: hint from '../share/SharePanel.module.css';
 }
 
+.changes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 .linkRow {
   composes: linkRow from '../share/SharePanel.module.css';
 }
