@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Modal } from '@shared/components/Modal';
 import { ToastStack, useToasts } from '@shared/components/Toasts';
 import { useDismiss } from '@shared/hooks/useDismiss';
 import { useNow } from '@shared/hooks/useNow';
@@ -164,8 +165,6 @@ export function SharePanel({
   const [logOpen, setLogOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const cancelBtnRef = useRef<HTMLButtonElement>(null);
   const copyTimerRef = useRef<number | null>(null);
 
   const isActive =
@@ -208,18 +207,6 @@ export function SharePanel({
       );
     }
   }, [share.activity, share.guestLabels, share.guestNames, pushToast]);
-
-  // Sync the native <dialog> top-layer modal with React state.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (confirmOpen) {
-      if (!dialog.open) dialog.showModal();
-      cancelBtnRef.current?.focus();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [confirmOpen]);
 
   // The dialog, opened from the popover, handles Escape and presses outside itself.
   useDismiss(wrapRef, open && !confirmOpen, () => setOpen(false));
@@ -449,23 +436,27 @@ export function SharePanel({
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
-      <dialog
-        ref={dialogRef}
-        className={styles.modal}
-        aria-labelledby="share-warning-title"
-        data-testid="share-warning-modal"
-        onCancel={(e) => {
-          e.preventDefault();
-          setConfirmOpen(false);
-        }}
-        onMouseDown={(e) => {
-          if (e.target === e.currentTarget) setConfirmOpen(false);
-        }}
-      >
-        <div className={styles.modalBody}>
-          <h2 id="share-warning-title" className={styles.modalTitle}>
-            Start sharing?
-          </h2>
+      {confirmOpen && (
+        <Modal
+          title="Start sharing?"
+          testId="share-warning-modal"
+          onClose={() => setConfirmOpen(false)}
+          actions={
+            <>
+              <button type="button" className={styles.btn} onClick={() => setConfirmOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                onClick={handleConfirmStart}
+                data-testid="share-confirm-start"
+              >
+                Start sharing
+              </button>
+            </>
+          }
+        >
           <ul className={styles.warningList}>
             <li>
               Anyone with the invite link can read and save all files from currently open
@@ -480,26 +471,8 @@ export function SharePanel({
               Your IP address and the guest&apos;s IP address are not exposed to each other.
             </li>
           </ul>
-          <div className={styles.modalActions}>
-            <button
-              ref={cancelBtnRef}
-              type="button"
-              className={styles.btn}
-              onClick={() => setConfirmOpen(false)}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className={styles.primaryBtn}
-              onClick={handleConfirmStart}
-              data-testid="share-confirm-start"
-            >
-              Start sharing
-            </button>
-          </div>
-        </div>
-      </dialog>
+        </Modal>
+      )}
     </div>
   );
 }
