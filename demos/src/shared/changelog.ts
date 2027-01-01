@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-escape-popover',
+    date: '2027-01-01',
+    scope: 'shared',
+    title: 'Escape closes only the open popover',
+    body: 'It also cleared the filter of files or the selected building.',
+  },
+  {
     id: '2027-01-01-maps-agent',
     date: '2027-01-01',
     scope: 'maps',

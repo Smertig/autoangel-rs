@@ -37,7 +37,14 @@ for (const [device, viewport] of [
     await page.reload();
     await page.getByTestId('maps-folder').setInputFiles(folder);
     await expect(card).toHaveAttribute('data-export-id', '2');
-    await card.getByLabel('Deselect').click();
+    // Escape closes only the popover, then the card.
+    await page.getByRole('button', { name: 'Agent', exact: true }).click();
+    const popover = page.getByRole('dialog', { name: 'Agent access' });
+    await expect(popover).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(popover).toBeHidden();
+    await expect(card).toBeVisible();
+    await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
   });
 }
