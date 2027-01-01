@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AnimatedModel } from 'autoangel';
 import { createMapsAgentTools, type ShownMap } from '../agent-tools';
+import { currentModels, type MapHistory } from '../edits/types';
 import type { CameraView } from '../map-camera';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+const HORSE: AnimatedModel = {
+  export_id: 40, model_path: 'Models\\马\\Horse.ecm', action: 'rest', pos: [10, 7, 4], dir: [1, 0, 0], up: [0, 1, 0], scale: 1,
+};
 
 function setup() {
   let view: CameraView = { eye: [0, 50, 100], target: [0, 0, 0] };
@@ -21,6 +27,10 @@ function setup() {
     showBuilding: vi.fn(),
     getBounds: (id) => (id === 7 ? { min: [1, 4, -105], max: [6, 9, -100] } : null),
     getGroundHeight: async (x, z) => (x === 3 && z === -4 ? 12.345 : null),
+    models: [HORSE],
+    selectedModelId: 40,
+    getModelBounds: () => ({ min: [9, 7, -5], max: [11, 9, -3] }),
+    edits: null,
     isBusy: () => false,
     container: {} as HTMLElement,
   };
@@ -29,6 +39,7 @@ function setup() {
     getOpenMap: vi.fn<() => string | null>(() => 'hill'),
     openMap: vi.fn(),
     getShownMap: vi.fn<() => ShownMap | null>(() => shown),
+    mayEdit: undefined as (() => boolean) | undefined,
   };
   vi.stubGlobal('document', { hidden: false });
   const tools = createMapsAgentTools(page);
@@ -53,6 +64,7 @@ describe('createMapsAgentTools', () => {
         opening: false,
         camera: { eye: [0, 50, -100], target: [0, 0, 0] },
         selectedBuilding: { id: 2, path: 'litmodels/hill/塔/Tower.bmd', position: [30, 5, 100] },
+        selectedModel: { id: 40, path: 'models/马/horse.ecm', position: [10, 7, 4], turn: 90 },
       },
     });
     page.getShownMap.mockReturnValue(null);
@@ -71,9 +83,12 @@ describe('createMapsAgentTools', () => {
   });
 
   it('finds buildings around a point, the nearest first', async () => {
-    const { call, find } = setup();
+    const { shown, call, find } = setup();
     expect(await find({ near: { x: 4, z: 103, radius: 10 } })).toEqual([[7, 12], false]);
     expect(await find({ near: { x: 4, z: 103, radius: 10 }, query: '城门' })).toEqual([[12], false]);
+    // The exact position counts, and not the rounded one.
+    shown.buildings[0].pos = [0.04, 5, -100];
+    expect(await find({ near: { x: 0, z: 100, radius: 0.01 } })).toEqual([[], false]);
     expect(await call('find_buildings', { near: { x: 0, z: 100, radius: 5 }, query: '12' }))
       .toMatchObject({ buildings: [{ id: 12, distance: 0 }] });
   });
@@ -85,6 +100,14 @@ describe('createMapsAgentTools', () => {
     expect(buildings[1]).toMatchObject({ id: 7, bounds: { min: [1, 4, 100], max: [6, 9, 105] } });
     expect(await call('get_ground_height', { x: 3, z: 4 })).toEqual({ height: 12.35 });
     await expect(call('get_ground_height', { x: 3, z: -4 })).rejects.toThrow('outside of the map');
+  });
+
+  it('finds animated models', async () => {
+    const { call } = setup();
+    const horse = { id: 40, path: 'models/马/horse.ecm', position: [10, 7, 4], turn: 90, bounds: { min: [9, 7, 3], max: [11, 9, 5] } };
+    expect(await call('find_models', { query: '马' })).toEqual({ models: [horse], hasMore: false });
+    expect(await call('find_models', { near: { x: 10, z: 0, radius: 5 } })).toMatchObject({ models: [{ id: 40, distance: 4 }] });
+    expect(await call('find_models', { query: 'lion' })).toEqual({ models: [], hasMore: false });
   });
 
   it('opens only maps and shows only buildings that exist', async () => {
@@ -135,5 +158,103 @@ describe('createMapsAgentTools', () => {
     await late;
     page.getOpenMap.mockReturnValue(null);
     await expect(find({})).rejects.toThrow('No map is open');
+  });
+});
+
+/** A map whose ground is as high as x, 100 meters wide. */
+function setupEdits() {
+  let history: MapHistory = { steps: [], position: 0 };
+  const { page, shown } = setup();
+  const edits = {
+    api: {
+      editing: false,
+      get history() { return history; },
+      change: async (make: (history: MapHistory) => Promise<MapHistory>) => { history = await make(history); },
+    },
+    original: [HORSE],
+    modelFiles: ['models/npc/狮子/lion.ecm', 'models/npc/cat.ecm'],
+  };
+  shown.edits = edits;
+  shown.getGroundHeight = async (x, z) => (Math.abs(x) <= 50 && Math.abs(z) <= 50 ? x : null);
+  const mayEdit = vi.fn(() => true);
+  const tools = createMapsAgentTools({ ...page, mayEdit });
+  const call = async (name: string, input: Record<string, unknown> = {}) =>
+    tools.find((tool) => tool.name === name)!.execute(input, { signal: new AbortController().signal });
+  const change = (...changes: object[]) => call('change_models', { title: 'Did\nit', changes });
+  return {
+    page, mayEdit, call, change, edits,
+    models: () => currentModels([HORSE], history).map((m) => [m.export_id, ...m.pos]),
+    addUserStep: () => {
+      history = { steps: [...history.steps, { at: 0, title: 'Mine', changes: [] }], position: history.position + 1 };
+    },
+  };
+}
+
+describe('tools that change maps', () => {
+  it('are only for maps of the user', async () => {
+    const { page } = setup();
+    expect(createMapsAgentTools(page).map(({ name }) => name)).not.toContain('change_models');
+  });
+
+  it('add, move and delete models as one step', async () => {
+    const { call, change, models } = setupEdits();
+    expect(await call('find_model_files', { query: '狮子 ecm' })).toEqual({ files: ['models/npc/狮子/lion.ecm'], hasMore: false });
+    expect(await change(
+      { action: 'add', path: 'models/npc/狮子/lion.ecm', x: 20, z: 30, turn: 270 },
+      { action: 'add', path: 'Models\\npc\\cat.ecm', x: 21, y: 80, z: 30 },
+      // It was 3 meters below the ground.
+      { action: 'change', id: 40, x: 15 },
+    )).toEqual({ models: [
+      { id: -1, path: 'models/npc/狮子/lion.ecm', position: [20, 20, 30], turn: 270 },
+      { id: -2, path: 'models/npc/cat.ecm', position: [21, 80, 30], turn: 0 },
+      { id: 40, path: 'models/马/horse.ecm', position: [15, 12, 4], turn: 90 },
+    ] });
+    expect(await call('list_maps')).toMatchObject({ openMap: { edits: {
+      editing: false, changesAllowed: true, changedModels: 3, lastStep: { title: 'Did it', byAgent: true },
+    } } });
+    await change({ action: 'delete', id: -1 }, { action: 'change', id: 40, turn: 10 });
+    expect(models()).toEqual([[40, 15, 12, 4], [-2, 21, 80, 30]]);
+    expect(await call('undo_change')).toEqual({ undone: 'Did it' });
+    expect(models()).toHaveLength(3);
+  });
+
+  it.each([
+    ['an unknown file', { action: 'add', path: 'models/dog.ecm', x: 1, z: 1 }, 'no model file "models/dog.ecm"'],
+    ['no place', { action: 'add', path: 'models/npc/cat.ecm', x: 1 }, 'needs path, x and z'],
+    ['a place outside', { action: 'add', path: 'models/npc/cat.ecm', x: 51, z: 1 }, 'outside of the map'],
+    ['a move outside', { action: 'change', id: 40, z: 60 }, 'outside of the map'],
+    ['a wrong number', { action: 'change', id: 40, turn: Infinity }, 'turn is not a valid number'],
+    ['an unknown model', { action: 'delete', id: 2 }, 'no animated model 2'],
+  ])('change nothing for %s', async (_, wrong, message) => {
+    const { change, models } = setupEdits();
+    await expect(change({ action: 'add', path: 'models/npc/cat.ecm', x: 1, z: 1 }, wrong))
+      .rejects.toThrow(message);
+    expect(models()).toEqual([[40, 10, 7, 4]]);
+  });
+
+  it('need the permission until the end, and the same map', async () => {
+    const { page, mayEdit, change, models } = setupEdits();
+    const remove = { action: 'delete', id: 40 };
+    mayEdit.mockReturnValueOnce(false);
+    await expect(change(remove)).rejects.toThrow('Let agents change files');
+    mayEdit.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    await expect(change(remove)).rejects.toThrow('Let agents change files');
+    const late = expect(change(remove)).rejects.toThrow('no longer open');
+    page.getOpenMap.mockReturnValue('world');
+    await late;
+    page.getOpenMap.mockReturnValue('hill');
+    // The same map is opened anew.
+    const reopened = expect(change(remove)).rejects.toThrow('closed');
+    page.getShownMap.mockReturnValue(null);
+    await reopened;
+    expect(models()).toHaveLength(1);
+  });
+
+  it('do not undo steps of the user', async () => {
+    const { call, change, addUserStep } = setupEdits();
+    await expect(call('undo_change')).rejects.toThrow('nothing to undo');
+    await change({ action: 'delete', id: 40 });
+    addUserStep();
+    await expect(call('undo_change')).rejects.toThrow('made by the user: Mine');
   });
 });

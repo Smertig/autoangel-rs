@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { addStep } from '@shared/edits/history';
 import { loadEdits, saveEdits } from '../store';
 import { useMapEdits } from '../useMapEdits';
 
@@ -41,6 +42,32 @@ describe('useMapEdits', () => {
     await act(async () => expect(await result.current.add(step('mine'))).toBe(false));
     expect(onError).toHaveBeenCalledWith(expect.stringContaining('another tab'));
     expect((await loadEdits('c.ecwld|1|1')).steps.map(({ title }) => title)).toEqual(['other']);
+  });
+
+  it('makes changes of an agent in turn, and starts editing', async () => {
+    const { result, rerender, onError } = await open(fileOf('d.ecwld'));
+    await act(async () => {
+      const slow = result.current.change(async (history) => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return addStep(history, { at: 0, ...step('agent')() });
+      });
+      await Promise.all([slow, result.current.add(step('user'))]);
+    });
+    expect(result.current.history.steps.map(({ title }) => title)).toEqual(['agent', 'user']);
+    expect(result.current.editing).toBe(true);
+    await expect(result.current.change(async () => { throw new Error('no'); })).rejects.toThrow('no');
+
+    let go = () => {};
+    const late = result.current.change(async (history) => {
+      await new Promise<void>((resolve) => { go = resolve; });
+      return addStep(history, { at: 0, ...step('late')() });
+    });
+    await act(async () => rerender({ file: fileOf('e.ecwld') }));
+    go();
+    await expect(late).rejects.toThrow('closed');
+    await waitFor(() => expect(result.current).toMatchObject({ ready: true, editing: false }));
+    expect((await loadEdits('d.ecwld|1|1')).steps).toHaveLength(2);
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it('is not for maps of someone else', async () => {

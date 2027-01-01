@@ -2,7 +2,6 @@ import type { AnimatedModel } from 'autoangel';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from 'react';
 import { EditSteps } from '@shared/edits/EditSteps';
 import shared from '@shared/edits/edits.module.css';
-import type { PackageView } from '@shared/package';
 import { downloadBlob } from '@shared/util/download';
 import { basename } from '@shared/util/path';
 import { resolveCDN } from '../../cdn';
@@ -29,8 +28,8 @@ interface MapEditorProps {
   original: readonly AnimatedModel[];
   file: File;
   edits: MapEditsApi;
-  /** Archives of the client; null until they are open. */
-  pkg: PackageView | null;
+  /** `.ecm` files of the client. */
+  modelFiles: readonly string[];
   containerRef: RefObject<HTMLElement | null>;
   selectedId: number | null;
   onSelect: (id: number | null) => void;
@@ -42,7 +41,7 @@ interface MapEditorProps {
 
 /** Shows the map with its edits, and the tools to change it, while it is mounted. */
 export function MapEditor({
-  world, original, file, edits, pkg, containerRef, selectedId, onSelect, onError, clickDistance, ref,
+  world, original, file, edits, modelFiles, containerRef, selectedId, onSelect, onError, clickDistance, ref,
 }: MapEditorProps) {
   const { history, add, goTo } = edits;
   /** Path of the model that the next click adds. */
@@ -60,7 +59,6 @@ export function MapEditor({
     [models, preview],
   );
   const selected = shown.find((m) => m.export_id === selectedId) ?? null;
-  const paths = useMemo(() => pkg?.list('models/').filter((path) => /\.ecm$/i.test(path)) ?? [], [pkg]);
 
   useEffect(() => { world.setModels(shown); }, [world, shown]);
   useEffect(() => () => world.setModels(original), [world, original]);
@@ -196,7 +194,7 @@ export function MapEditor({
     <>
       <section className={`${mapStyles.panel} ${styles.editor}`} data-testid="map-editor">
         {placing === null ? (
-          <ModelPicker paths={paths} onPick={setPlacing} />
+          <ModelPicker paths={modelFiles} onPick={setPlacing} />
         ) : (
           <div className={styles.placing}>
             <span>Click the map to place <b>{basename(placing)}</b></span>

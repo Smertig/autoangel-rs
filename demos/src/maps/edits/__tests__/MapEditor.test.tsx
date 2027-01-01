@@ -40,7 +40,7 @@ function setup(name: string) {
         {edits.editing && (
           <MapEditor
             ref={editor} world={world as unknown as MapWorld} original={[lion]} file={file} edits={edits}
-            pkg={{ list: () => ['models/cat.ecm'] } as never} containerRef={canvas}
+            modelFiles={['models/cat.ecm']} containerRef={canvas}
             selectedId={selected} onSelect={select} onError={(message) => { throw new Error(message); }} clickDistance={5}
           />
         )}

@@ -486,6 +486,12 @@ export class MapWorld {
     return box ? { min: box.min.toArray(), max: box.max.toArray() } : null;
   }
 
+  /** The same for an animated model. */
+  modelBounds(id: number): { min: Vec3; max: Vec3 } | null {
+    const box = this.modelBox(id);
+    return box ? { min: box.min.toArray(), max: box.max.toArray() } : null;
+  }
+
   /** Height of the ground in full detail, also far from the camera; null outside of the map. */
   async groundHeight(x: number, z: number): Promise<number | null> {
     const { width, length, blockSize, blockRows, blockCols } = this.options.map;

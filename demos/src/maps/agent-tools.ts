@@ -1,5 +1,13 @@
+import type { AnimatedModel } from 'autoangel';
+import { CHANGE_TIMEOUT_MS, checkAllowed, createUndoTool, describeLastStep, toStepTitle } from '@shared/agent/changes';
 import type { AgentTool } from '@shared/agent/connect';
 import { captureWhenLoaded } from '@shared/agent/screenshot';
+import { addStep } from '@shared/edits/history';
+import { normalizePath } from '@shared/util/path';
+import { planModelChanges, type AgentModelChange } from './edits/agentChanges';
+import { searchModels } from './edits/ModelPicker';
+import { countChanges, heading, type MapStep } from './edits/types';
+import type { MapEditsApi } from './edits/useMapEdits';
 import { buildingPath, flipZ } from './location';
 import type { CameraView } from './map-camera';
 import type { BuildingInfo, Vec3 } from './worker-protocol';
@@ -16,6 +24,18 @@ export interface ShownMap {
   getBounds(id: number): { min: Vec3; max: Vec3 } | null;
   /** Null outside of the map. */
   getGroundHeight(x: number, z: number): Promise<number | null>;
+  /** Animated models as they are shown, in the game's coordinates. */
+  models: readonly AnimatedModel[];
+  selectedModelId: number | null;
+  /** Null unless the model is loaded. */
+  getModelBounds(id: number): { min: Vec3; max: Vec3 } | null;
+  /** Null when the map cannot be edited or its edits are still loading. */
+  edits: {
+    api: Pick<MapEditsApi, 'editing' | 'history' | 'change'>;
+    original: readonly AnimatedModel[];
+    /** Empty until the archives have loaded. */
+    modelFiles: readonly string[];
+  } | null;
   /** Whether the surroundings of the camera are loading, or it still moves. */
   isBusy(): boolean;
   /** Where the map is drawn. */
@@ -29,6 +49,8 @@ export interface MapsAgentPage {
   openMap(name: string): void;
   /** Null while the map is opening; throws when it cannot be opened. */
   getShownMap(): ShownMap | null;
+  /** Whether the user lets agents change maps. Absent where the maps are read-only. */
+  mayEdit?: () => boolean;
 }
 
 const DEFAULT_LIMIT = 50;
@@ -48,6 +70,66 @@ const gameView = ({ eye, target }: CameraView) => ({ eye: gamePoint(eye), target
 function gameBounds({ min, max }: { min: Vec3; max: Vec3 }) {
   return { min: gamePoint([min[0], min[1], max[2]]), max: gamePoint([max[0], max[1], min[2]]) };
 }
+
+/** Input of the tools that find things on the map. */
+interface PlaceQuery {
+  query?: string;
+  near?: { x: number; z: number; radius: number };
+  offset?: number;
+  limit?: number;
+}
+
+const placeQuery = (what: string) => ({
+  type: 'object',
+  properties: {
+    query: { type: 'string', description: 'ID, or parts of the path in any order, separated by spaces' },
+    near: {
+      type: 'object',
+      properties: {
+        x: { type: 'number' },
+        z: { type: 'number' },
+        radius: { type: 'number', minimum: 0, description: 'In meters' },
+      },
+      required: ['x', 'z', 'radius'],
+      description: `Only ${what} with the position inside this circle`,
+    },
+    offset: { type: 'integer', minimum: 0, description: `Number of ${what} to skip, to read on when hasMore is true` },
+    limit: { type: 'integer', minimum: 1, description: `Maximum number of ${what}, ${DEFAULT_LIMIT} by default` },
+  },
+});
+
+/** Finds by the ID, which goes first, by parts of the path or around a point, the nearest first. */
+function findPlaces<T extends { id: number; path: string }>(
+  all: T[], getPosition: (item: T) => Vec3, { query = '', near, offset = 0, limit = DEFAULT_LIMIT }: PlaceQuery,
+): { found: Array<T & { distance?: number }>; hasMore: boolean } {
+  const text = query.trim().toLowerCase().replace(/\\/g, '/');
+  const words = text.split(/\s+/);
+  const hasId = ({ id }: T) => String(id) === text;
+  const hasWords = ({ path }: T) => words.every((word) => path.toLowerCase().includes(word));
+  const distance = (item: T) => {
+    const [x, , z] = getPosition(item);
+    return near ? Math.hypot(x - near.x, z - near.z) : 0;
+  };
+  const found = [...all.filter(hasId), ...all.filter((item) => !hasId(item) && hasWords(item))]
+    .filter((item) => !near || distance(item) <= near.radius)
+    .sort((a, b) => distance(a) - distance(b));
+  const end = offset + limit;
+  return {
+    found: found.slice(offset, end).map((item) =>
+      (near ? { ...item, distance: Number(distance(item).toFixed(1)) } : item)),
+    hasMore: found.length > end,
+  };
+}
+
+const withBounds = <T>(item: T, bounds: { min: Vec3; max: Vec3 } | null) =>
+  (bounds ? { ...item, bounds: gameBounds(bounds) } : item);
+
+const describeModel = (model: AnimatedModel) => ({
+  id: model.export_id,
+  path: normalizePath(model.model_path),
+  position: model.pos.map((v) => Number(v.toFixed(2))),
+  turn: heading(model),
+});
 
 /** What an agent can do with the maps. */
 export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
@@ -77,16 +159,20 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
     }
   }
 
-  return [
+  const tools: AgentTool[] = [
     {
       name: 'list_maps',
       description: 'List the maps of the Perfect World client open in this tab, and what the tab shows now: '
-        + 'the map, the camera and the selected building. Coordinates are in meters as in the game: [x, y, z], y is up.',
+        + 'the map, the camera and what is selected. Coordinates are in meters as in the game: [x, y, z], y is up. '
+        + 'While edits.editing is false, the page and the other tools show the original map; change_models switches '
+        + 'to editing by itself.',
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       execute() {
         const name = page.getOpenMap();
         const shown = name === null ? null : page.getShownMap();
         const selected = shown?.buildings.find(({ id }) => id === shown.selectedId);
+        const selectedModel = shown?.models.find((m) => m.export_id === shown.selectedModelId);
+        const edits = shown?.edits;
         return {
           maps: page.getMaps(),
           openMap: name === null ? null : {
@@ -94,6 +180,15 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
             opening: shown === null,
             camera: shown && gameView(shown.getView()),
             selectedBuilding: selected ? describe(selected) : null,
+            selectedModel: selectedModel ? describeModel(selectedModel) : null,
+            ...(page.mayEdit && edits && {
+              edits: {
+                editing: edits.api.editing,
+                changesAllowed: page.mayEdit(),
+                changedModels: countChanges(edits.api.history),
+                lastStep: describeLastStep(edits.api.history),
+              },
+            }),
           },
         };
       },
@@ -120,56 +215,27 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
         + 'point, the nearest first. Returns their IDs, model paths in the archives and positions in the game\'s '
         + 'coordinates, and the bounds of those loaded around the camera. Most names are only numbers, so they do '
         + 'not tell what a building is.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          query: { type: 'string', description: 'ID, or parts of the path in any order, separated by spaces' },
-          near: {
-            type: 'object',
-            properties: {
-              x: { type: 'number' },
-              z: { type: 'number' },
-              radius: { type: 'number', minimum: 0, description: 'In meters' },
-            },
-            required: ['x', 'z', 'radius'],
-            description: 'Only buildings with the position inside this circle',
-          },
-          offset: { type: 'integer', minimum: 0, description: 'Number of buildings to skip, to read on when hasMore is true' },
-          limit: { type: 'integer', minimum: 1, description: `Maximum number of buildings, ${DEFAULT_LIMIT} by default` },
-        },
-      },
+      inputSchema: placeQuery('buildings'),
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input) {
-        const { query = '', near, offset = 0, limit = DEFAULT_LIMIT } = input as {
-          query?: string; near?: { x: number; z: number; radius: number }; offset?: number; limit?: number;
-        };
-        const text = query.trim().toLowerCase().replace(/\\/g, '/');
-        const words = text.split(/\s+/);
         const { buildings, getBounds } = await waitForMap();
-        const hasId = ({ id }: BuildingInfo) => String(id) === text;
-        const hasWords = (b: BuildingInfo) => {
-          const path = describe(b).path.toLowerCase();
-          return words.every((word) => path.includes(word));
-        };
-        const distance = ({ pos }: BuildingInfo) => {
-          const [x, , z] = flipZ(pos);
-          return near ? Math.hypot(x - near.x, z - near.z) : 0;
-        };
-        const found = [...buildings.filter(hasId), ...buildings.filter((b) => !hasId(b) && hasWords(b))]
-          .filter((b) => !near || distance(b) <= near.radius)
-          .sort((a, b) => distance(a) - distance(b));
-        const end = offset + limit;
-        return {
-          buildings: found.slice(offset, end).map((b) => {
-            const bounds = getBounds(b.id);
-            return {
-              ...describe(b),
-              ...(bounds && { bounds: gameBounds(bounds) }),
-              ...(near && { distance: Number(distance(b).toFixed(1)) }),
-            };
-          }),
-          hasMore: found.length > end,
-        };
+        const positions = new Map(buildings.map(({ id, pos }) => [id, flipZ(pos)]));
+        const { found, hasMore } = findPlaces(buildings.map(describe), ({ id }) => positions.get(id)!, input);
+        return { buildings: found.map((b) => withBounds(b, getBounds(b.id))), hasMore };
+      },
+    },
+    {
+      name: 'find_models',
+      description: 'Find animated models on the open map, such as animals, windmills and fish, by ID, by '
+        + 'case-insensitive parts of the path of the .ecm file, or around a point, the nearest first. Returns their '
+        + 'IDs, positions in the game\'s coordinates and turns, and the bounds of those loaded around the camera.',
+      inputSchema: placeQuery('models'),
+      annotations: { readOnlyHint: true, untrustedContentHint: true },
+      async execute(input) {
+        const { models, getModelBounds } = await waitForMap();
+        const positions = new Map(models.map((m) => [m.export_id, m.pos]));
+        const { found, hasMore } = findPlaces(models.map(describeModel), ({ id }) => positions.get(id)!, input);
+        return { models: found.map((m) => withBounds(m, getModelBounds(m.id))), hasMore };
       },
     },
     {
@@ -256,5 +322,98 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
         return captureWhenLoaded(() => getMap()?.container ?? null, getIdleTime, settleMs);
       },
     },
+  ];
+  return page.mayEdit ? [...tools, ...createEditTools(page.mayEdit, followMap, waitForMap)] : tools;
+}
+
+function createEditTools(
+  mayEdit: () => boolean, followMap: () => () => ShownMap | null, waitForMap: (getMap: () => ShownMap | null) => Promise<ShownMap>,
+): AgentTool[] {
+  async function waitForEdits(getMap = followMap()) {
+    const { edits, getGroundHeight } = await waitForMap(getMap);
+    if (!edits) throw new Error('The edits of the map are still loading. Try again.');
+    return { ...edits, getGroundHeight, getMap };
+  }
+
+  return [
+    {
+      name: 'find_model_files',
+      description: 'Find .ecm files of animated models in the client, which change_models can add to a map, by '
+        + 'case-insensitive parts of the path. Most names are in Chinese.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Parts of the path in any order, separated by spaces, e.g. "骑宠 狮子"' },
+          offset: { type: 'integer', minimum: 0, description: 'Number of files to skip, to read on when hasMore is true' },
+          limit: { type: 'integer', minimum: 1, description: `Maximum number of files, ${DEFAULT_LIMIT} by default` },
+        },
+        required: ['query'],
+      },
+      annotations: { readOnlyHint: true, untrustedContentHint: true },
+      async execute(input) {
+        const { query, offset = 0, limit = DEFAULT_LIMIT } = input as { query: string; offset?: number; limit?: number };
+        const { modelFiles } = await waitForEdits();
+        if (modelFiles.length === 0) throw new Error('models.pck of the client is missing or still loading.');
+        const found = searchModels(modelFiles, query);
+        return { files: found.slice(offset, offset + limit), hasMore: found.length > offset + limit };
+      },
+    },
+    {
+      name: 'change_models',
+      description: 'Add, change or delete animated models of the open map, all as one step of the edit history, or '
+        + 'none of them if any change is not possible. Buildings and trees cannot be changed. The files on the disk '
+        + 'stay as they are: the user downloads the changed map. Undone steps, which the user could redo, are dropped. '
+        + 'Returns the added and changed models, with IDs of the added ones.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'What is done, for the history, e.g. "Put a lion by the gate"' },
+          changes: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'object',
+              properties: {
+                action: { type: 'string', enum: ['add', 'change', 'delete'] },
+                id: { type: 'integer', description: 'For "change" and "delete": model ID from find_models' },
+                path: { type: 'string', description: 'For "add": path from find_model_files' },
+                x: { type: 'number', description: 'Needed for "add"; stays as it is in "change" if absent' },
+                y: {
+                  type: 'number',
+                  description: 'Height of the origin of the model, usually its feet. If absent, an added model '
+                    + 'stands on the ground, and a changed one stays as high above the ground as it was. Needed to '
+                    + 'put a model on a building.',
+                },
+                z: { type: 'number', description: 'The same as x' },
+                turn: {
+                  type: 'number',
+                  description: 'Where the model looks, in degrees: 0 is +z, 90 is +x. For "add" it is 0 by default.',
+                },
+              },
+              required: ['action'],
+            },
+          },
+        },
+        required: ['title', 'changes'],
+      },
+      annotations: { untrustedContentHint: true },
+      async execute(input) {
+        const { title, changes } = input as unknown as { title: string; changes: AgentModelChange[] };
+        checkAllowed(mayEdit());
+        const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
+        const { api, original, modelFiles, getGroundHeight, getMap } = await waitForEdits();
+        let planned: MapStep['changes'] = [];
+        await api.change(async (history) => {
+          planned = await planModelChanges(changes, history, { original, modelFiles, getGroundHeight });
+          // All of this took time, in which the user may have taken the permission back or left the map.
+          checkAllowed(mayEdit());
+          if (getMap()?.edits?.original !== original) throw new Error('The map was closed before the change was made.');
+          signal.throwIfAborted();
+          return addStep(history, { at: Date.now(), title: toStepTitle(title), changes: planned, byAgent: true });
+        });
+        return { models: planned.flatMap(({ model }) => (model ? [describeModel(model)] : [])) };
+      },
+    },
+    createUndoTool<MapStep>(mayEdit, async (make) => (await waitForEdits()).api.change(make)),
   ];
 }
