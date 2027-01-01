@@ -179,6 +179,9 @@
                                 <a class="variable" href="#EcmEvent.once">once</a>
                         </li>
                         <li>
+                                <a class="variable" href="#EcmEvent.other_fx_file_paths">other_fx_file_paths</a>
+                        </li>
+                        <li>
                                 <a class="variable" href="#EcmEvent.start_time">start_time</a>
                         </li>
                         <li>
@@ -236,6 +239,9 @@
                                 <a class="function" href="#EcmModel.get_child">get_child</a>
                         </li>
                         <li>
+                                <a class="function" href="#EcmModel.get_co_gfx">get_co_gfx</a>
+                        </li>
+                        <li>
                                 <a class="function" href="#EcmModel.get_event">get_event</a>
                         </li>
                         <li>
@@ -246,6 +252,9 @@
                         </li>
                         <li>
                                 <a class="variable" href="#EcmModel.outer_floats">outer_floats</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#EcmModel.phys_file_name">phys_file_name</a>
                         </li>
                         <li>
                                 <a class="variable" href="#EcmModel.scale_base_bone">scale_base_bone</a>
@@ -2768,6 +2777,19 @@ and <code><a href="#BoneScaleEntry.scale_type">scale_type</a></code> is <code>No
 
 
                             </div>
+                            <div id="EcmEvent.other_fx_file_paths" class="classattr">
+                                <div class="attr variable">
+            <span class="name">other_fx_file_paths</span><span class="annotation">: List[str]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#EcmEvent.other_fx_file_paths"></a>
+    
+            <div class="docstring"><p>Other files of the event: each time the engine plays a random one of these and <code><a href="#EcmEvent.fx_file_path">fx_file_path</a></code>.</p>
+</div>
+
+
+                            </div>
                             <div id="EcmEvent.start_time" class="classattr">
                                 <div class="attr variable">
             <span class="name">start_time</span><span class="annotation">: int</span>
@@ -3010,6 +3032,21 @@ and <code><a href="#BoneScaleEntry.scale_type">scale_type</a></code> is <code>No
 
 
                             </div>
+                            <div id="EcmModel.get_co_gfx" class="classattr">
+                                <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">get_co_gfx</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span>, </span><span class="param"><span class="n">i</span><span class="p">:</span> <span class="nb">int</span></span><span class="return-annotation">) -> <span class="n"><a href="#EcmEvent">EcmEvent</a></span> <span class="o">|</span> <span class="kc">None</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#EcmModel.get_co_gfx"></a>
+    
+            <div class="docstring"><p>Return the persistent CoGfx event at index <code>i</code>, or <code>None</code> if out of bounds.</p>
+</div>
+
+
+                            </div>
                             <div id="EcmModel.get_event" class="classattr">
                                 <div class="attr function">
             
@@ -3060,6 +3097,19 @@ and <code><a href="#BoneScaleEntry.scale_type">scale_type</a></code> is <code>No
     <a class="headerlink" href="#EcmModel.outer_floats"></a>
     
     
+
+                            </div>
+                            <div id="EcmModel.phys_file_name" class="classattr">
+                                <div class="attr variable">
+            <span class="name">phys_file_name</span><span class="annotation">: str | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#EcmModel.phys_file_name"></a>
+    
+            <div class="docstring"><p>File of the physical model in the directory of the ECM, if any.</p>
+</div>
+
 
                             </div>
                             <div id="EcmModel.scale_base_bone" class="classattr">

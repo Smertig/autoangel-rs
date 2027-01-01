@@ -787,6 +787,8 @@ class EcmEvent:
     """If true, the event fires only once per clip iteration."""
     fx_file_path: str
     """Engine-relative path to the GFX (event_type=100) or sound (101) file."""
+    other_fx_file_paths: List[str]
+    """Other files of the event: each time the engine plays a random one of these and ``fx_file_path``."""
     hook_name: str
     """Skeleton attachment-point name (typically ``HH_*``); empty if unset."""
     hook_offset: Tuple[float, float, float]
@@ -839,6 +841,8 @@ class EcmModel:
     scale_base_bone: Optional[str]
     def_play_speed: float
     child_count: int
+    phys_file_name: Optional[str]
+    """File of the physical model in the directory of the ECM, if any."""
     combine_action_count: int
     co_gfx_count: int
 
@@ -864,6 +868,10 @@ class EcmModel:
 
     def get_event(self, action_idx: int, event_idx: int) -> Optional[EcmEvent]:
         """Return the event at (``action_idx``, ``event_idx``), or ``None`` if either index is out of bounds."""
+        ...
+
+    def get_co_gfx(self, i: int) -> Optional[EcmEvent]:
+        """Return the persistent CoGfx event at index ``i``, or ``None`` if out of bounds."""
         ...
 
     def co_gfx_fx_file_path(self, i: int) -> str:

@@ -32,6 +32,9 @@ pub struct EcmEvent {
     pub time_span: i32, // -1 = infinite
     pub once: bool,
     pub fx_file_path: String,
+    /// Other files of the event (v>=53): each time the engine plays a random
+    /// one of these and `fx_file_path`.
+    pub other_fx_file_paths: Vec<String>,
     pub hook_name: String,
     pub hook_offset: [f32; 3],
     pub hook_yaw: f32,
@@ -85,6 +88,8 @@ pub struct EcmModel {
     pub scale_base_bone: Option<String>,
     pub def_play_speed: f32,
     pub child_models: Vec<ChildModel>,
+    /// File of the physical model (v>=34), in the directory of the ECM.
+    pub phys_file_name: Option<String>,
     pub co_gfx: Vec<EcmEvent>,
     pub combine_actions: Vec<CombineAction>,
 }
@@ -143,22 +148,11 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
     }
 
     // FX_BASE fields (shared by EventType 100 and 101)
-    // v54+: FxFileNum + list, else single FxFilePath
-    let fx_file_path = if version >= 54 {
-        let num = r.read::<i32>("FxFileNum")? as usize;
-        let first = if num > 0 {
-            r.read::<String>("FxFilePath")?
-        } else {
-            String::new()
-        };
-        // Skip remaining file paths (random selection in engine)
-        for _ in 1..num {
-            r.next_line()?;
-        }
-        first
-    } else {
-        r.read::<String>("FxFilePath")?
-    };
+    // v53+: FxFileNum + list, else single FxFilePath
+    let fx_file_num = r.read_if::<i32>(version >= 53, "FxFileNum")?.unwrap_or(1);
+    let mut fx_file_paths = (0..fx_file_num).map(|_| r.read::<String>("FxFilePath"));
+    let fx_file_path = fx_file_paths.next().transpose()?.unwrap_or_default();
+    let other_fx_file_paths = fx_file_paths.collect::<Result<_>>()?;
 
     let hook_name = r.read::<String>("HookName")?;
     let hook_offset = r.read::<[f32; 3]>("HookOffset")?;
@@ -269,6 +263,7 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
         time_span,
         once,
         fx_file_path,
+        other_fx_file_paths,
         hook_name,
         hook_offset,
         hook_yaw,
@@ -536,6 +531,10 @@ impl EcmModel {
             }
         }
 
+        let phys_file_name = r
+            .read_if::<String>(r.peek_key() == Some("PhysFileName"), "PhysFileName")?
+            .filter(|name| !name.is_empty());
+
         Ok(EcmModel {
             version,
             skin_model_path,
@@ -549,6 +548,7 @@ impl EcmModel {
             scale_base_bone,
             def_play_speed,
             child_models,
+            phys_file_name,
             co_gfx,
             combine_actions,
         })
@@ -687,6 +687,42 @@ mod tests {
         assert_eq!(ev.gfx_scale, Some(1.5));
         assert_eq!(ev.gfx_alpha, Some(1.0));
         assert_eq!(ev.gfx_only_use_hook_pos, Some(false));
+    }
+
+    #[test]
+    fn parse_several_files_of_event() {
+        let v71 = include_test_data_bytes!("models/co_gfx/co_gfx_v71.ecm");
+        let text = String::from_utf8(v71.to_vec()).unwrap().replace(
+            "FxFileNum: 1\r\n",
+            "FxFileNum: 3\r\nFxFilePath: a.gfx\r\nFxFilePath: b.gfx\r\n",
+        );
+        let ecm = EcmModel::parse(text.as_bytes()).unwrap();
+        assert_eq!(ecm.co_gfx[0].fx_file_path, "a.gfx");
+        assert_eq!(
+            ecm.co_gfx[0].other_fx_file_paths,
+            ["b.gfx", "weapon\\glow.gfx"]
+        );
+        assert_eq!(ecm.co_gfx[0].hook_name, "CC_weapon");
+    }
+
+    #[test]
+    fn parse_v53_files_of_event() {
+        let data = b"MOXTVersion: 53\nSkinModelPath: t.SMD\nOrgColor: ffffffff\nEmissiveCol: 0\nSrcBlend: 5\nDestBlend: 6\nOuterNum: 0\nNewScale: 1\nBoneNum: 0\n\nDefSpeed: 1.0\nCanCastShadow: 1\nRenderModel: 1\nRenderEdge: 1\nCoGfxNum: 1\nComActCount: 0\nEventType: 100\nStartTime: 0\nTimeSpan: -1\nOnce: 0\nFxFileNum: 2\nFxFilePath: a.gfx\nFxFilePath: b.gfx\nHookName: \nHookOffset: 0.0, 0.0, 0.0\nHookYaw: 0.0\nHookPitch: 0.0\nHookRot: 0.0\nBindParent: 1\nFadeOut: 0\nUseModelAlpha: 1\nGfxScale: 1.0\nGfxAlpha: 1.0\nGfxSpeed: 1.0\nGfxOuterPath: 0\nGfxRelToECM: 0\nGfxParamCount: 0\n";
+        let ecm = EcmModel::parse(data).unwrap();
+        assert_eq!(ecm.co_gfx[0].fx_file_path, "a.gfx");
+        assert_eq!(ecm.co_gfx[0].other_fx_file_paths, ["b.gfx"]);
+    }
+
+    #[test]
+    fn parse_phys_file_name() {
+        let parse = |tail: &str| {
+            let mut data = include_test_data_bytes!("models/co_gfx/co_gfx_v71.ecm").to_vec();
+            data.extend_from_slice(tail.as_bytes());
+            EcmModel::parse(&data).unwrap().phys_file_name
+        };
+        assert_eq!(parse("PhysFileName: a.mphy\r\n").as_deref(), Some("a.mphy"));
+        assert_eq!(parse("PhysFileName: \r\n"), None);
+        assert_eq!(parse(""), None);
     }
 
     #[test]

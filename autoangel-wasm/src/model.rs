@@ -86,6 +86,12 @@ impl EcmModel {
         self.inner.child_models.get(i).cloned()
     }
 
+    /// File of the physical model in the directory of the ECM, if any.
+    #[wasm_bindgen(getter, js_name = "physFileName")]
+    pub fn phys_file_name(&self) -> Option<String> {
+        self.inner.phys_file_name.clone()
+    }
+
     // Combined actions
 
     /// Number of combined actions defined in this ECM.

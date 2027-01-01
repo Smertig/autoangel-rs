@@ -710,9 +710,24 @@ describe("EcmModel getCoGfx", () => {
     assert.equal(ev.gfx_scale, 1.5);
   });
 
+  it("returns every file of the event", () => {
+    const text = CO_GFX_ECM.toString("latin1");
+    using ecm = EcmModel.parse(Buffer.from(text.replace("FxFileNum: 1\r\n", "FxFileNum: 2\r\nFxFilePath: a.gfx\r\n")));
+    const ev = ecm.getCoGfx(0)!;
+    assert.equal(ev.fx_file_path, "a.gfx");
+    assert.deepEqual(ev.other_fx_file_paths, ["weapon\\glow.gfx"]);
+  });
+
   it("returns undefined out of range", () => {
     using ecm = EcmModel.parse(CO_GFX_ECM);
     assert.equal(ecm.getCoGfx(1), undefined);
+  });
+
+  it("returns the file of the physical model", () => {
+    using without = EcmModel.parse(CO_GFX_ECM);
+    assert.equal(without.physFileName, undefined);
+    using ecm = EcmModel.parse(Buffer.concat([CO_GFX_ECM, Buffer.from("PhysFileName: a.mphy\r\n")]));
+    assert.equal(ecm.physFileName, "a.mphy");
   });
 });
 
