@@ -9,7 +9,7 @@ import { resolveCDN } from '../../cdn';
 import { initWasm } from '../../wasm';
 import type { MapFiles } from '../client-files';
 import { MapEditor, type MapEditorHandle } from '../edits/MapEditor';
-import { countChanges } from '../edits/types';
+import { countChanges, currentModels } from '../edits/types';
 import { useMapEdits } from '../edits/useMapEdits';
 import { buildingPath, flipZ, formatLocation, type MapLocation } from '../location';
 import type { CameraView } from '../map-camera';
@@ -111,6 +111,10 @@ export function MapView({ location, files, archives, previews, call, connectionE
   const scene = files.get(`${name}.ecwld`);
   const sceneFile = scene instanceof File ? scene : null;
   const edits = useMapEdits(sceneFile, onWarning);
+  const modelFiles = useMemo(
+    () => (archives.ready ? archives.pkg.list('models/').filter((path) => /\.ecm$/i.test(path)) : []),
+    [archives],
+  );
   /** An animated model, only while editing. */
   const [selectedModelId, setSelectedModelId] = useState<number | null>(null);
   const selectedModelIdRef = useRef(selectedModelId);
@@ -270,6 +274,10 @@ export function MapView({ location, files, archives, previews, call, connectionE
         showBuilding: show,
         getBounds: (id) => world.bounds(id),
         getGroundHeight: (x, z) => world.groundHeight(x, z),
+        models: edits.editing ? currentModels(map.models, edits.history) : map.models,
+        selectedModelId,
+        getModelBounds: (id) => world.modelBounds(id),
+        edits: edits.ready ? { api: edits, original: map.models, modelFiles } : null,
         isBusy: () =>
           !buildingsShownRef.current || world.camera.active || Object.values(world.pending).some((count) => count > 0),
         container: canvasRef.current!,
@@ -436,7 +444,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
           original={map.models}
           file={sceneFile}
           edits={edits}
-          pkg={archives.ready ? archives.pkg : null}
+          modelFiles={modelFiles}
           containerRef={canvasRef}
           selectedId={selectedModelId}
           onSelect={(id) => select(null, id)}

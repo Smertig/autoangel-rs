@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-maps-agent-edit',
+    date: '2027-01-01',
+    scope: 'maps',
+    title: 'Let an AI agent add and move models',
+    body: 'Allow it in the Agent popover: its changes are steps of the edit history, and only you can download the map.',
+  },
+  {
     id: '2027-01-01-map-edit',
     date: '2027-01-01',
     scope: 'maps',

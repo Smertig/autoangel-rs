@@ -6,7 +6,7 @@ import { RELAY_PACKAGE } from '../connect';
 
 it.each([
   ['PCK viewer', createPckAgentTools({ getEdits: () => ({}) } as unknown as PckAgentPage)],
-  ['Maps', createMapsAgentTools({} as MapsAgentPage)],
+  ['Maps', createMapsAgentTools({ mayEdit: () => true } as MapsAgentPage)],
 ])('describes the tools of the page: %s', (page, tools) => {
   const section = guide.split(`\n#### ${page}\n`)[1].split('\n#### ')[0];
   const described = [...section.matchAll(/^- `(\w+)`: /gm)].map(([, name]) => name);

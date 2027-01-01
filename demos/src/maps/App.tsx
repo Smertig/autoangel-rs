@@ -48,8 +48,8 @@ interface AtlasProps {
   previews: Previews;
   archives: Archives;
   error: string | null;
+  /** This and `share` are absent when the maps are not the user's own. */
   onChangeFolder?: () => void;
-  /** Absent when the maps are not the user's own. */
   share?: ReactNode;
 }
 
@@ -61,8 +61,10 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, sh
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
   const warn = useCallback((title: string) => pushToast({ kind: 'warning', title }), [pushToast]);
   const viewRef = useRef<MapViewHandle>(null);
-  const currentRef = useRef({ maps, shownName: location?.map });
-  currentRef.current = { maps, shownName: location?.map };
+  const [agentMayEdit, setAgentMayEdit] = useState(false);
+  const isOwn = onChangeFolder !== undefined;
+  const currentRef = useRef({ maps, shownName: location?.map, agentMayEdit });
+  currentRef.current = { maps, shownName: location?.map, agentMayEdit };
   const agentTools = useMemo(() => {
     // The page follows the address a little later.
     const getOpenMap = () => {
@@ -75,8 +77,9 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, sh
       openMap: (map) => { window.location.hash = formatLocation({ map }); },
       getShownMap: () =>
         (currentRef.current.shownName === getOpenMap() && viewRef.current?.getShownMap()) || null,
+      mayEdit: isOwn ? () => currentRef.current.agentMayEdit : undefined,
     });
-  }, []);
+  }, [isOwn]);
 
   return (
     <>
@@ -103,7 +106,8 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, sh
       <div className={styles.actions} data-over-map={files ? true : undefined}>
         <AgentButton
           tools={agentTools}
-          abilities="open maps, find buildings, move the camera and take screenshots"
+          abilities="open maps, find buildings and models, move the camera and take screenshots"
+          changes={isOwn ? { allowed: agentMayEdit, onAllow: setAgentMayEdit } : undefined}
           onError={warn}
         />
         {share}

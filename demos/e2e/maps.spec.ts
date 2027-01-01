@@ -476,3 +476,40 @@ test('adds, moves, turns and deletes models, and the downloaded map has them', a
   await expect(card).toBeHidden();
   await expect(steps.first()).toContainText('Deleted npc.ecm');
 });
+
+test('agent adds and moves a model once allowed', async ({ page }) => {
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'placed_npc.pck'), join(folder, 'models.pck'));
+  await page.route('**/webmcp-local-relay@*/**', (route) => route.fulfill({
+    body: '<html><head></head></html>', contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': '*' },
+  }));
+  await page.goto(gotoPath('/maps/') + '#map=hill&eye=20,75,40&target=20,57,20');
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Agent', exact: true }).click();
+  await page.getByRole('button', { name: 'Allow access' }).click();
+  await expect(page.locator('iframe[title="Agent relay"]')).toHaveCount(1);
+
+  const { files: [path] } = await callTool(page, 'find_model_files', { query: 'npc' });
+  const add = { title: 'Put a guard', changes: [{ action: 'add', path, x: 20, z: 20, turn: 45 }] };
+  expect(await callTool(page, 'change_models', add))
+    .toMatchObject({ isError: true, content: [{ text: expect.stringContaining('Let agents change files') }] });
+  await page.getByLabel('Let agents change files').check();
+  await page.keyboard.press('Escape');
+
+  const { height } = await callTool(page, 'get_ground_height', { x: 20, z: 20 });
+  const { models: [guard] } = await callTool(page, 'change_models', add);
+  expect(guard).toMatchObject({ id: -1, path, position: [20, expect.closeTo(height, 1), 20], turn: 45 });
+  const steps = page.getByTestId('map-editor').getByRole('listitem');
+  await expect(steps).toHaveText([/^Agent: Put a guard/, /^Original map/]);
+  // The model is loaded, so it has bounds.
+  await expect.poll(async () => (await callTool(page, 'find_models', { near: { x: 20, z: 20, radius: 1 } })).models[0]?.bounds)
+    .toMatchObject({ min: [expect.any(Number), expect.closeTo(height, 0), expect.any(Number)] });
+
+  await callTool(page, 'change_models', { title: 'Move it', changes: [{ action: 'change', id: guard.id, x: 22 }] });
+  await expect(steps).toHaveCount(3);
+  expect(await callTool(page, 'undo_change')).toEqual({ undone: 'Move it' });
+  await page.getByRole('button', { name: 'Original', exact: true }).click();
+  expect((await callTool(page, 'list_maps')).openMap.edits)
+    .toEqual({ editing: false, changesAllowed: true, changedModels: 1, lastStep: { title: 'Put a guard', byAgent: true } });
+  expect((await callTool(page, 'find_models')).models).toHaveLength(1);
+});

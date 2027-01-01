@@ -8,13 +8,10 @@ const MAX_RESULTS = 50;
 export function searchModels(paths: readonly string[], text: string): string[] {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
-  const found: string[] = [];
-  for (const path of paths) {
-    if (found.length === MAX_RESULTS) break;
+  return paths.filter((path) => {
     const lower = path.toLowerCase();
-    if (words.every((word) => lower.includes(word))) found.push(path);
-  }
-  return found;
+    return words.every((word) => lower.includes(word));
+  });
 }
 
 interface ModelPickerProps {
@@ -26,7 +23,7 @@ interface ModelPickerProps {
 /** Finds a model of the client to add to the map. */
 export function ModelPicker({ paths, onPick }: ModelPickerProps) {
   const [text, setText] = useState('');
-  const results = useMemo(() => searchModels(paths, text), [paths, text]);
+  const results = useMemo(() => searchModels(paths, text).slice(0, MAX_RESULTS), [paths, text]);
 
   function choose(path: string) {
     setText('');
