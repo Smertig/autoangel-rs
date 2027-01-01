@@ -5,15 +5,16 @@ import { basename } from './path';
 import type { AutoangelModule } from '../../types/autoangel';
 import type { DownloadReport, ViewerContext } from '../formats/types';
 
-/** Collect the model with its dependencies and download them as one archive. */
+/** Collect a model or an effect with its dependencies and download them as one archive. */
 export async function downloadModel(
   { path, pkg, wasm }: Pick<ViewerContext, 'path' | 'pkg' | 'wasm'>,
   ext: '.zip' | '.pck',
   pack: (files: Map<string, Uint8Array>) => Promise<Blob>,
-): Promise<DownloadReport> {
+): Promise<DownloadReport & { fileName: string }> {
   const { files, missing, unparsed } = await collectDependencies(wasm, path, pkg);
-  downloadBlob(await pack(files), basename(path).replace(/\.ecm$/i, '') + ext);
-  return { fileCount: files.size, missing, unparsed };
+  const fileName = basename(path).replace(/\.[^.]+$/, '') + ext;
+  downloadBlob(await pack(files), fileName);
+  return { fileName, fileCount: files.size, missing, unparsed };
 }
 
 export async function packZip(files: Map<string, Uint8Array>): Promise<Blob> {
