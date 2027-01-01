@@ -9,10 +9,10 @@ The PCK viewer gives [WebMCP](https://webmachinelearning.github.io/webmcp/) tool
 1. Add the server to the agent, for example to Claude Code:
 
    ```bash
-   claude mcp add webmcp -- npx -y @mcp-b/webmcp-local-relay@7.1.2 --widget-origin https://smertig.github.io
+   claude mcp add webmcp -- npx -y @mcp-b/webmcp-local-relay@7.1.2 --widget-origin https://smertig.github.io --label "Claude Code"
    ```
 
-2. Start the agent, then click **Connect agent** in the viewer. The browser may ask to allow access to the local network.
+2. Start the agent, then click **Agent** in the viewer. The browser may ask to allow access to the local network. The dot turns green when the agent is connected, and the tooltip shows the `--label` of its server. With several agents it is the label of the one started first.
 
 Access ends when you click the button again, reload or close the tab. `screenshot` needs the tab to be visible. For a local dev server, pass its origin to `--widget-origin`.
 

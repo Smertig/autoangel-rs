@@ -1,7 +1,7 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { gotoPath } from './helpers';
+import { FONT_CSS, gotoPath, SHOT } from './helpers';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PCK_FILE = path.resolve(__dirname, '../../test_data/packages/models_carnivore_plant.pck');
@@ -22,21 +22,44 @@ test('agent finds, opens, captures and downloads files while it has access', asy
     ...widget, contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': '*' },
   }));
   await page.goto(gotoPath('/pck/'));
+  await page.addStyleTag({ content: FONT_CSS });
   await page.getByTestId('package-add').locator('input[type="file"]').setInputFiles(PCK_FILE);
   await expect(page.locator('footer')).toContainText('1 package');
-  const connect = page.getByRole('button', { name: 'Connect agent' });
-  const disconnect = page.getByRole('button', { name: 'Agent access on' });
+  const button = page.getByRole('button', { name: 'Agent', exact: true });
   const relay = page.locator('iframe[title="Agent relay"]');
+  const tooltip = page.getByRole('tooltip');
+  async function expectButton(state: string, text: string) {
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toBeHidden();
+    await expect(button).toHaveAttribute('data-state', state);
+    await expect(button).toHaveScreenshot(`agent-button-${state}.png`, SHOT);
+    await button.hover();
+    await expect(tooltip).toHaveText(text);
+    await expect(tooltip).toHaveScreenshot(`agent-tooltip-${state}.png`, SHOT);
+  }
 
-  await connect.click();
+  await button.click();
   await expect(page.getByText('Failed to load the agent relay: HTTP 503')).toBeVisible();
-  await expect(connect).toBeVisible();
+  await expectButton('off', 'Let AI agents on this computer use this tab');
 
-  widget = { status: 200, body: '<html><head></head></html>' };
-  await connect.click();
-  await disconnect.click();
-  await connect.click();
+  widget = {
+    status: 200,
+    body: `<html><head></head><script>new WebSocket('ws://127.0.0.1:9333')</script></html>`,
+  };
+  let socket: WebSocketRoute | undefined;
+  await page.routeWebSocket('ws://127.0.0.1:9333', (ws) => { socket = ws; });
+  await button.click();
+  await button.click();
+  await button.click();
   await expect(relay).toHaveCount(1);
+  await expectButton('waiting', 'Waiting for an agent on this computer. Click to stop.');
+  await expect.poll(() => socket).toBeDefined();
+  socket!.send('not from the relay');
+  socket!.send(JSON.stringify({ type: 'server-hello', service: 'webmcp-local-relay', label: 'Test agent' }));
+  socket!.send(JSON.stringify({ type: 'hello/accepted' }));
+  await expectButton('connected', 'Test agent is connected to this tab. Click to disconnect.');
+  await socket!.close();
+  await expect(button).toHaveAttribute('data-state', 'waiting');
 
   const { files } = await callTool(page, 'find_files', { query: '.ecm' });
   const { pkgId, path: ecm } = files[0];
@@ -59,7 +82,7 @@ test('agent finds, opens, captures and downloads files while it has access', asy
   const missing = await callTool(page, 'download_file', { pkgId, path: 'missing.ecm' });
   expect(missing).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('File not found') }] });
 
-  await disconnect.click();
+  await button.click();
   await expect(relay).toHaveCount(0);
   expect(await page.evaluate(async () => (await document.modelContext!.getTools()).length)).toBe(0);
 });

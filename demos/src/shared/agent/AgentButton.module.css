@@ -1,4 +1,12 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+}
+
 .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--text-muted);
   font-size: 13px;
   white-space: nowrap;
@@ -15,8 +23,56 @@
   background: var(--tree-hover);
 }
 
-.button[aria-pressed='true'] {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-light);
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+}
+
+.button[data-state='waiting'] {
+  color: var(--text);
+  border-color: #f08c00;
+  background: #f08c001f;
+}
+
+.button[data-state='waiting'] .dot {
+  border-color: #f08c00;
+}
+
+.button[data-state='connected'] {
+  color: var(--text);
+  border-color: #2f9e44;
+  background: #2f9e441f;
+}
+
+.button[data-state='connected'] .dot {
+  border-color: #2f9e44;
+  background: #2f9e44;
+}
+
+.tooltip {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.button:hover + .tooltip,
+.button:focus-visible + .tooltip {
+  display: block;
 }
