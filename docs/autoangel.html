@@ -1655,6 +1655,60 @@
 
             </li>
             <li>
+                    <a class="class" href="#Patch">Patch</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="function" href="#Patch.apply">apply</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#Patch.description">description</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#Patch.files">files</a>
+                        </li>
+                        <li>
+                                <a class="function" href="#Patch.revert">revert</a>
+                        </li>
+                        <li>
+                                <a class="function" href="#Patch.state">state</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#Patch.version">version</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#PatchBuilder">PatchBuilder</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="function" href="#PatchBuilder.add_file">add_file</a>
+                        </li>
+                        <li>
+                                <a class="function" href="#PatchBuilder.header">header</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#PatchFile">PatchFile</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#PatchFile.binary">binary</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#PatchFile.new_hash">new_hash</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#PatchFile.old_hash">old_hash</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#PatchFile.path">path</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
                     <a class="class" href="#PckPackage">PckPackage</a>
                             <ul class="memberlist">
                         <li>
@@ -1965,6 +2019,9 @@
             </li>
             <li>
                     <a class="function" href="#read_gfx">read_gfx</a>
+            </li>
+            <li>
+                    <a class="function" href="#read_patch_bytes">read_patch_bytes</a>
             </li>
             <li>
                     <a class="function" href="#read_pck">read_pck</a>
@@ -8746,6 +8803,301 @@ Existing files are replaced only after everything is written.</p>
 
                             </div>
                 </section>
+                <section id="Patch">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">Patch</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#Patch"></a>
+    
+            <div class="docstring"><p>A patch made by <code><a href="#PatchBuilder">PatchBuilder</a></code> or <code>git diff --binary</code>, loaded by <code><a href="#read_patch_bytes">read_patch_bytes</a></code>.</p>
+</div>
+
+
+                            <div id="Patch.apply" class="classattr">
+                                <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">apply</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span>, </span><span class="param"><span class="n">path</span><span class="p">:</span> <span class="nb">str</span>, </span><span class="param"><span class="n">content</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span></span><span class="return-annotation">) -> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#Patch.apply"></a>
+    
+            <div class="docstring"><p>Change the old content of a file into the new one.</p>
+
+<p>A text may have other changes if the lines around those of the patch are the same,
+and a binary file must be exactly the one the patch was made for.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>path</strong>:  Path of the file, as in <code><a href="#Patch.files">files</a></code>.</li>
+<li><strong>content</strong>:  Content of the file, <code>None</code> if it is missing.</li>
+</ul>
+
+<h6 id="returns">Returns</h6>
+
+<blockquote>
+  <p>New content, <code>None</code> if the patch removes the file.</p>
+</blockquote>
+
+<h6 id="raises">Raises</h6>
+
+<ul>
+<li><strong>Exception</strong>:  If the patch doesn't fit the file.</li>
+</ul>
+</div>
+
+
+                            </div>
+                            <div id="Patch.description" class="classattr">
+                                <div class="attr variable">
+            <span class="name">description</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#Patch.description"></a>
+    
+            <div class="docstring"><p>All text before the first file, except for the version.</p>
+</div>
+
+
+                            </div>
+                            <div id="Patch.files" class="classattr">
+                                <div class="attr variable">
+            <span class="name">files</span><span class="annotation">: List[<a href="#PatchFile">PatchFile</a>]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#Patch.files"></a>
+    
+    
+
+                            </div>
+                            <div id="Patch.revert" class="classattr">
+                                <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">revert</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span>, </span><span class="param"><span class="n">path</span><span class="p">:</span> <span class="nb">str</span>, </span><span class="param"><span class="n">content</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span></span><span class="return-annotation">) -> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#Patch.revert"></a>
+    
+            <div class="docstring"><p>Change the new content of a file back into the old one, see <code><a href="#Patch.apply">apply()</a></code>.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>path</strong>:  Path of the file, as in <code><a href="#Patch.files">files</a></code>.</li>
+<li><strong>content</strong>:  Content of the file, <code>None</code> if it is missing.</li>
+</ul>
+
+<h6 id="returns">Returns</h6>
+
+<blockquote>
+  <p>Old content, <code>None</code> if the patch adds the file.</p>
+</blockquote>
+
+<h6 id="raises">Raises</h6>
+
+<ul>
+<li><strong>Exception</strong>:  If the patch doesn't fit the file.</li>
+</ul>
+</div>
+
+
+                            </div>
+                            <div id="Patch.state" class="classattr">
+                                <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">state</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span>, </span><span class="param"><span class="n">path</span><span class="p">:</span> <span class="nb">str</span>, </span><span class="param"><span class="n">content</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span></span><span class="return-annotation">) -> <span class="nb">str</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#Patch.state"></a>
+    
+            <div class="docstring"><p>Compare a file with its versions in the patch.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>path</strong>:  Path of the file, as in <code><a href="#Patch.files">files</a></code>.</li>
+<li><strong>content</strong>:  Content of the file, <code>None</code> if it is missing.</li>
+</ul>
+
+<h6 id="returns">Returns</h6>
+
+<blockquote>
+  <p><code>"old"</code> if it is as before the patch, <code>"new"</code> if as after it, otherwise <code>"other"</code>.</p>
+</blockquote>
+</div>
+
+
+                            </div>
+                            <div id="Patch.version" class="classattr">
+                                <div class="attr variable">
+            <span class="name">version</span><span class="annotation">: str | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#Patch.version"></a>
+    
+            <div class="docstring"><p>Version of the format, <code>None</code> for a patch made by git.</p>
+</div>
+
+
+                            </div>
+                </section>
+                <section id="PatchBuilder">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">PatchBuilder</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#PatchBuilder"></a>
+    
+            <div class="docstring"><p>Creates a patch in the format of <code>git diff --binary</code>; <code>git apply</code> understands it too.</p>
+
+<p>The patch is made of pieces: it is <code><a href="#PatchBuilder.header">header()</a></code> followed by all that <code><a href="#PatchBuilder.add_file">add_file()</a></code> returned.</p>
+</div>
+
+
+                            <div id="PatchBuilder.add_file" class="classattr">
+                                <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">add_file</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span>, </span><span class="param"><span class="n">path</span><span class="p">:</span> <span class="nb">str</span>, </span><span class="param"><span class="n">old</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span>, </span><span class="param"><span class="n">new</span><span class="p">:</span> <span class="nb">bytes</span> <span class="o">|</span> <span class="kc">None</span></span><span class="return-annotation">) -> <span class="nb">bytes</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#PatchBuilder.add_file"></a>
+    
+            <div class="docstring"><p>Add a changed file.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>path</strong>:  Path of the file.</li>
+<li><strong>old</strong>:  Old content, <code>None</code> for an added file.</li>
+<li><strong>new</strong>:  New content, <code>None</code> for a removed file.</li>
+</ul>
+
+<h6 id="returns">Returns</h6>
+
+<blockquote>
+  <p>Part of the patch for this file, empty if it is not changed.</p>
+</blockquote>
+
+<h6 id="raises">Raises</h6>
+
+<ul>
+<li><strong>Exception</strong>:  If the path is invalid or already in the patch.</li>
+</ul>
+</div>
+
+
+                            </div>
+                            <div id="PatchBuilder.header" class="classattr">
+                                <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">header</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span>, </span><span class="param"><span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s1">''</span></span><span class="return-annotation">) -> <span class="nb">str</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#PatchBuilder.header"></a>
+    
+            <div class="docstring"><p>Beginning of the patch: format version, description and the list of files given to <code><a href="#PatchBuilder.add_file">add_file()</a></code>.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>description</strong>:  Text to put before the list of files.</li>
+</ul>
+
+<h6 id="returns">Returns</h6>
+
+<blockquote>
+  <p>Text to be written in UTF-8.</p>
+</blockquote>
+</div>
+
+
+                            </div>
+                </section>
+                <section id="PatchFile">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">PatchFile</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#PatchFile"></a>
+    
+            <div class="docstring"><p>A file changed by a patch.</p>
+</div>
+
+
+                            <div id="PatchFile.binary" class="classattr">
+                                <div class="attr variable">
+            <span class="name">binary</span><span class="annotation">: bool</span>
+
+        
+    </div>
+    <a class="headerlink" href="#PatchFile.binary"></a>
+    
+    
+
+                            </div>
+                            <div id="PatchFile.new_hash" class="classattr">
+                                <div class="attr variable">
+            <span class="name">new_hash</span><span class="annotation">: str | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#PatchFile.new_hash"></a>
+    
+            <div class="docstring"><p>Git hash of the new content, or its beginning; <code>None</code> if the patch removes the file.</p>
+</div>
+
+
+                            </div>
+                            <div id="PatchFile.old_hash" class="classattr">
+                                <div class="attr variable">
+            <span class="name">old_hash</span><span class="annotation">: str | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#PatchFile.old_hash"></a>
+    
+            <div class="docstring"><p>Git hash of the old content, or its beginning; <code>None</code> if the patch adds the file.</p>
+</div>
+
+
+                            </div>
+                            <div id="PatchFile.path" class="classattr">
+                                <div class="attr variable">
+            <span class="name">path</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#PatchFile.path"></a>
+    
+            <div class="docstring"><p>Path separated by <code>/</code>.</p>
+</div>
+
+
+                            </div>
+                </section>
                 <section id="PckPackage">
                     <div class="attr class">
             
@@ -10138,6 +10490,33 @@ If no config specified, one of predefined will be used.</li>
 
 <ul>
 <li><strong>ValueError</strong>:  If the data is not a valid GFX file.</li>
+</ul>
+</div>
+
+
+                </section>
+                <section id="read_patch_bytes">
+                    <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">read_patch_bytes</span><span class="signature pdoc-code condensed">(<span class="param"><span class="n">content</span><span class="p">:</span> <span class="nb">bytes</span></span><span class="return-annotation">) -> <span class="n"><a href="#Patch">Patch</a></span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#read_patch_bytes"></a>
+    
+            <div class="docstring"><p>Parse a patch. Contents of its files are decoded only on request.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>content</strong>:  Content of the patch.</li>
+</ul>
+
+<h6 id="raises">Raises</h6>
+
+<ul>
+<li><strong>Exception</strong>:  If the patch is damaged or has a newer format.</li>
 </ul>
 </div>
 

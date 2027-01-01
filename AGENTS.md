@@ -52,6 +52,7 @@ Cargo workspace with three crates: `autoangel-core` (Rust library) + two binding
 Core Rust library for parsing Angelica Engine game files:
 - **`elements/`** — parsing and manipulation of `elements.data` files (config structures, typed field values, game-specific dialect definitions bundled via `include_dir`)
 - **`pck/`** — reading `*.pck`/`*.pkx` compressed game asset packages (keyed encryption, zlib decompression via `miniz_oxide`)
+- **`patch/`** — patches of game files in the format of `git diff --binary`, without any knowledge of the game formats; the version and the description are in the text before the first file, which git ignores
 - **`model/`** — Angelica model formats: `bon` (skeleton), `ski` (skin), `smd` (mesh), `ecm` (composite character model), `stck` (animation track sets), `gfx` (effects/particles), `spt` (SpeedTree trees, grown from their parameters), `mox` (still meshes of grass). Shared `text_reader` and `common` helpers; the `bindable!` macro in `model/mod.rs` conditionally derives PyO3 / tsify bindings on every type that crosses the language boundary.
 - **`map/`** — client map files: `scene` (`.ecwld` + `.ecbsd`, everything placed on a map, zones of light and weather), `terrain` (`.trn2` description, `.t2bk` height blocks), `ground` (`.t2mk` texture masks, `.t2lm` light maps), `water` and `grass` (areas in `bsdata/<n>.dat`)
 - **`util/`** — `DataSource`/`DataReader` for backend-agnostic byte access (supports mmap, OPFS), `LineReader` for config parsing
@@ -66,6 +67,7 @@ PyO3 bindings exposing `autoangel-core` as the `autoangel` Python module. Uses `
 - **`elements/`** — `py_config`, `py_data`, `py_value`, `py_util` wrapping core elements types
 - **`pck/`** — `py_package`, `py_package_config` wrapping core pck types
 - **`model/`** — `py_ecm`, `py_gfx`, `py_skeleton`, `py_skin`, `py_smd`, `py_animation` wrapping core model types
+- **`patch.rs`** — `PatchBuilder`, `Patch`
 - **`lib.rs`** — PyO3 module initialization, top-level `read_elements`/`read_pck` functions
 
 Python type stubs: `autoangel-py/autoangel.pyi`.
@@ -75,6 +77,7 @@ wasm-bindgen bindings exposing `autoangel-core` as an npm package. Uses `default
 
 - **`elements.rs`** — `ElementsConfig`, `ElementsData`, `ElementsDataList`, `ElementsDataEntry`
 - **`pck.rs`** — `PackageConfig`, `PckPackage`, `PckBuilder`
+- **`patch.rs`** — `PatchBuilder`, `Patch`
 - **`model.rs`** — model loaders (ecm/gfx/ski/smd/bon/stck/bmd/mox) returning the tsify-derived JS types from `autoangel-core::model`; trees (spt) expose typed arrays
 - **`map.rs`** — map scene, terrain, ground, water and grass loaders; terrain blocks and masks expose typed arrays
 - **`image.rs`** — DDS / TGA decode helpers (used by demos for texture preview)

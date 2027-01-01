@@ -6,5 +6,6 @@
 pub mod elements;
 pub mod map;
 pub mod model;
+pub mod patch;
 pub mod pck;
 pub mod util;

@@ -1,5 +1,6 @@
 pub mod elements;
 pub mod model;
+pub mod patch;
 pub mod pck;
 pub mod util;
 
@@ -20,6 +21,7 @@ pub fn autoangel(py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     pck::fill_module(m)?;
     elements::fill_module(m)?;
     model::fill_module(m)?;
+    patch::fill_module(m)?;
 
     Ok(())
 }
