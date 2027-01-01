@@ -485,8 +485,9 @@ export function App() {
             onChunk: (data: { entries: EntryInfo[] }) => {
               if (!comparisonActiveRef.current) throw new ScanCancelled();
 
-              engine.onHashChunk(side, data.entries);
-              for (const e of data.entries) scanned.add(e.path);
+              const entries = data.entries.map((e) => ({ ...e, path: normalizePath(e.path) }));
+              engine.onHashChunk(side, entries);
+              for (const e of entries) scanned.add(e.path);
 
               const pct = Math.round((scanned.size / total) * 100);
               const label = `Hashing ${side}: ${scanned.size} / ${total}`;

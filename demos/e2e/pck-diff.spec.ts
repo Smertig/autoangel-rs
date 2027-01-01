@@ -40,6 +40,14 @@ test('loads two packages, compares, shows correct diff counts', async ({ page })
   expect(count).toBeGreaterThanOrEqual(7);
 });
 
+test('compares all files without opening them', async ({ page }) => {
+  await loadAndCompare(page);
+  const stats = page.locator('[class*="summaryStats"]');
+  await expect(stats).toContainText('3 modified');
+  await expect(stats).toContainText('2 unchanged');
+  await expect(stats).not.toContainText('pending');
+});
+
 test('selects modified text file and shows diff', async ({ page }) => {
   await loadAndCompare(page);
 
