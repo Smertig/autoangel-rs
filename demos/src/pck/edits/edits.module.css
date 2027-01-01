@@ -386,3 +386,54 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+
+/* Saving packages */
+.summaryButtons .saveButton {
+  flex-basis: 100%;
+}
+
+.savedPackages {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+  list-style: none;
+}
+
+.savedPackages li {
+  display: flex;
+  gap: 12px;
+  padding: 8px 12px;
+}
+
+.savedPackages li:not(:first-child) {
+  border-top: 1px solid var(--border);
+}
+
+.savedPackages li > :first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.savedPackages li > :last-child,
+.saveHint {
+  color: var(--text-muted);
+}
+
+.savedText {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.saveHint {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.saveError {
+  color: var(--error-text);
+  white-space: pre-line;
+}

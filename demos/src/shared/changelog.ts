@@ -37,6 +37,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     body: 'The Agent button lets it open maps, find and measure buildings, move the camera and take screenshots.',
   },
   {
+    id: '2027-01-01-pck-save',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Save edited packages',
+    body: 'In Chrome and Edge, .pck and .pkx files with your changes are written to a new folder on the disk.',
+  },
+  {
     id: '2027-01-01-diff-pending',
     date: '2027-01-01',
     scope: 'pck-diff',

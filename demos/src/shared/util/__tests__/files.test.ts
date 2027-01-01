@@ -167,6 +167,11 @@ describe('formatSize', () => {
     expect(formatSize(1024 * 1024)).toBe('1.0 MB');
   });
 
+  it('formats gigabytes', () => {
+    expect(formatSize(1024 ** 3 - 1)).toBe('1024.0 MB');
+    expect(formatSize(1024 ** 3 * 2.5)).toBe('2.5 GB');
+  });
+
   it('formats megabytes', () => {
     expect(formatSize(1024 * 1024 * 2.5)).toBe('2.5 MB');
   });

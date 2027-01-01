@@ -1,5 +1,5 @@
 import { execFileSync } from 'child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -280,6 +280,100 @@ test('a patch is applied to the chosen one of similar packages', async ({ page }
   const owners = await page.evaluate(() => window.__autoangelPck!.getSlots()
     .filter((s) => s.fileList.includes('configs/new.txt')).map((s) => s.stem));
   expect(owners).toEqual(['configs_old']);
+});
+
+/** Let the page pick its private folder, as a real one needs a person. */
+const useTestFolder = (page: Page) => page.evaluate(() => {
+  window.showDirectoryPicker = () => navigator.storage.getDirectory();
+});
+
+/** Files in the folder by path. */
+const savedFiles = async (page: Page): Promise<Record<string, Buffer>> => {
+  const files = await page.evaluate(async () => {
+    const out: Record<string, number[]> = {};
+    const root = await navigator.storage.getDirectory();
+    for await (const folder of root.keys()) {
+      const handle = await root.getDirectoryHandle(folder);
+      for await (const name of handle.keys()) {
+        const file = await (await handle.getFileHandle(name)).getFile();
+        out[`${folder}/${name}`] = [...new Uint8Array(await file.arrayBuffer())];
+      }
+      out[`${folder}/`] = [];
+    }
+    return out;
+  });
+  return Object.fromEntries(Object.entries(files).map(([name, data]) => [name, Buffer.from(data)]));
+};
+
+test('packages with the edits are saved and open again', async ({ page }) => {
+  await page.addStyleTag({ content: FONT_CSS });
+  await openPackages(page, [CONFIGS, PLANT]);
+  await openFile(page, TEXT);
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await pick(page, 'replace', 'a.txt', 'replaced');
+  await expect(page.locator('pre code')).toContainText('replaced');
+  await addFile(page, ADDED, 'added');
+  await expect(page.locator('pre code')).toContainText('added');
+  await openFile(page, DELETED);
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect(steps(page)).toHaveCount(4);
+  const list = (p: Page) => p.evaluate(() =>
+    window.__autoangelPck!.getSlots().find((s) => s.stem === 'configs')!.fileList.sort());
+  const expected = await list(page);
+
+  const window = page.getByTestId('save-packages');
+  await page.getByRole('button', { name: /Save packages/ }).click();
+  await expect(window.getByRole('listitem')).toHaveText([/^configs.pck3 changes/]);
+  await expect(window).toHaveScreenshot('save-packages.png', SHOT);
+  // While the browser asks for a folder, the window stays open and cannot start once more.
+  await page.evaluate(() => {
+    window.showDirectoryPicker = () => new Promise((resolve) => {
+      window.addEventListener('test-folder', () => resolve(navigator.storage.getDirectory()), { once: true });
+    });
+  });
+  await page.getByRole('button', { name: /Choose a folder/ }).click();
+  await expect(page.getByRole('button', { name: /Choose a folder/ })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.dispatchEvent(new Event('test-folder')));
+  await expect(window).toContainText('Packages are saved');
+  await expect(window).toContainText('They open and have 3 changes');
+  await window.getByRole('button', { name: 'Done' }).click();
+  await expect(steps(page)).toHaveCount(4);
+
+  const files = await savedFiles(page);
+  const names = Object.keys(files).sort();
+  expect(names).toEqual([
+    expect.stringMatching(/^autoangel-\d{4}(-\d\d){5}\/$/),
+    expect.stringMatching(/\/configs.pck$/),
+  ]);
+  const copy = path.join(mkdtempSync(path.join(tmpdir(), 'pck-edit-')), 'configs.pck');
+  writeFileSync(copy, files[names[1]]);
+  await page.reload();
+  await openPackages(page, [copy]);
+  expect(await list(page)).toEqual(expected);
+  expect((await readFile(page, TEXT)).toString()).toBe('replaced');
+  expect((await readFile(page, ADDED)).toString()).toBe('added');
+});
+
+test('nothing is left of packages that could not be saved', async ({ page }) => {
+  await useTestFolder(page);
+  const pck = path.join(mkdtempSync(path.join(tmpdir(), 'pck-edit-')), 'configs.pck');
+  copyFileSync(CONFIGS, pck);
+  await openPackages(page, [pck]);
+  await openFile(page, TEXT);
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await pick(page, 'replace', 'a.txt', 'replaced');
+  await expect(steps(page)).toHaveCount(2);
+
+  // The browser does not read a file that has changed since it was opened.
+  appendFileSync(pck, 'x');
+  await page.getByRole('button', { name: /Save packages/ }).click();
+  await page.getByRole('button', { name: /Choose a folder/ }).click();
+  const window = page.getByTestId('save-packages');
+  await expect(window).toContainText('The open packages were changed on the disk.');
+  expect(await savedFiles(page)).toEqual({});
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(steps(page)).toHaveCount(2);
 });
 
 test('looks of the actions and the history', async ({ page }) => {
