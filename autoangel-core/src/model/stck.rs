@@ -1,5 +1,6 @@
 use crate::model::bindable;
-use crate::model::common::{detect_moxb_offset, read_count};
+use crate::model::common::{detect_moxb_offset, read_binary_version, read_count};
+use crate::model::writer::{BinaryWriter, Downgraded, needs_downgrade};
 use crate::util::data_source::{DataReader, DataSource};
 use eyre::Result;
 use macro_rules_attribute::apply;
@@ -34,8 +35,95 @@ pub struct Track {
     pub key_frame_ids: Option<Vec<u16>>,
 }
 
+/// How v2 files leave out keys (`ATrackDataCompressionAlgorithm`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeyCompression {
+    /// There is a key for every frame.
+    None,
+    /// A key holds until the frame before the next one.
+    Identical,
+    /// Not seen in files: the engine can only read it.
+    Other(i32),
+}
+
+/// Convert a STCK file to an older version, for a client that cannot read the
+/// version it has. A file that is not newer than `version` stays as it is.
+///
+/// Nothing is lost: v1 only takes more space, as it has a key for every frame.
+pub async fn downgrade<R: DataReader>(data: &DataSource<R>, version: u32) -> Result<Downgraded> {
+    let (moxb, source) = read_binary_version(data, MAGIC).await?;
+    let bytes = data.to_bytes().await?;
+    if !needs_downgrade(source, version, 1)? {
+        return Ok(Downgraded::unchanged(bytes));
+    }
+    let (animation, compressions) = Animation::read(data).await?;
+    for compression in compressions {
+        if let KeyCompression::Other(id) = compression {
+            eyre::bail!("Unknown compression of keys in a STCK file: {id}");
+        }
+    }
+
+    let (mut w, rest) = BinaryWriter::with_header(&bytes, moxb, 1);
+    // The header is the same.
+    w.raw(&bytes[rest..rest + 16]);
+    for track in &animation.bone_tracks {
+        w.field("bone_id", &track.bone_id);
+        write_track_v1(&mut w, &track.position, 3)?;
+        write_track_v1(&mut w, &track.rotation, 4)?;
+    }
+    Ok(w.finish())
+}
+
+/// Write a track with a key for every frame, all in one segment.
+fn write_track_v1(w: &mut BinaryWriter, track: &Track, floats_per_key: usize) -> Result<()> {
+    let keys: Vec<&[f32]> = track.keys.chunks_exact(floats_per_key).collect();
+    let frame_of = |key: usize| match &track.key_frame_ids {
+        Some(ids) => ids[key] as usize,
+        None => key,
+    };
+    let rate = track.frame_rate;
+    // As in the engine, zero means that the track ends with its last key.
+    let length_ms = match track.track_length_ms {
+        0 if rate > 0 => (keys.len().saturating_sub(1) as i64 * 1000 / rate as i64) as i32,
+        length => length,
+    };
+    let num_frames = if keys.len() > 1 {
+        let end = (length_ms as i64 + 1) * rate as i64 / 1000;
+        end.max(frame_of(keys.len() - 1) as i64) + 1
+    } else {
+        keys.len() as i64
+    };
+    if num_frames > u16::MAX as i64 + 1 {
+        eyre::bail!("Animation is too long: {num_frames} frames");
+    }
+    let num_frames = num_frames as usize;
+
+    w.field("num_keys", &(num_frames as i32));
+    w.field("num_segments", &1i32);
+    w.field("frame_rate", &rate);
+    let mut key = 0;
+    for frame in 0..num_frames {
+        while key + 1 < keys.len() && frame_of(key + 1) <= frame {
+            key += 1;
+        }
+        for value in keys[key] {
+            w.field("key", value);
+        }
+    }
+    w.field("start_time", &0i32);
+    w.field("end_time", &length_ms);
+    w.field("start_key", &0i32);
+    w.field("end_key", &(num_frames.saturating_sub(1) as i32));
+    Ok(())
+}
+
 impl Animation {
     pub async fn parse<R: DataReader>(data: &DataSource<R>) -> Result<Self> {
+        Ok(Self::read(data).await?.0)
+    }
+
+    /// Returns also how the tracks of a v2 file are compressed.
+    async fn read<R: DataReader>(data: &DataSource<R>) -> Result<(Self, Vec<KeyCompression>)> {
         let moxb = detect_moxb_offset(data).await?;
 
         // Minimum size: magic(4) + version(4) + header(16) = 24 bytes after moxb
@@ -60,6 +148,7 @@ impl Animation {
 
         let mut offset = moxb + 24;
 
+        let mut compressions = Vec::new();
         let mut bone_tracks = Vec::with_capacity(num_bone_tracks);
         for _ in 0..num_bone_tracks {
             let bone_id = data.get(offset..offset + 4)?.as_le::<i32>().await?;
@@ -70,8 +159,10 @@ impl Animation {
                 let rotation = read_track_v1(data, &mut offset, 4, anim_end).await?;
                 (position, rotation)
             } else {
-                let position = read_pos_track_v2(data, &mut offset).await?;
-                let rotation = read_rot_track_v2(data, &mut offset).await?;
+                let (position, compression) = read_pos_track_v2(data, &mut offset).await?;
+                compressions.push(compression);
+                let (rotation, compression) = read_rot_track_v2(data, &mut offset).await?;
+                compressions.push(compression);
                 (position, rotation)
             };
 
@@ -82,12 +173,13 @@ impl Animation {
             });
         }
 
-        Ok(Animation {
+        let animation = Animation {
             anim_start,
             anim_end: Some(anim_end),
             anim_fps,
             bone_tracks,
-        })
+        };
+        Ok((animation, compressions))
     }
 }
 
@@ -219,14 +311,18 @@ async fn read_track_v2_tail<R: DataReader>(
     data: &DataSource<R>,
     offset: &mut u64,
     num_keys: usize,
-) -> Result<(i32, Option<Vec<u16>>)> {
+) -> Result<(i32, KeyCompression, Option<Vec<u16>>)> {
     let track_length_ms = data.get(*offset..*offset + 4)?.as_le::<i32>().await?;
     *offset += 4;
 
-    let compression_algorithm = data.get(*offset..*offset + 4)?.as_le::<i32>().await?;
+    let compression = match data.get(*offset..*offset + 4)?.as_le::<i32>().await? {
+        0 => KeyCompression::None,
+        1 => KeyCompression::Identical,
+        other => KeyCompression::Other(other),
+    };
     *offset += 4;
 
-    let key_frame_ids = if compression_algorithm != 0 {
+    let key_frame_ids = if compression != KeyCompression::None {
         let mut ids = Vec::with_capacity(num_keys);
         for _ in 0..num_keys {
             ids.push(data.get(*offset..*offset + 2)?.as_le::<u16>().await?);
@@ -237,11 +333,14 @@ async fn read_track_v2_tail<R: DataReader>(
         None
     };
 
-    Ok((track_length_ms, key_frame_ids))
+    Ok((track_length_ms, compression, key_frame_ids))
 }
 
 /// Read a V2 position track (always 3 floats per key).
-async fn read_pos_track_v2<R: DataReader>(data: &DataSource<R>, offset: &mut u64) -> Result<Track> {
+async fn read_pos_track_v2<R: DataReader>(
+    data: &DataSource<R>,
+    offset: &mut u64,
+) -> Result<(Track, KeyCompression)> {
     let (num_keys, frame_rate) = read_track_v2_header(data, offset).await?;
 
     let total_floats = num_keys * 3;
@@ -251,19 +350,24 @@ async fn read_pos_track_v2<R: DataReader>(data: &DataSource<R>, offset: &mut u64
         *offset += 4;
     }
 
-    let (track_length_ms, key_frame_ids) = read_track_v2_tail(data, offset, num_keys).await?;
+    let (track_length_ms, compression, key_frame_ids) =
+        read_track_v2_tail(data, offset, num_keys).await?;
 
-    Ok(Track {
+    let track = Track {
         frame_rate,
         track_length_ms,
         keys,
         key_frame_ids,
-    })
+    };
+    Ok((track, compression))
 }
 
 /// Read a V2 rotation track. Reads quat_compression_format before keys; if no-w,
 /// reads 3 floats per key and reconstructs w = sqrt(max(0, 1 - x² - y² - z²)).
-async fn read_rot_track_v2<R: DataReader>(data: &DataSource<R>, offset: &mut u64) -> Result<Track> {
+async fn read_rot_track_v2<R: DataReader>(
+    data: &DataSource<R>,
+    offset: &mut u64,
+) -> Result<(Track, KeyCompression)> {
     let (num_keys, frame_rate) = read_track_v2_header(data, offset).await?;
 
     // quat_compression_format: 0 = full 4×f32, 1 = no_w 3×f32
@@ -299,14 +403,16 @@ async fn read_rot_track_v2<R: DataReader>(data: &DataSource<R>, offset: &mut u64
         keys
     };
 
-    let (track_length_ms, key_frame_ids) = read_track_v2_tail(data, offset, num_keys).await?;
+    let (track_length_ms, compression, key_frame_ids) =
+        read_track_v2_tail(data, offset, num_keys).await?;
 
-    Ok(Track {
+    let track = Track {
         frame_rate,
         track_length_ms,
         keys,
         key_frame_ids,
-    })
+    };
+    Ok((track, compression))
 }
 
 #[cfg(test)]
@@ -383,6 +489,96 @@ mod tests {
         assert_eq!(ts.bone_tracks.len(), 25);
         // Rotation keys should be full quaternions (4 floats each) after no-w decompression
         assert_eq!(ts.bone_tracks[0].rotation.keys.len() % 4, 0);
+    }
+
+    fn convert(data: &[u8], version: u32) -> Result<Downgraded> {
+        pollster::block_on(downgrade(&DataSource::from_bytes(data.to_vec()), version))
+    }
+
+    /// File of v2 at 10 fps with one bone that moves along X. Keys are `(frame, x)`.
+    fn stck_v2(length_ms: i32, compression: i32, keys: &[(u16, f32)]) -> Vec<u8> {
+        let mut data = b"MOXBKCTS".to_vec();
+        let ints = |data: &mut Vec<u8>, values: &[i32]| {
+            data.extend(values.iter().flat_map(|v| v.to_le_bytes()));
+        };
+        ints(&mut data, &[2, 1, 0, 5, 10, 3]);
+        ints(&mut data, &[keys.len() as i32, 1, 10]);
+        for (_, x) in keys {
+            data.extend([*x, 0.0, 0.0].iter().flat_map(|v| v.to_le_bytes()));
+        }
+        ints(&mut data, &[length_ms, compression]);
+        if compression != 0 {
+            data.extend(keys.iter().flat_map(|(frame, _)| frame.to_le_bytes()));
+        }
+        // One key of rotation without W, which is 1.
+        ints(&mut data, &[1, 1, 10, 1, 0, 0, 0, length_ms, 1]);
+        data.extend(0u16.to_le_bytes());
+        data
+    }
+
+    /// X of the position in every frame of a converted file, and the segment:
+    /// start and end time, first and last key.
+    fn converted_track(data: &[u8]) -> (Vec<f32>, [i32; 4]) {
+        let file = convert(data, 1).unwrap();
+        assert!(file.lost.is_empty());
+        assert_eq!(file.data[..12], *b"MOXBKCTS\x01\0\0\0");
+        let animation =
+            pollster::block_on(Animation::parse(&DataSource::from_bytes(file.data.clone())))
+                .unwrap();
+        let track = &animation.bone_tracks[0];
+        assert_eq!(track.bone_id, 3);
+        assert_eq!(track.rotation.keys, [0.0, 0.0, 0.0, 1.0]);
+        let x: Vec<_> = track.position.keys.chunks(3).map(|key| key[0]).collect();
+        // Headers of the file, the bone and the track, then the keys.
+        let segment = &file.data[28 + 4 + 12 + x.len() * 12..];
+        let int = |i: usize| i32::from_le_bytes(segment[i * 4..][..4].try_into().unwrap());
+        (x, [0, 1, 2, 3].map(int))
+    }
+
+    #[test]
+    fn downgrade_writes_key_for_every_frame() {
+        // The track stands still until frame 3 and after frame 4.
+        let data = stck_v2(500, 1, &[(0, 1.0), (3, 2.0), (4, 3.0)]);
+        let expected = vec![1.0, 1.0, 1.0, 2.0, 3.0, 3.0];
+        assert_eq!(converted_track(&data), (expected, [0, 500, 0, 5]));
+    }
+
+    #[test]
+    fn downgrade_writes_tracks_without_compression() {
+        let keys = [(0, 1.0), (1, 2.0), (2, 3.0)];
+        for length_ms in [0, 200] {
+            let data = stck_v2(length_ms, 0, &keys);
+            let expected = vec![1.0, 2.0, 3.0];
+            assert_eq!(converted_track(&data), (expected, [0, 200, 0, 2]));
+        }
+    }
+
+    #[test]
+    fn downgrade_writes_one_key_of_still_track() {
+        let data = stck_v2(500, 1, &[(0, 1.0)]);
+        assert_eq!(converted_track(&data), (vec![1.0], [0, 500, 0, 0]));
+    }
+
+    #[test]
+    fn downgrade_refuses_too_long_track() {
+        let mut data = stck_v2(i32::MAX, 1, &[(0, 1.0), (1, 2.0)]);
+        assert!(convert(&data, 1).is_err());
+        // The number of frames does not fit into 32 bits.
+        data[28 + 4 + 8..28 + 4 + 12].copy_from_slice(&2_000_000i32.to_le_bytes());
+        assert!(convert(&data, 1).is_err());
+    }
+
+    #[test]
+    fn downgrade_refuses_unknown_compression() {
+        assert!(convert(&stck_v2(500, 2, &[(0, 1.0), (5, 2.0)]), 1).is_err());
+    }
+
+    #[test]
+    fn downgrade_leaves_files_that_are_old_enough() {
+        let v1 = include_test_data_bytes!("models/stck_v1_animated.stck");
+        let v2 = include_test_data_bytes!("models/stck_v2_animated.stck");
+        assert!(convert(v1, 1).unwrap().data == v1);
+        assert!(convert(v2, 2).unwrap().data == v2);
     }
 
     #[test]
