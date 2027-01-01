@@ -12,22 +12,22 @@ export interface PackageToSave {
 }
 
 export interface SaveProgress {
-  stage: 'reading' | 'writing' | 'finishing' | 'checking';
-  /** Name of the file on the disk. */
+  stage: 'reading' | 'writing' | 'finishing' | 'checking' | 'replacing';
+  /** Name of the file. */
   file: string;
   /** Bytes of the file, while writing. */
   done?: number;
   total?: number;
 }
 
-interface SaveOptions {
+export interface SaveOptions {
   signal: AbortSignal;
   onProgress: (progress: SaveProgress) => void;
 }
 
 /**
  * Save edited copies of packages to a new folder `name` in `parent` and check them. If it fails,
- * they and the folder are deleted. Returns names of the files.
+ * they and the folder are deleted. Returns names of the files of each package.
  */
 export async function savePackages(
   wasm: AutoangelModule,
@@ -35,14 +35,8 @@ export async function savePackages(
   parent: FileSystemDirectoryHandle,
   name: string,
   options: SaveOptions,
-): Promise<string[]> {
-  const pckNames = new Set<string>();
-  for (const { pckFile: { name } } of packages) {
-    if (pckNames.has(name.toLowerCase())) {
-      throw new Error(`Two of the changed packages are named ${name}. Close one of them, save the other, then open it again.`);
-    }
-    pckNames.add(name.toLowerCase());
-  }
+): Promise<string[][]> {
+  assertUniqueNames(packages);
   // Its files are deleted on a failure, so it has to be a new one.
   for await (const existing of parent.keys()) {
     if (existing.toLowerCase() === name.toLowerCase()) throw new Error(`There is already a folder ${name}.`);
@@ -50,11 +44,10 @@ export async function savePackages(
   const folder = await parent.getDirectoryHandle(name, { create: true });
   const created: string[] = [];
   try {
-    for (const pkg of packages) {
-      await savePackage(wasm, pkg, folder, created, options);
-      options.signal.throwIfAborted();
-    }
-    return created;
+    const files: string[][] = [];
+    for (const pkg of packages) files.push(await savePackage(wasm, pkg, folder, '', created, options));
+    options.signal.throwIfAborted();
+    return files;
   } catch (e) {
     try {
       // Only what was written here: a folder with other files in it is not deleted.
@@ -67,6 +60,17 @@ export async function savePackages(
   }
 }
 
+/** Files of two packages with the same name would be written over each other. */
+export function assertUniqueNames(packages: readonly PackageToSave[]): void {
+  const pckNames = new Set<string>();
+  for (const { pckFile: { name } } of packages) {
+    if (pckNames.has(name.toLowerCase())) {
+      throw new Error(`Two of the changed packages are named ${name}. Close one of them, save the other, then open it again.`);
+    }
+    pckNames.add(name.toLowerCase());
+  }
+}
+
 /** Names of the parts, as the game expects them: `.pck`, `.pkx`, `.pkx1`, `.pkx2`, … */
 export function partNames(pckName: string, count: number): string[] {
   const stem = fileStem(pckName);
@@ -74,14 +78,18 @@ export function partNames(pckName: string, count: number): string[] {
     i === 0 ? pckName : `${stem}.pkx${i === 1 ? '' : i - 1}`);
 }
 
-async function savePackage(
+/** Write an edited copy of a package and check it. Returns names of its files without `suffix`. */
+export async function savePackage(
   wasm: AutoangelModule,
   { pckFile, pkxFiles, keys, changes }: PackageToSave,
   folder: FileSystemDirectoryHandle,
-  /** Names of the written files are added to it. */
+  /** Added to the names on the disk. */
+  suffix: string,
+  /** Names on the disk of the written files are added to it. */
   created: string[],
   { signal, onProgress }: SaveOptions,
-): Promise<void> {
+): Promise<string[]> {
+  signal.throwIfAborted();
   // The library takes ownership of a config, so each call needs its own.
   const config = () =>
     keys ? wasm.PackageConfig.withKeys(keys.key1, keys.key2, keys.guard1, keys.guard2) : undefined;
@@ -119,8 +127,8 @@ async function savePackage(
         signal.throwIfAborted();
         if (part === parts.length) {
           await finishPart();
-          const handle = await folder.getFileHandle(names[part], { create: true });
-          created.push(names[part]);
+          const handle = await folder.getFileHandle(names[part] + suffix, { create: true });
+          created.push(names[part] + suffix);
           parts.push(handle);
           writable = await handle.createWritable();
           written = 0;
@@ -159,6 +167,7 @@ async function savePackage(
       throw fail(`${path} is not as expected`);
     }
   }
+  return names;
 }
 
 /** An error of reading the open packages. */

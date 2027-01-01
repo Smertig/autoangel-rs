@@ -41,7 +41,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2027-01-01',
     scope: 'pck',
     title: 'Save edited packages',
-    body: 'In Chrome and Edge, .pck and .pkx files with your changes are written to a new folder on the disk.',
+    body: 'Chrome and Edge write .pck and .pkx files with your changes to a new folder or in place of the open ones.',
   },
   {
     id: '2027-01-01-diff-pending',

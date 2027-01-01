@@ -32,6 +32,13 @@ interface DirectoryPickerOptions {
   /** The browser opens the picker where the last one with this id was used. */
   id?: string;
   mode?: 'read' | 'readwrite';
+  /** The picker opens in the folder of this file. */
+  startIn?: FileSystemFileHandle;
+}
+
+interface FileSystemFileHandle {
+  /** Rename the file; one that already has this name is replaced. */
+  move(name: string): Promise<void>;
 }
 
 interface FileSystemDirectoryHandle {

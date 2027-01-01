@@ -113,7 +113,7 @@ To join a share session, open the demo on `https://smertig.github.io` (the relay
 
 ### Edits in the PCK viewer (demos)
 
-`demos/src/pck/edits/` keeps the edits of each set of open packages in IndexedDB as steps over the original archives. In `LocalPckApp`, `slots` and `getFile` already have the edits applied, so new features that read files must use them, and not `originalSlots` and `getOriginalFile`. The reference index reads the archives themselves; `index/useEditedIndex.ts` puts the references of changed files over it. `edits/save.ts` writes the edited packages to a folder in a worker and checks them; if anything fails, it deletes what it wrote, so the folder must always be a new one.
+`demos/src/pck/edits/` keeps the edits of each set of open packages in IndexedDB as steps over the original archives. In `LocalPckApp`, `slots` and `getFile` already have the edits applied, so new features that read files must use them, and not `originalSlots` and `getOriginalFile`. The reference index reads the archives themselves; `index/useEditedIndex.ts` puts the references of changed files over it. `edits/save.ts` writes the edited packages to a folder in a worker and checks them; if anything fails, it deletes what it wrote, so the folder must always be a new one. `edits/replace.ts` writes them next to the open ones and then renames; nothing of the old packages may be deleted before all renames are done.
 
 ### WebMCP tools for agents (demos)
 
