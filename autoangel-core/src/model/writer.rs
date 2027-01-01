@@ -13,7 +13,7 @@ pub struct LostField {
     /// Place of the field and its name in the file, e.g.
     /// `combine_actions[4].events[2].GfxUseFixedPoint`.
     pub field: String,
-    /// Value as it is in the file.
+    /// Value as it is in the file, or the number of values for a whole array.
     pub value: String,
 }
 
@@ -26,6 +26,27 @@ pub struct Downgraded {
     pub lost: Vec<LostField>,
 }
 
+impl Downgraded {
+    pub(crate) fn unchanged(data: Vec<u8>) -> Self {
+        Downgraded {
+            data,
+            lost: Vec::new(),
+        }
+    }
+}
+
+/// Whether a file of version `source` has to be converted for a client that
+/// reads files up to `version`.
+pub(crate) fn needs_downgrade(source: u32, version: u32, min_version: u32) -> Result<bool> {
+    if source <= version {
+        return Ok(false);
+    }
+    if version < min_version {
+        eyre::bail!("Cannot convert to version {version}, the oldest one is {min_version}");
+    }
+    Ok(true)
+}
+
 /// Convert a text file to an older version, not older than `min_version`, unless
 /// it is that old already. `convert` gets a reader that collects hidden lines.
 pub(crate) fn downgrade_text(
@@ -35,14 +56,9 @@ pub(crate) fn downgrade_text(
     convert: impl FnOnce(Lines) -> Result<(String, Vec<LostField>)>,
 ) -> Result<Downgraded> {
     let text = decode_gbk(data)?;
-    if Lines::new(&text).read_version()?.1 <= version {
-        return Ok(Downgraded {
-            data: data.to_vec(),
-            lost: Vec::new(),
-        });
-    }
-    if version < min_version {
-        eyre::bail!("Cannot convert to version {version}, the oldest one is {min_version}");
+    let source = Lines::new(&text).read_version()?.1;
+    if !needs_downgrade(source, version, min_version)? {
+        return Ok(Downgraded::unchanged(data.to_vec()));
     }
     let (text, lost) = convert(Lines::with_hidden(&text))?;
     Ok(Downgraded {
@@ -78,6 +94,25 @@ impl<T: LineValue> Put<T> for TextOutput {
         value.to_line_value()
     }
 }
+
+/// Little-endian values one after another. Their names are only for the losses.
+#[derive(Default)]
+pub(crate) struct BinaryOutput(Vec<u8>);
+
+macro_rules! put_number {
+    ($($t:ty),*) => {$(
+        impl Put<$t> for BinaryOutput {
+            fn put(&mut self, _key: &str, value: &$t) {
+                self.0.extend_from_slice(&value.to_le_bytes());
+            }
+
+            fn show(value: &$t) -> String {
+                value.to_string()
+            }
+        }
+    )*};
+}
+put_number!(i32, u32, f32);
 
 /// Item of a list that is being written: the name of the list and the index.
 type Segment = (&'static str, usize);
@@ -200,6 +235,32 @@ impl TextWriter {
 
     pub fn finish(self) -> (String, Vec<LostField>) {
         (self.out.0, self.losses.lost)
+    }
+}
+
+pub(crate) type BinaryWriter = Writer<BinaryOutput>;
+
+impl BinaryWriter {
+    /// Start a file like `source`, whose magic is at `magic_offset`, up to the
+    /// version, which comes after the magic. Returns the offset of the rest.
+    pub fn with_header(source: &[u8], magic_offset: u64, version: u32) -> (Self, usize) {
+        let mut w = Self::new(version);
+        let version_offset = magic_offset as usize + 4;
+        w.raw(&source[..version_offset]);
+        w.field("version", &version);
+        (w, version_offset + 4)
+    }
+
+    /// Part of the source file that is the same in the older version.
+    pub fn raw(&mut self, bytes: &[u8]) {
+        self.out.0.extend_from_slice(bytes);
+    }
+
+    pub fn finish(self) -> Downgraded {
+        Downgraded {
+            data: self.out.0,
+            lost: self.losses.lost,
+        }
     }
 }
 

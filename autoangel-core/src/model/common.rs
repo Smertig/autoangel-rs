@@ -60,6 +60,21 @@ pub async fn detect_moxb_offset<R: DataReader>(data: &DataSource<R>) -> Result<u
     }
 }
 
+/// Read the version of a binary file with the given magic. Returns it with the
+/// offset of the magic, as `detect_moxb_offset` does.
+pub async fn read_binary_version<R: DataReader>(
+    data: &DataSource<R>,
+    magic: u32,
+) -> Result<(u64, u32)> {
+    let offset = detect_moxb_offset(data).await?;
+    let found = data.get(offset..offset + 4)?.as_le::<u32>().await?;
+    if found != magic {
+        eyre::bail!("Invalid magic: {found:08X}, expected {magic:08X}");
+    }
+    let version = data.get(offset + 4..offset + 8)?.as_le::<u32>().await?;
+    Ok((offset, version))
+}
+
 /// Read an Angelica length-prefixed string (AFile::ReadString format).
 /// Format: i32 length (LE) + `length` bytes (no null terminator).
 /// Returns (string, bytes_consumed).

@@ -1,9 +1,18 @@
-use crate::model::common::{detect_moxb_offset, read_astring, read_count, read_cstring};
+use crate::model::common::{
+    detect_moxb_offset, read_astring, read_binary_version, read_count, read_cstring,
+};
+use crate::model::writer::{BinaryWriter, Downgraded, needs_downgrade};
 use crate::util::data_source::{DataReader, DataSource};
 use eyre::Result;
+use std::ops::Range;
 
 const MAGIC: u32 = 0x41534B49; // "ASKI"
 const HEADER_SIZE: u64 = 104;
+const TANGENT_SIZE: u64 = 16;
+
+/// The newest version without tangents. Older ones do not name the bones of the
+/// skin, so they cannot be written without its skeleton.
+const PLAIN_VERSION: u32 = 9;
 
 #[derive(Debug, Clone)]
 pub struct Skin {
@@ -65,6 +74,54 @@ pub struct RigidVertex {
     pub v: f32,
 }
 
+/// Place of the tangents of a mesh in the file.
+struct Tangents {
+    list: &'static str,
+    mesh: usize,
+    range: Range<u64>,
+}
+
+fn has_tangents(version: u32) -> bool {
+    version == 100 || version == 101
+}
+
+/// Convert a SKI file to an older version, for a client that cannot read the
+/// version it has. A file that is not newer than `version` stays as it is, any
+/// other becomes v9.
+pub async fn downgrade<R: DataReader>(data: &DataSource<R>, version: u32) -> Result<Downgraded> {
+    let (moxb, source) = read_binary_version(data, MAGIC).await?;
+    let bytes = data.to_bytes().await?;
+    if !needs_downgrade(source, version, PLAIN_VERSION)? {
+        return Ok(Downgraded::unchanged(bytes));
+    }
+    if !has_tangents(source) {
+        eyre::bail!("Unknown SKI version: {source}");
+    }
+    // Numbers of morph, supple and muscle meshes, which are not read.
+    for offset in [16, 20, 44, 48] {
+        if read_count(data, moxb + offset).await? > 0 {
+            eyre::bail!("Cannot convert a SKI file with morph, supple or muscle meshes");
+        }
+    }
+    let (_, tangents) = Skin::read(data).await?;
+    // `read` skips tangents without looking whether they are there.
+    if tangents.iter().any(|t| t.range.end > data.size()) {
+        eyre::bail!("SKI file ends before its tangents");
+    }
+
+    let (mut w, mut written) = BinaryWriter::with_header(&bytes, moxb, PLAIN_VERSION);
+    for Tangents { list, mesh, range } in tangents {
+        w.raw(&bytes[written..range.start as usize]);
+        written = range.end as usize;
+        if !range.is_empty() {
+            let count = (range.end - range.start) / TANGENT_SIZE;
+            w.item(list, mesh).lose("tangents", count.to_string());
+        }
+    }
+    w.raw(&bytes[written..]);
+    Ok(w.finish())
+}
+
 async fn read_color<R: DataReader>(data: &DataSource<R>) -> Result<[f32; 4]> {
     Ok([
         data.get(0..4)?.as_le::<f32>().await?,
@@ -76,6 +133,10 @@ async fn read_color<R: DataReader>(data: &DataSource<R>) -> Result<[f32; 4]> {
 
 impl Skin {
     pub async fn parse<R: DataReader>(data: &DataSource<R>) -> Result<Self> {
+        Ok(Self::read(data).await?.0)
+    }
+
+    async fn read<R: DataReader>(data: &DataSource<R>) -> Result<(Self, Vec<Tangents>)> {
         let moxb = detect_moxb_offset(data).await?;
 
         if data.size() < moxb + HEADER_SIZE {
@@ -153,9 +214,11 @@ impl Skin {
             });
         }
 
+        let mut tangents = Vec::new();
+
         // Skin meshes
         let mut skin_meshes = Vec::with_capacity(num_skin_mesh);
-        for _ in 0..num_skin_mesh {
+        for mesh in 0..num_skin_mesh {
             let view = data.get(offset..)?;
             let (name, name_len) = read_astring(&view).await?;
             offset += name_len;
@@ -211,9 +274,14 @@ impl Skin {
                 offset += 2;
             }
 
-            // Tangent data for version 100/101
-            if version == 100 || version == 101 {
-                offset += num_verts as u64 * 16;
+            if has_tangents(version) {
+                let start = offset;
+                offset += num_verts as u64 * TANGENT_SIZE;
+                tangents.push(Tangents {
+                    list: "skin_meshes",
+                    mesh,
+                    range: start..offset,
+                });
             }
 
             skin_meshes.push(SkinMesh {
@@ -227,7 +295,7 @@ impl Skin {
 
         // Rigid meshes
         let mut rigid_meshes = Vec::with_capacity(num_rigid_mesh);
-        for _ in 0..num_rigid_mesh {
+        for mesh in 0..num_rigid_mesh {
             let view = data.get(offset..)?;
             let (name, name_len) = read_astring(&view).await?;
             offset += name_len;
@@ -274,9 +342,15 @@ impl Skin {
                 offset += 2;
             }
 
-            // Tangent data for version 100/101
-            if version == 100 || version == 101 {
-                offset += num_verts as u64 * 16;
+            // The engine has no tangents in rigid meshes of v100.
+            if version == 101 {
+                let start = offset;
+                offset += num_verts as u64 * TANGENT_SIZE;
+                tangents.push(Tangents {
+                    list: "rigid_meshes",
+                    mesh,
+                    range: start..offset,
+                });
             }
 
             rigid_meshes.push(RigidMesh {
@@ -291,7 +365,7 @@ impl Skin {
 
         // Skip morph/supple/muscle meshes for MVP
 
-        Ok(Skin {
+        let skin = Skin {
             version,
             textures,
             materials,
@@ -299,7 +373,8 @@ impl Skin {
             rigid_meshes,
             bone_names,
             num_ske_bone,
-        })
+        };
+        Ok((skin, tangents))
     }
 }
 
@@ -330,6 +405,107 @@ mod tests {
         assert_eq!(skin.version, 8);
         assert_eq!(skin.skin_meshes.len(), 2);
         assert_eq!(skin.textures.len(), 2);
+    }
+
+    /// File without the names of bones that has no tangents, and the same one of
+    /// v101 with them.
+    fn with_and_without_tangents() -> (Vec<u8>, Vec<u8>) {
+        let mut plain =
+            include_test_data_bytes!("models/carnivore_plant/carnivore_plant.ski").to_vec();
+        assert_eq!(&plain[..4], b"MOXB");
+        let start = 4;
+        plain[start + 4..start + 8].copy_from_slice(&9u32.to_le_bytes());
+        plain[start + 32..start + 36].copy_from_slice(&0i32.to_le_bytes());
+        let skin = pollster::block_on(Skin::parse(&DataSource::from_bytes(plain.clone()))).unwrap();
+        let mesh_size = |mesh: &SkinMesh| {
+            let name = crate::model::common::encode_gbk(&mesh.name).unwrap();
+            4 + name.len() + 16 + mesh.vertices.len() * 48 + mesh.indices.len() * 2
+        };
+        let sizes: Vec<_> = skin.skin_meshes.iter().map(mesh_size).collect();
+        let mut pos = plain.len() - sizes.iter().sum::<usize>();
+        let mut full = plain[..pos].to_vec();
+        full[start + 4..start + 8].copy_from_slice(&101u32.to_le_bytes());
+        for (mesh, size) in skin.skin_meshes.iter().zip(sizes) {
+            full.extend_from_slice(&plain[pos..pos + size]);
+            full.extend(std::iter::repeat_n(7, mesh.vertices.len() * 16));
+            pos += size;
+        }
+        (plain, full)
+    }
+
+    fn convert(data: &[u8], version: u32) -> Result<Downgraded> {
+        pollster::block_on(downgrade(&DataSource::from_bytes(data.to_vec()), version))
+    }
+
+    #[test]
+    fn downgrade_drops_tangents() {
+        let (plain, full) = with_and_without_tangents();
+        let skin = pollster::block_on(Skin::parse(&DataSource::from_bytes(full.clone()))).unwrap();
+        // There are no versions between 9 and 100.
+        for version in [9, 50] {
+            let file = convert(&full, version).unwrap();
+            assert!(file.data == plain);
+            let lost: Vec<_> = file.lost.iter().map(|l| (&*l.field, &*l.value)).collect();
+            let count = |i: usize| skin.skin_meshes[i].vertices.len().to_string();
+            assert_eq!(
+                lost,
+                [
+                    ("skin_meshes[0].tangents", &*count(0)),
+                    ("skin_meshes[1].tangents", &*count(1)),
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn downgrade_refuses_cut_tangents() {
+        let (_, full) = with_and_without_tangents();
+        let cut = &full[..full.len() - 8];
+        assert!(pollster::block_on(Skin::parse(&DataSource::from_bytes(cut.to_vec()))).is_ok());
+        assert!(convert(cut, 9).is_err());
+    }
+
+    #[test]
+    fn only_v101_has_tangents_in_rigid_meshes() {
+        let file = |version: u32, tangents: usize| {
+            let mut data = b"MOXBIKSA".to_vec();
+            for value in [version, 0, 2] {
+                data.extend(value.to_le_bytes());
+            }
+            data.extend([0; 88]);
+            for _ in 0..2 {
+                // No name, bone, texture and material 0, one vertex, no indices.
+                data.extend(
+                    [0, 0, 0, 0, 1, 0]
+                        .iter()
+                        .flat_map(|v: &u32| v.to_le_bytes()),
+                );
+                data.extend([1; 32]);
+                data.extend(std::iter::repeat_n(7, tangents * 16));
+            }
+            data
+        };
+        for (version, tangents) in [(100, 0), (101, 1)] {
+            let converted = convert(&file(version, tangents), 9).unwrap();
+            assert_eq!(converted.data, file(9, 0));
+            assert_eq!(converted.lost.len(), tangents * 2);
+        }
+    }
+
+    #[test]
+    fn downgrade_leaves_files_that_are_old_enough() {
+        let (plain, full) = with_and_without_tangents();
+        assert!(convert(&full, 101).unwrap().data == full);
+        let file = convert(&plain, 9).unwrap();
+        assert!(file.data == plain && file.lost.is_empty());
+    }
+
+    #[test]
+    fn downgrade_refuses_what_it_cannot_convert() {
+        let (plain, mut full) = with_and_without_tangents();
+        assert!(convert(&plain, 8).is_err());
+        full[4 + 16..4 + 20].copy_from_slice(&1i32.to_le_bytes());
+        assert!(convert(&full, 9).is_err());
     }
 
     #[test]
