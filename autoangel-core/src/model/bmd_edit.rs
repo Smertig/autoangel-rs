@@ -630,7 +630,7 @@ fn normalize(a: Vec3) -> Vec3 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     const POS: [f32; 3] = [100.0, 20.0, -300.0];
@@ -699,6 +699,17 @@ mod tests {
         let (min, max) = ([-8.0, 0.0, -2.0], [8.0, 6.0, 2.0]);
         let faces = axial_sides(&Bounds { min, max }).map(|bevel| side(bevel.normal, bevel.dist));
         brush(faces.to_vec(), min, max)
+    }
+
+    pub(crate) fn collision_only_wall(dir: [f32; 3]) -> Vec<u8> {
+        let mut data = b"MOXB".to_vec();
+        data.extend(0x80000001u32.to_le_bytes());
+        data.push(1);
+        data.extend(VERSION.to_le_bytes());
+        put_floats(&mut data, [[1.0; 3], dir, Y, POS].as_flattened());
+        data.extend([0u32, 1, 0].map(u32::to_le_bytes).as_flattened());
+        wall().write(&mut data);
+        data
     }
 
     /// A wall whose top is a ridge at the height of 6, with slopes of 45 degrees.
@@ -970,13 +981,7 @@ mod tests {
     #[test]
     fn rejects_models_without_orientation() {
         // Only hulls give the bounds of a model without meshes.
-        let move_hull = |dir: [f32; 3]| {
-            let mut data = VERSION.to_le_bytes().to_vec();
-            put_floats(&mut data, [[1.0; 3], dir, Y, POS].as_flattened());
-            data.extend([0; 4]);
-            add_hulls(&mut data, &[wall()]);
-            transform(&data, Some([0.0; 3]), None)
-        };
+        let move_hull = |dir| transform(&collision_only_wall(dir), Some([0.0; 3]), None);
         assert_near(move_hull(Z).unwrap().max, [8.0, 6.0, 2.0]);
         // Lengths don't matter: the game normalizes them.
         assert!(move_hull([0.0, 0.0, 3.0]).is_ok());

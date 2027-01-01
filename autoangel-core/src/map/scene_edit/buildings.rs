@@ -19,33 +19,54 @@ use std::ops::Range;
 const VERSION: u32 = 12;
 const NUM_BUILDINGS: u64 = 16;
 
+/// Where the Z and Y axes of a building point.
 #[derive(Clone, Copy)]
+#[cfg_attr(feature = "wasm", derive(serde::Deserialize, tsify_next::Tsify))]
 pub struct BuildingOrientation {
     pub dir: [f32; 3],
     pub up: [f32; 3],
 }
 
 /// One change relative to the input map. Each existing ID may be changed once.
+#[derive(Clone)]
+#[cfg_attr(feature = "wasm", derive(serde::Deserialize, tsify_next::Tsify))]
+#[cfg_attr(feature = "wasm", tsify(from_wasm_abi))]
+#[cfg_attr(feature = "wasm", serde(tag = "type", rename_all = "lowercase"))]
 pub enum BuildingEdit {
     Add {
         /// An available .bmd path relative to LitModels/<map>/.
         path: String,
         /// Model to copy, including its original transform and collision.
+        #[cfg_attr(
+            feature = "wasm",
+            serde(with = "serde_bytes"),
+            tsify(type = "Uint8Array")
+        )]
         bmd: Vec<u8>,
         pos: [f32; 3],
+        #[cfg_attr(feature = "wasm", tsify(optional))]
         orientation: Option<BuildingOrientation>,
         reflect: bool,
         refract: bool,
     },
+    /// At least one of position and orientation is needed.
     Move {
         export_id: u32,
         /// The current .bmd bytes for this building.
+        #[cfg_attr(
+            feature = "wasm",
+            serde(with = "serde_bytes"),
+            tsify(type = "Uint8Array")
+        )]
         bmd: Vec<u8>,
         /// Omitted position or orientation stays as in the .bmd.
+        #[cfg_attr(feature = "wasm", tsify(optional))]
         pos: Option<[f32; 3]>,
+        #[cfg_attr(feature = "wasm", tsify(optional))]
         orientation: Option<BuildingOrientation>,
         /// An available path for a copy. If omitted, the current path is used when
         /// it belongs to only this building, and a fresh path is chosen otherwise.
+        #[cfg_attr(feature = "wasm", tsify(optional))]
         new_path: Option<String>,
     },
     Delete {
@@ -53,19 +74,48 @@ pub enum BuildingEdit {
     },
 }
 
+/// Files made by a building edit.
+#[cfg_attr(
+    feature = "python",
+    pyo3::pyclass(module = "autoangel", frozen, get_all)
+)]
+#[cfg_attr(feature = "wasm", derive(serde::Serialize, tsify_next::Tsify))]
+#[cfg_attr(feature = "wasm", tsify(into_wasm_abi))]
 pub struct BuildingEditResult {
+    #[cfg_attr(
+        feature = "wasm",
+        serde(with = "serde_bytes"),
+        tsify(type = "Uint8Array")
+    )]
     pub ecwld: Vec<u8>,
+    #[cfg_attr(
+        feature = "wasm",
+        serde(with = "serde_bytes"),
+        tsify(type = "Uint8Array")
+    )]
     pub ecbsd: Vec<u8>,
     /// Models to write with the two scene files, in edit order.
     pub bmds: Vec<EditedBmd>,
 }
 
+/// A BMD file made by a building edit.
+#[derive(Clone)]
+#[cfg_attr(
+    feature = "python",
+    pyo3::pyclass(module = "autoangel", frozen, get_all, skip_from_py_object)
+)]
+#[cfg_attr(feature = "wasm", derive(serde::Serialize, tsify_next::Tsify))]
 pub struct EditedBmd {
     pub export_id: u32,
-    /// Relative to LitModels/<map>/.
+    /// Path relative to the map's folder in `LitModels`.
     pub path: String,
+    #[cfg_attr(
+        feature = "wasm",
+        serde(with = "serde_bytes"),
+        tsify(type = "Uint8Array")
+    )]
     pub data: Vec<u8>,
-    /// Check that the path is available in the asset library before creating a copy.
+    /// The path is new to the map. Check that it is available in the asset library before writing.
     pub is_new: bool,
 }
 
@@ -750,6 +800,7 @@ mod tests {
     use super::*;
     use crate::map::scene::MapScene;
     use crate::map::test_scene::{scene_files, scene_files_with_building_paths};
+    use crate::model::bmd_edit::tests::collision_only_wall;
     use pollster::block_on;
 
     fn edit(world: &[u8], shared: &[u8], edits: &[BuildingEdit]) -> Result<BuildingEditResult> {
@@ -768,44 +819,6 @@ mod tests {
         .unwrap()
     }
 
-    fn box_bmd() -> Vec<u8> {
-        // A collision-only cube, with one hull and zero meshes.
-        let mut bmd = b"MOXB".to_vec();
-        bmd.extend(0x80000001u32.to_le_bytes());
-        bmd.push(1);
-        bmd.extend(0x10000002u32.to_le_bytes());
-        let transform = [
-            [1.0, 1.0, 1.0f32],
-            [0.0, 0.0, 1.0],
-            [0.0, 1.0, 0.0],
-            [0.0; 3],
-        ];
-        for n in transform.as_flattened() {
-            bmd.extend(n.to_le_bytes());
-        }
-        for n in [0u32, 1, 0] {
-            bmd.extend(n.to_le_bytes());
-        }
-
-        let bounds = [[0.0f32; 3], [1.0; 3], [-1.0; 3], [1.0; 3]];
-        for n in bounds.as_flattened() {
-            bmd.extend(n.to_le_bytes());
-        }
-        bmd.extend(0u32.to_le_bytes());
-        bmd.extend(6u32.to_le_bytes());
-        for axis in 0..3 {
-            for sign in [-1.0f32, 1.0] {
-                let mut normal = [0.0; 3];
-                normal[axis] = sign;
-                for n in normal.into_iter().chain([1.0]) {
-                    bmd.extend(n.to_le_bytes());
-                }
-                bmd.push(0);
-            }
-        }
-        bmd
-    }
-
     #[test]
     fn adds_across_the_block_boundary_then_recovers_original_bytes() {
         let (world, shared) = scene_files(12, 12);
@@ -816,7 +829,7 @@ mod tests {
             &shared,
             &[BuildingEdit::Add {
                 path: "objects/house.bmd".into(),
-                bmd: box_bmd(),
+                bmd: collision_only_wall([0.0, 0.0, 1.0]),
                 pos: [0.0, 2.0, 0.0],
                 orientation: None,
                 reflect: true,
@@ -869,7 +882,7 @@ mod tests {
             &shared,
             &[BuildingEdit::Move {
                 export_id: 7,
-                bmd: box_bmd(),
+                bmd: collision_only_wall([0.0, 0.0, 1.0]),
                 pos: Some([-30.0, 5.0, 0.0]),
                 orientation: Some(BuildingOrientation {
                     dir: [0.6, 0.0, 0.8],
@@ -917,7 +930,7 @@ mod tests {
             &shared,
             &[BuildingEdit::Move {
                 export_id: 8,
-                bmd: box_bmd(),
+                bmd: collision_only_wall([0.0, 0.0, 1.0]),
                 pos: Some([-30.0, 5.0, 0.0]),
                 orientation: None,
                 new_path: None,
@@ -940,7 +953,7 @@ mod tests {
             scene_files_with_building_paths(12, 12, ["area/house.bmd", "AREA\\HOUSE.lmd"]);
         let edit_move = |new_path| BuildingEdit::Move {
             export_id: 8,
-            bmd: box_bmd(),
+            bmd: collision_only_wall([0.0, 0.0, 1.0]),
             pos: Some([-30.0, 5.0, 0.0]),
             orientation: None,
             new_path,

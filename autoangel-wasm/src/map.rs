@@ -24,6 +24,20 @@ pub fn replace_animated_models(
         .map_err(|e| crate::format_error(&e))
 }
 
+/// Add, move and delete buildings of a map. Existing buildings keep their IDs. Without edits
+/// the files are only checked and returned as they are.
+#[wasm_bindgen(js_name = "editBuildings")]
+pub fn edit_buildings(
+    ecwld: Vec<u8>,
+    ecbsd: Vec<u8>,
+    edits: Vec<scene_edit::BuildingEdit>,
+) -> Result<scene_edit::BuildingEditResult, JsError> {
+    let ecwld = DataSource::from_bytes(ecwld);
+    let ecbsd = DataSource::from_bytes(ecbsd);
+    pollster::block_on(scene_edit::edit_buildings(&ecwld, &ecbsd, &edits))
+        .map_err(|e| crate::format_error(&e))
+}
+
 /// Parse the general terrain description from a `.trn2` file.
 #[wasm_bindgen(js_name = "parseTerrain")]
 pub fn parse_terrain(data: &[u8]) -> Result<terrain::Terrain, JsError> {
