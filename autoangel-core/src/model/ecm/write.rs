@@ -1,6 +1,6 @@
 use super::{ActionRest, BoneScaleEntry, CombineAction, EcmEvent, EcmModel, EcmRest, EventRest};
 use crate::model::text_reader::LineValue;
-use crate::model::text_writer::{Downgraded, LostField, TextWriter, downgrade_text};
+use crate::model::writer::{Downgraded, LostField, TextWriter, downgrade_text};
 use eyre::Result;
 
 /// The engine has written files in another way before this version.

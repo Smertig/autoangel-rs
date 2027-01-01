@@ -13,7 +13,7 @@ pub fn parse_gfx(data: &[u8]) -> Result<autoangel_core::model::gfx::GfxEffect, J
 /// A file converted to an older version by `downgradeEcm()` or `downgradeGfx()`.
 #[wasm_bindgen]
 pub struct Downgraded {
-    inner: autoangel_core::model::text_writer::Downgraded,
+    inner: autoangel_core::model::writer::Downgraded,
 }
 
 #[wasm_bindgen]
@@ -26,7 +26,7 @@ impl Downgraded {
 
     /// Fields that the older version cannot hold.
     #[wasm_bindgen(getter)]
-    pub fn lost(&self) -> Vec<autoangel_core::model::text_writer::LostField> {
+    pub fn lost(&self) -> Vec<autoangel_core::model::writer::LostField> {
         self.inner.lost.clone()
     }
 }

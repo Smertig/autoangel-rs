@@ -10,7 +10,7 @@ pub mod smd;
 pub mod spt;
 pub mod stck;
 pub(crate) mod text_reader;
-pub mod text_writer;
+pub mod writer;
 
 /// Conditional derive bundle applied via `#[apply(bindable)]` to every
 /// data type that crosses the Rust ↔ Python / TypeScript boundary.
