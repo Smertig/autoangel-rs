@@ -105,7 +105,7 @@ Both local and remote (`#share=<code>`) PCK viewer modes expose a read-only `win
 
 - `mode` — `'local' | 'remote'` (remote reads go over the HTTPS relay and appear in the host's activity log)
 - `getSlots()` — open package metadata and `fileList`
-- `findFiles(query, { pkgId?, limit? })` — case-insensitive substring search (default limit 50)
+- `findFiles(query, { pkgId?, limit? })` — case-insensitive search for paths that have every word of the query (default limit 50)
 - `readFile(pkgId, path)` / `readText(pkgId, path, encoding?)` — read decompressed bytes or text
 - `downloadFile(pkgId, path)` — trigger a browser download of raw bytes; pair with Playwright's `page.waitForEvent('download')` and `download.saveAs(...)` to write directly to disk without base64 encoding.
 
