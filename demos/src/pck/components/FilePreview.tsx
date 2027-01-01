@@ -1,4 +1,5 @@
 import { Suspense, useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import type { ReactNode } from 'react';
 import type { AutoangelModule } from '../../types/autoangel';
 import { findFormat, lazyFormatComponent, type FormatLoader } from '@shared/formats/registry';
 import { getExtension } from '@shared/util/files';
@@ -15,6 +16,8 @@ interface FilePreviewProps {
   onNavigateToFile?: (path: string) => void;
   /** Persisted-state ports already routed to the correct session/format/entry. */
   state?: StatePorts;
+  /** Shown next to the download button. */
+  actions?: ReactNode;
 }
 
 interface DownloadButtonProps {
@@ -92,7 +95,7 @@ function DownloadButton({ actions, onReport }: DownloadButtonProps) {
 }
 
 export function FilePreview({
-  path, pkg, wasm, onNavigateToFile, state,
+  path, pkg, wasm, onNavigateToFile, state, actions: extraActions,
 }: FilePreviewProps) {
   const ext = getExtension(path);
   const loader = findFormat(ext);
@@ -127,6 +130,7 @@ export function FilePreview({
     <div className={styles.filePreviewWrapper}>
       <div className={styles.actionsBar}>
         <DownloadButton actions={actions} onReport={onReport} />
+        {extraActions}
       </div>
       {report && <MissingFilesPanel report={report} pkg={pkg} onClose={() => setDownload(null)} />}
       <div className={styles.previewContent}>

@@ -7,6 +7,8 @@ import styles from './EmptyState.module.css';
 interface EmptyStateProps {
   sessions: Session[];
   loading: boolean;
+  /** Number of edited files by session id. */
+  changeCounts: ReadonlyMap<string, number>;
   onDrop: (items: PickedItem[]) => void;
   onOpenSession: (session: Session) => void;
   onRemoveSession: (id: string) => void;
@@ -16,6 +18,7 @@ interface EmptyStateProps {
 export function EmptyState({
   sessions,
   loading,
+  changeCounts,
   onDrop,
   onOpenSession,
   onRemoveSession,
@@ -27,6 +30,7 @@ export function EmptyState({
       <SessionsRail
         sessions={sessions}
         loading={loading}
+        changeCounts={changeCounts}
         onOpen={onOpenSession}
         onRemove={onRemoveSession}
         onClearAll={onClearAll}

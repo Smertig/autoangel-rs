@@ -34,6 +34,9 @@ export interface PckManifest {
   /** Whether the host has reference indexing on, i.e. answers `refs` requests.
    *  Absent in manifests from hosts that predate `refs`. */
   indexingEnabled?: boolean;
+  /** Changes when the host edits files, so that a guest reads the open file again.
+   *  Absent while nothing is edited. */
+  revision?: number;
 }
 
 /** Reply to a `refs` request: the host's index edges for one file. */
@@ -61,8 +64,13 @@ export function buildPckManifest(
   slots: PackageSlot[],
   indexingEnabled: boolean,
   withLists: boolean,
+  revision: number,
 ): PckManifest {
-  return { slots: slots.map((s) => toRemoteSlotMeta(s, withLists)), indexingEnabled };
+  return {
+    slots: slots.map((s) => toRemoteSlotMeta(s, withLists)),
+    indexingEnabled,
+    revision: revision || undefined,
+  };
 }
 
 export function isValidFileList(value: unknown): value is string[] {
@@ -94,7 +102,8 @@ export function isValidPckManifest(value: unknown): value is PckManifest {
   return (
     Array.isArray(m.slots) &&
     m.slots.every(isValidSlotMeta) &&
-    (m.indexingEnabled === undefined || typeof m.indexingEnabled === 'boolean')
+    (m.indexingEnabled === undefined || typeof m.indexingEnabled === 'boolean') &&
+    (m.revision === undefined || typeof m.revision === 'number')
   );
 }
 

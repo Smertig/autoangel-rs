@@ -325,3 +325,36 @@ test('guest sees host index references only while the host indexes', async ({ co
   await expect(guest.getByRole('heading', { name: 'References' })).toHaveCount(0);
   await expect(guest.getByText('indexing off')).toBeVisible();
 });
+
+test('guest sees the host\'s edits', async ({ context }) => {
+  relay = await MockRelay.install(context);
+  const host = await context.newPage();
+  const guest = await context.newPage();
+  await host.goto(gotoPath('/pck/'));
+  await openPackage(host, LEFT_PCK);
+  await host.locator('[class*="treeItem"]', { hasText: 'game.ini' }).click({ timeout: 15000 });
+  const shareHash = await startSharing(host);
+  await host.keyboard.press('Escape');
+  await guest.goto(gotoPath('/pck/') + shareHash);
+  const added = guest.locator('[class*="treeItem"]', { hasText: 'added.ini' });
+  await expect(guest.locator('[class*="treeItem"]', { hasText: 'game.ini' })).toBeVisible({
+    timeout: 15000,
+  });
+
+  await host.getByRole('button', { name: /Edit/ }).click();
+  await host.getByTestId('add-input').setInputFiles({
+    name: 'added.ini', mimeType: 'text/plain', buffer: Buffer.from('added=1'),
+  });
+  await host.getByRole('button', { name: 'Add', exact: true }).click();
+  await added.click();
+  await expect(guest.locator('pre code')).toContainText('added=1');
+  await expect(guest.getByRole('button', { name: /Edit/ })).toBeHidden();
+
+  await host.getByTestId('replace-input').setInputFiles({
+    name: 'a.ini', mimeType: 'text/plain', buffer: Buffer.from('replaced=1'),
+  });
+  await expect(guest.locator('pre code')).toContainText('replaced=1');
+
+  await host.getByRole('button', { name: 'Done' }).click();
+  await expect(added).toBeHidden();
+});
