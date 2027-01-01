@@ -1,9 +1,22 @@
 use eyre::{Result, eyre};
 
+/// Line of a file that the model does not show, kept to write it back.
+#[derive(Debug, Clone)]
+pub(crate) struct HiddenLine {
+    pub line: String,
+    /// The first version that has this line.
+    pub since: u32,
+    /// What the engine assumes in older versions; `None` for a line that means
+    /// nothing without another one, such as an item of a counted list.
+    pub default: Option<&'static str>,
+}
+
 /// Line-by-line positional reader. Consumes lines in order.
 pub(crate) struct Lines<'a> {
     lines: Vec<&'a str>,
     pos: usize,
+    /// Collect the lines that the model does not show instead of dropping them.
+    collects_hidden: bool,
 }
 
 impl<'a> Lines<'a> {
@@ -11,6 +24,152 @@ impl<'a> Lines<'a> {
         Lines {
             lines: text.lines().collect(),
             pos: 0,
+            collects_hidden: false,
+        }
+    }
+
+    /// Reader for a conversion: collects the lines that the model does not show.
+    pub fn with_hidden(text: &'a str) -> Self {
+        Lines {
+            collects_hidden: true,
+            ..Lines::new(text)
+        }
+    }
+
+    pub fn collects_hidden(&self) -> bool {
+        self.collects_hidden
+    }
+
+    /// Read the first line, "Version: %d" or "MOXTVersion: %d": its key and the
+    /// version.
+    pub fn read_version(&mut self) -> Result<(&'static str, u32)> {
+        let version_line = self.next_line()?;
+        let (key, v) = if let Some(v) = version_line.strip_prefix("Version: ") {
+            ("Version", v)
+        } else if let Some(v) = version_line.strip_prefix("MOXTVersion: ") {
+            ("MOXTVersion", v)
+        } else {
+            eyre::bail!("Expected Version/MOXTVersion, got: '{}'", version_line);
+        };
+        let version = v
+            .trim()
+            .parse::<u32>()
+            .map_err(|_| eyre!("Invalid version: '{}'", v))?;
+        Ok((key, version))
+    }
+
+    /// Fail if anything but empty lines is left.
+    pub fn expect_end(&mut self) -> Result<()> {
+        while !self.done() {
+            let line = self.next_line()?;
+            if !line.is_empty() {
+                eyre::bail!("Unknown line at the end: '{line}'");
+            }
+        }
+        Ok(())
+    }
+
+    /// Step over a field that the model does not show, if `version` has it.
+    pub fn skip(
+        &mut self,
+        version: u32,
+        since: u32,
+        key: &str,
+        default: &'static str,
+        hidden: &mut Vec<HiddenLine>,
+    ) -> Result<()> {
+        if version < since {
+            return Ok(());
+        }
+        let value = self.read_value(key)?;
+        if self.collects_hidden {
+            hidden.push(HiddenLine {
+                line: format!("{key}: {value}"),
+                since,
+                default: Some(default),
+            });
+        }
+        Ok(())
+    }
+
+    /// Like `skip` for a field that not all files of the same version have.
+    pub fn skip_if_present(
+        &mut self,
+        since: u32,
+        key: &str,
+        default: &'static str,
+        hidden: &mut Vec<HiddenLine>,
+    ) -> Result<()> {
+        if self.peek_key() == Some(key) {
+            let start = self.pos;
+            self.next_line()?;
+            self.hide_from(start, since, Some(default), hidden);
+        }
+        Ok(())
+    }
+
+    /// Like `skip` for the number of the items that follow. Returns it.
+    pub fn skip_count(
+        &mut self,
+        since: u32,
+        key: &str,
+        hidden: &mut Vec<HiddenLine>,
+    ) -> Result<usize> {
+        let count = self.read::<i32>(key)?;
+        if self.collects_hidden {
+            hidden.push(HiddenLine {
+                line: format!("{key}: {count}"),
+                since,
+                default: Some("0"),
+            });
+        }
+        usize::try_from(count).map_err(|_| eyre!("Invalid {key}: {count}"))
+    }
+
+    /// Step over `count` lines of any kind, which are in files since a version.
+    pub fn skip_lines(
+        &mut self,
+        since: u32,
+        count: usize,
+        hidden: &mut Vec<HiddenLine>,
+    ) -> Result<()> {
+        for _ in 0..count {
+            let line = self.next_line()?;
+            if self.collects_hidden {
+                hidden.push(HiddenLine {
+                    line: line.to_string(),
+                    since,
+                    default: None,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Number of the next line, for `hide_from`.
+    pub fn position(&self) -> usize {
+        self.pos
+    }
+
+    /// Collect the lines read since `start` besides the values that the model has
+    /// taken from them: it does not have everything of these lines. `default`
+    /// belongs to the first line.
+    pub fn hide_from(
+        &self,
+        start: usize,
+        since: u32,
+        default: Option<&'static str>,
+        hidden: &mut Vec<HiddenLine>,
+    ) {
+        if !self.collects_hidden {
+            return;
+        }
+        for (i, line) in self.lines[start..self.pos].iter().enumerate() {
+            hidden.push(HiddenLine {
+                line: line.to_string(),
+                since,
+                default: if i == 0 { default } else { None },
+            });
         }
     }
 
@@ -107,12 +266,17 @@ pub(crate) trait LineValue: Sized {
     /// Parse the trimmed value portion. Returns `None` on format error;
     /// the caller supplies key + value context for the outer `Result`.
     fn parse_line_value(s: &str) -> Option<Self>;
+    /// The value as the engine writes it.
+    fn to_line_value(&self) -> String;
 }
 
 impl LineValue for i32 {
     const TYPE_NAME: &'static str = "int";
     fn parse_line_value(s: &str) -> Option<Self> {
         s.parse().ok()
+    }
+    fn to_line_value(&self) -> String {
+        self.to_string()
     }
 }
 
@@ -138,10 +302,18 @@ impl LineValue for f32 {
                 f32::INFINITY
             })
         } else if tag.starts_with("QNAN") || tag.starts_with("SNAN") || tag.starts_with("IND") {
-            Some(f32::NAN)
+            Some(if negative { -f32::NAN } else { f32::NAN })
         } else {
             None
         }
+    }
+    fn to_line_value(&self) -> String {
+        if self.is_finite() {
+            return format!("{self:.6}");
+        }
+        let sign = if self.is_sign_negative() { "-" } else { "" };
+        let tag = if self.is_nan() { "QNAN0" } else { "INF00" };
+        format!("{sign}1.#{tag}")
     }
 }
 
@@ -150,6 +322,9 @@ impl LineValue for bool {
     /// Engine convention: 0 = false, nonzero = true (stored as `%d`).
     fn parse_line_value(s: &str) -> Option<Self> {
         s.parse::<i32>().ok().map(|n| n != 0)
+    }
+    fn to_line_value(&self) -> String {
+        i32::from(*self).to_string()
     }
 }
 
@@ -163,6 +338,9 @@ impl LineValue for [f32; 3] {
             f32::parse_line_value(b.trim())?,
             f32::parse_line_value(c.trim())?,
         ])
+    }
+    fn to_line_value(&self) -> String {
+        self.map(|v| v.to_line_value()).join(", ")
     }
 }
 
@@ -179,12 +357,18 @@ impl LineValue for [f32; 4] {
             f32::parse_line_value(d.trim())?,
         ])
     }
+    fn to_line_value(&self) -> String {
+        self.map(|v| v.to_line_value()).join(", ")
+    }
 }
 
 impl LineValue for String {
     const TYPE_NAME: &'static str = "string";
     fn parse_line_value(s: &str) -> Option<Self> {
         Some(s.to_string())
+    }
+    fn to_line_value(&self) -> String {
+        self.clone()
     }
 }
 

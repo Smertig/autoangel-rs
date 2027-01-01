@@ -1,8 +1,12 @@
 use crate::model::bindable;
 use crate::model::common::decode_gbk;
-use crate::model::text_reader::Lines;
+use crate::model::text_reader::{HiddenLine, Lines};
 use eyre::{Result, eyre};
 use macro_rules_attribute::apply;
+
+mod write;
+
+pub use write::downgrade;
 
 #[apply(bindable)]
 #[derive(Default)]
@@ -94,10 +98,161 @@ pub struct EcmModel {
     pub combine_actions: Vec<CombineAction>,
 }
 
+/// What `EcmModel` does not show. Empty unless the reader collects hidden lines.
+#[derive(Default)]
+struct EcmRest {
+    /// `MOXTVersion` or `Version`.
+    version_key: &'static str,
+    auto_update: Vec<HiddenLine>,
+    emissive: Vec<HiddenLine>,
+    /// From `CanCastShadow` to the masks of the channels.
+    render: Vec<HiddenLine>,
+    /// From `AudioEventGroupEnable` to the bones of particles.
+    groups: Vec<HiddenLine>,
+    co_gfx: Vec<EventRest>,
+    actions: Vec<ActionRest>,
+    scripts: Vec<HiddenLine>,
+    /// Everything after `PhysFileName`.
+    hooks: Vec<HiddenLine>,
+}
+
+/// What `CombineAction` does not show.
+#[derive(Default)]
+struct ActionRest {
+    /// From `RankCount` to `ResetMtl`.
+    params: Vec<HiddenLine>,
+    /// `LoopMaxNum` of each base action.
+    loop_max: Vec<HiddenLine>,
+    events: Vec<EventRest>,
+}
+
+/// What `EcmEvent` does not show.
+#[derive(Default)]
+struct EventRest {
+    /// End of the part that events of GFX and sounds share. For events of other
+    /// types, everything after `Once`.
+    base: Vec<HiddenLine>,
+    sound_version: i32,
+    /// `VolMin` and `VolMax` (v>=54).
+    volumes: Option<[i32; 2]>,
+    /// Between the fields that the model shows.
+    middle: Vec<HiddenLine>,
+    /// Parameters of the GFX, or the last fields of the sound.
+    end: Vec<HiddenLine>,
+}
+
+/// Read the fields after `Once` of an event that the model does not show,
+/// checking each of them.
+fn skip_event_body(
+    r: &mut Lines,
+    version: u32,
+    event_type: i32,
+    hidden: &mut Vec<HiddenLine>,
+) -> Result<()> {
+    match event_type {
+        // Action of a child model
+        102 => {
+            r.skip(version, 0, "ChildActName", "", hidden)?;
+            r.skip(version, 12, "HHName", "", hidden)?;
+            r.skip(version, 42, "TransTime", "200", hidden)?;
+            r.skip(version, 12, "IsTrail", "0", hidden)?;
+            r.skip(version, 12, "TrailSpan", "0", hidden)?;
+            let segments = r.skip_count(12, "Segs", hidden)?;
+            r.skip_lines(12, 2 * segments, hidden)?;
+        }
+        // Color: four values and ApplyChild
+        103 => r.skip_lines(0, 5, hidden)?,
+        // Point of an attack
+        104 => {
+            r.skip(version, 23, "AtkPath", "", hidden)?;
+            r.skip(version, 23, "Divisions", "1", hidden)?;
+            r.skip(version, 38, "AtkUseDelay", "0", hidden)?;
+            let delays = r.skip_count(38, "AtkDelayNum", hidden)?;
+            r.skip_lines(38, delays, hidden)?;
+            r.skip(version, 64, "AtkOrient", "0", hidden)?;
+        }
+        // Script
+        105 => {
+            r.skip(version, 56, "ScriptCfgState", "0", hidden)?;
+            r.skip(version, 63, "ScriptUsage", "1", hidden)?;
+            let lines = r.skip_count(0, "ScriptLines", hidden)?;
+            r.skip_lines(0, lines, hidden)?;
+        }
+        // Camera: two positions, two accelerations and IsInterp
+        106 if version >= 47 => {
+            r.skip_lines(47, 5, hidden)?;
+            let points = r.skip_count(47, "BezierNum", hidden)?;
+            r.skip_lines(47, points, hidden)?;
+        }
+        // Scale of bones
+        107 => {
+            for _ in 0..r.skip_count(0, "Num", hidden)? {
+                r.skip(version, 0, "Name", "", hidden)?;
+                let param = r.read::<String>("SclParam")?;
+                let targets = param
+                    .rsplit(' ')
+                    .next()
+                    .and_then(|n| n.parse::<usize>().ok())
+                    .ok_or_else(|| eyre!("Invalid SclParam: '{param}'"))?;
+                hidden.push(HiddenLine {
+                    line: format!("SclParam: {param}"),
+                    since: 0,
+                    default: None,
+                });
+                r.skip_lines(0, targets, hidden)?;
+            }
+            // Every file since this version has it, the ones of v56 do not.
+            r.skip(version, 67, "Use File Scale", "0", hidden)?;
+        }
+        // Change of the color over time
+        108 => {
+            r.skip(version, 51, "Col", "", hidden)?;
+            let colors = r.skip_count(51, "DestNum", hidden)?;
+            r.skip(version, 55, "ApplyChild", "0", hidden)?;
+            r.skip_lines(51, 2 * colors, hidden)?;
+        }
+        _ => eyre::bail!("Unknown event type {event_type} in version {version}"),
+    }
+    Ok(())
+}
+
+/// Read the pixel shader (v>=57), the channels of bones (v>=31) and the masks
+/// of events (v>=32).
+fn skip_shader_and_channels(
+    r: &mut Lines,
+    version: u32,
+    hidden: &mut Vec<HiddenLine>,
+) -> Result<()> {
+    if version >= 57 {
+        r.skip(version, 60, "PSFileVersion", "1", hidden)?;
+        r.skip(version, 57, "ShaderFile", "", hidden)?;
+        r.skip(version, 57, "ShaderTex", "", hidden)?;
+        for _ in 0..r.skip_count(57, "PSConstCount", hidden)? {
+            r.skip_lines(57, 2, hidden)?;
+            r.skip(version, 59, "PSLoopCount", "1", hidden)?;
+            let targets = r.skip_count(57, "PSTargetCount", hidden)?;
+            r.skip_lines(57, 2 * targets, hidden)?;
+        }
+    }
+    if version >= 31 {
+        for _ in 0..r.skip_count(31, "ChannelCount", hidden)? {
+            r.skip_lines(31, 1, hidden)?;
+            let bones = r.skip_count(31, "BoneNum", hidden)?;
+            r.skip_lines(31, bones, hidden)?;
+        }
+    }
+    if version >= 32 {
+        let masks = r.skip_count(32, "ChannelCount", hidden)?;
+        r.skip_lines(32, masks, hidden)?;
+    }
+    Ok(())
+}
+
 /// Parse a single event block (EventType 100–104). The format varies by ECM
 /// version and event type. For event types we don't fully understand (102–104+),
 /// we skip lines until the next known boundary key.
-fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
+fn parse_event(r: &mut Lines, version: u32) -> Result<(EcmEvent, EventRest)> {
+    let mut rest = EventRest::default();
     let event_type = r.read::<i32>("EventType")?;
 
     // Event base: StartTime/FxStartTime, TimeSpan, Once
@@ -123,7 +278,10 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
     // Event types 102+ (ChildAct, Color, Attack, etc.) have completely different
     // field layouts. Skip until the next event/action/section boundary.
     if event_type != 100 && event_type != 101 {
-        while !r.done() {
+        if r.collects_hidden() {
+            skip_event_body(r, version, event_type, &mut rest.base)?;
+        }
+        while !r.collects_hidden() && !r.done() {
             let key = r.peek_key();
             if matches!(
                 key,
@@ -138,13 +296,14 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
             }
             r.next_line()?;
         }
-        return Ok(EcmEvent {
+        let event = EcmEvent {
             event_type,
             start_time,
             time_span,
             once,
             ..Default::default()
-        });
+        };
+        return Ok((event, rest));
     }
 
     // FX_BASE fields (shared by EventType 100 and 101)
@@ -174,13 +333,8 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
     } else {
         false
     };
-    // v59+: CustomPath, v62+: CustomData — skip
-    if version >= 59 {
-        r.next_line()?; // CustomPath
-    }
-    if version >= 62 {
-        r.next_line()?; // CustomData
-    }
+    r.skip(version, 58, "CustomPath", "0", &mut rest.base)?;
+    r.skip(version, 62, "CustomData", "0", &mut rest.base)?;
 
     let mut gfx_scale = None;
     let mut gfx_speed = None;
@@ -201,63 +355,40 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
         if version <= 14 {
             r.read::<i32>("FadeOut")?; // already stored as 0 above; just consume
         }
-        if version >= 23 {
-            r.next_line()?; // GfxOuterPath
-        }
-        if version >= 35 {
-            r.next_line()?; // GfxRelToECM
-        }
-        if version >= 54 {
-            r.next_line()?; // GfxDelayTime
-        }
-        if version >= 66 {
-            r.next_line()?; // GfxRotWithModel
-        }
-        if version >= 71 {
-            r.next_line()?; // GfxUseFixedPoint
-        }
+        r.skip(version, 23, "GfxOuterPath", "0", &mut rest.middle)?;
+        r.skip(version, 35, "GfxRelToECM", "0", &mut rest.middle)?;
+        r.skip(version, 54, "GfxDelayTime", "0", &mut rest.middle)?;
+        r.skip(version, 66, "GfxRotWithModel", "1", &mut rest.middle)?;
+        r.skip(version, 71, "GfxUseFixedPoint", "0", &mut rest.middle)?;
         gfx_only_use_hook_pos = Some(
             r.read_if(version >= 72, "GfxOnlyUseHookPos")?
                 .unwrap_or(false),
         );
-        let gfx_param_count = r.read::<i32>("GfxParamCount")? as usize;
-        for _ in 0..gfx_param_count {
-            // Each param: ParamEleName, ParamId, ParamDataType, ParamDataIsCmd, ParamDataHook
-            r.next_line()?; // ParamEleName
-            r.next_line()?; // ParamId
-            r.next_line()?; // ParamDataType
-            r.next_line()?; // ParamDataIsCmd
-            r.next_line()?; // ParamDataHook
-        }
+        // Each param: ParamEleName, ParamId, ParamDataType, ParamDataIsCmd, ParamDataHook
+        let gfx_param_count = r.skip_count(0, "GfxParamCount", &mut rest.end)?;
+        r.skip_lines(0, 5 * gfx_param_count, &mut rest.end)?;
     } else if event_type == 101 {
         // SFX_INFO fields
-        r.read::<i32>("SoundVer")?;
+        rest.sound_version = r.read::<i32>("SoundVer")?;
         force_2d = Some(r.read::<i32>("Force2D")? != 0);
         is_loop = Some(r.read::<i32>("IsLoop")? != 0);
         if version >= 54 {
-            r.next_line()?; // VolMin
-            r.next_line()?; // VolMax
-            if version >= 65 {
-                r.next_line()?; // AbsoluteVolume
-            }
-            r.next_line()?; // PitchMin
-            r.next_line()?; // PitchMax
+            rest.volumes = Some([r.read::<i32>("VolMin")?, r.read::<i32>("VolMax")?]);
+            r.skip(version, 65, "AbsoluteVolume", "0", &mut rest.middle)?;
+            r.skip(version, 54, "PitchMin", "0.000000", &mut rest.middle)?;
+            r.skip(version, 54, "PitchMax", "0.000000", &mut rest.middle)?;
         } else {
             volume = Some(r.read::<i32>("Volume")?);
         }
         min_dist = Some(r.read::<f32>("MinDist")?);
         max_dist = Some(r.read::<f32>("MaxDist")?);
-        if version >= 65 {
-            r.next_line()?; // FixSpeed
-            r.next_line()?; // SilentHeader
-        }
-        if version >= 71 {
-            r.next_line()?; // PercentStart
-            r.next_line()?; // Group
-        }
+        r.skip(version, 65, "FixSpeed", "0", &mut rest.end)?;
+        r.skip(version, 65, "SilentHeader", "0", &mut rest.end)?;
+        r.skip(version, 71, "PercentStart", "1.000000", &mut rest.end)?;
+        r.skip(version, 71, "Group", "0", &mut rest.end)?;
     }
 
-    Ok(EcmEvent {
+    let event = EcmEvent {
         event_type,
         start_time,
         time_span,
@@ -281,20 +412,23 @@ fn parse_event(r: &mut Lines, version: u32) -> Result<EcmEvent> {
         max_dist,
         force_2d,
         is_loop,
-    })
+    };
+    Ok((event, rest))
 }
 
 /// Skip the Lua scripts (v25+), each stored as lines of base64.
-fn skip_scripts(r: &mut Lines, version: u32) -> Result<()> {
+fn skip_scripts(r: &mut Lines, version: u32, hidden: &mut Vec<HiddenLine>) -> Result<()> {
     if r.peek_key() != Some("ScriptCount") {
         return Ok(());
     }
-    for _ in 0..r.read::<i32>("ScriptCount")? {
-        r.read::<i32>("id")?;
-        let line_count = r.read_if(version >= 26, "ScriptLines")?.unwrap_or(1);
-        for _ in 0..line_count {
-            r.next_line()?;
-        }
+    for _ in 0..r.skip_count(25, "ScriptCount", hidden)? {
+        r.skip(version, 25, "id", "", hidden)?;
+        let line_count = if version >= 26 {
+            r.skip_count(26, "ScriptLines", hidden)?
+        } else {
+            1
+        };
+        r.skip_lines(25, line_count, hidden)?;
     }
     Ok(())
 }
@@ -302,20 +436,14 @@ fn skip_scripts(r: &mut Lines, version: u32) -> Result<()> {
 impl EcmModel {
     pub fn parse(data: &[u8]) -> Result<Self> {
         let text = decode_gbk(data)?;
-        let mut r = Lines::new(&text);
+        Ok(Self::read(Lines::new(&text))?.0)
+    }
 
-        // Line 1: "Version: %d" or "MOXTVersion: %d"
-        let version_line = r.next_line()?;
-        let version = if let Some(v) = version_line
-            .strip_prefix("Version: ")
-            .or_else(|| version_line.strip_prefix("MOXTVersion: "))
-        {
-            v.trim()
-                .parse::<u32>()
-                .map_err(|_| eyre!("Invalid version: '{}'", v))?
-        } else {
-            eyre::bail!("Expected Version/MOXTVersion, got: '{}'", version_line);
-        };
+    fn read(mut r: Lines) -> Result<(Self, EcmRest)> {
+        let mut rest = EcmRest::default();
+
+        let version;
+        (rest.version_key, version) = r.read_version()?;
 
         // Line 2: "SkinModelPath: %s"
         let skin_model_path = r.read::<String>("SkinModelPath")?;
@@ -334,15 +462,13 @@ impl EcmModel {
         let mut combine_actions = Vec::new();
 
         if version >= 33 && r.peek_key() == Some("AutoUpdata") {
-            r.read::<i32>("AutoUpdata")?;
+            r.skip(version, 33, "AutoUpdata", "1", &mut rest.auto_update)?;
         }
 
         if version >= 16 {
             org_color = r.read_hex_u32("OrgColor")?;
 
-            if version >= 52 {
-                r.read_hex_u32("EmissiveCol")?;
-            }
+            r.skip(version, 52, "EmissiveCol", "0", &mut rest.emissive)?;
             if version >= 21 {
                 src_blend = r.read::<i32>("SrcBlend")?;
                 dest_blend = r.read::<i32>("DestBlend")?;
@@ -390,19 +516,16 @@ impl EcmModel {
         if version >= 27 {
             def_play_speed = r.read::<f32>("DefSpeed")?;
         }
-        if version >= 43 {
-            r.read::<i32>("CanCastShadow")?;
-        }
-        if version >= 45 {
-            r.read::<i32>("RenderModel")?;
-        }
-        if version >= 48 {
-            r.read::<i32>("RenderEdge")?;
+        r.skip(version, 43, "CanCastShadow", "1", &mut rest.render)?;
+        r.skip(version, 45, "RenderModel", "1", &mut rest.render)?;
+        r.skip(version, 48, "RenderEdge", "1", &mut rest.render)?;
+        if r.collects_hidden() {
+            skip_shader_and_channels(&mut r, version, &mut rest.render)?;
         }
 
         // Scan forward to CoGfxNum/ComActCount/AddiSkinCount, skipping any
         // version-specific fields (pixel shader, channel mask, etc. in v>=57).
-        while !r.done() {
+        while !r.collects_hidden() && !r.done() {
             let key = r.peek_key();
             if matches!(
                 key,
@@ -428,25 +551,29 @@ impl EcmModel {
         // v68+: AudioEventGroupEnable × 11
         if version >= 68 {
             for _ in 0..11 {
-                r.next_line()?;
+                r.skip(version, 68, "AudioEventGroupEnable", "1", &mut rest.groups)?;
             }
         }
         // v70+: ParticleBonesCount + bone indices
         if version >= 70 {
-            let particle_bones_count = r.read::<i32>("ParticleBonesCount")? as usize;
-            for _ in 0..particle_bones_count {
-                r.next_line()?;
-            }
+            let particle_bones_count = r.skip_count(70, "ParticleBonesCount", &mut rest.groups)?;
+            r.skip_lines(70, particle_bones_count, &mut rest.groups)?;
         }
 
         // CoGfx persistent events (loaded AFTER ComActCount + AudioGroup + ParticleBones)
         for _ in 0..co_gfx_count {
-            co_gfx.push(parse_event(&mut r, version)?);
+            let (event, event_rest) = parse_event(&mut r, version)?;
+            co_gfx.push(event);
+            if r.collects_hidden() {
+                rest.co_gfx.push(event_rest);
+            }
         }
 
         // Combined actions
         {
             for _ in 0..com_act_count {
+                let mut action_rest = ActionRest::default();
+                let params = &mut action_rest.params;
                 let name = r.read::<String>("CombineActName")?;
                 let loop_count = if version >= 3 {
                     r.read::<i32>("LoopCount")?
@@ -456,24 +583,13 @@ impl EcmModel {
 
                 // v30+: RankCount + per-rank "Channel: %d, Rank: %d" lines
                 if version >= 30 {
-                    let rank_count = r.read::<i32>("RankCount")? as usize;
-                    for _ in 0..rank_count {
-                        r.next_line()?; // "Channel: %d, Rank: %d"
-                    }
+                    let rank_count = r.skip_count(30, "RankCount", params)?;
+                    r.skip_lines(30, rank_count, params)?; // "Channel: %d, Rank: %d"
                 }
-                // v32+: EventChannel
-                if version >= 32 {
-                    r.read::<i32>("EventChannel")?;
-                }
-                // v40+: PlaySpeed
-                if version >= 40 {
-                    r.read::<f32>("PlaySpeed")?;
-                }
-                // v49+: StopChildAct, ResetMtl
-                if version >= 49 {
-                    r.read::<i32>("StopChildAct")?;
-                    r.read::<i32>("ResetMtl")?;
-                }
+                r.skip(version, 32, "EventChannel", "0", params)?;
+                r.skip(version, 40, "PlaySpeed", "1.000000", params)?;
+                r.skip(version, 49, "StopChildAct", "0", params)?;
+                r.skip(version, 49, "ResetMtl", "1", params)?;
 
                 let base_act_count = r.read::<i32>("BaseActCount")? as usize;
                 let mut base_actions = Vec::with_capacity(base_act_count);
@@ -483,7 +599,8 @@ impl EcmModel {
                     // v36+: LoopMinNum + LoopMaxNum instead of LoopCount
                     let base_loop_count = if version >= 36 {
                         let min_loops = r.read::<i32>("LoopMinNum")?;
-                        r.read::<i32>("LoopMaxNum")?; // skip max, use min
+                        // skip max, use min
+                        r.skip(version, 36, "LoopMaxNum", "", &mut action_rest.loop_max)?;
                         min_loops
                     } else {
                         r.read::<i32>("LoopCount")?
@@ -497,7 +614,14 @@ impl EcmModel {
                 let event_count = r.read::<i32>("EventCount")? as usize;
                 let mut events = Vec::with_capacity(event_count);
                 for _ in 0..event_count {
-                    events.push(parse_event(&mut r, version)?);
+                    let (event, event_rest) = parse_event(&mut r, version)?;
+                    events.push(event);
+                    if r.collects_hidden() {
+                        action_rest.events.push(event_rest);
+                    }
+                }
+                if r.collects_hidden() {
+                    rest.actions.push(action_rest);
                 }
                 combine_actions.push(CombineAction {
                     name,
@@ -508,7 +632,7 @@ impl EcmModel {
             }
         }
 
-        skip_scripts(&mut r, version)?;
+        skip_scripts(&mut r, version, &mut rest.scripts)?;
 
         // Additional skins
         if !r.done() && r.peek_key() == Some("AddiSkinCount") {
@@ -535,7 +659,16 @@ impl EcmModel {
             .read_if::<String>(r.peek_key() == Some("PhysFileName"), "PhysFileName")?
             .filter(|name| !name.is_empty());
 
-        Ok(EcmModel {
+        if r.collects_hidden() {
+            if r.peek_key() == Some("ECMHookCount") {
+                // Each hook: name, ID, scale and four rows of a matrix
+                let hooks = r.skip_count(41, "ECMHookCount", &mut rest.hooks)?;
+                r.skip_lines(41, 7 * hooks, &mut rest.hooks)?;
+            }
+            r.expect_end()?;
+        }
+
+        let model = EcmModel {
             version,
             skin_model_path,
             additional_skins,
@@ -551,7 +684,8 @@ impl EcmModel {
             phys_file_name,
             co_gfx,
             combine_actions,
-        })
+        };
+        Ok((model, rest))
     }
 }
 

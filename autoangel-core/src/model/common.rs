@@ -12,6 +12,13 @@ pub fn decode_gbk(bytes: &[u8]) -> Result<String> {
         .map_err(|e| eyre!("Failed to decode GBK string: {e}"))
 }
 
+/// Encode text as GBK, as `decode_gbk` reads it.
+pub fn encode_gbk(text: &str) -> Result<Vec<u8>> {
+    encoding::all::GBK
+        .encode(text, encoding::EncoderTrap::Strict)
+        .map_err(|e| eyre!("Failed to encode as GBK: {e}"))
+}
+
 /// Decode a GBK string, putting U+FFFD in place of broken characters.
 pub fn decode_gbk_lossy(bytes: &[u8]) -> String {
     encoding::all::GBK
