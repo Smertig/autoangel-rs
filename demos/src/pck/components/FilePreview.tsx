@@ -1,9 +1,9 @@
 import { Suspense, useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import type { AutoangelModule } from '../../types/autoangel';
-import { findFormat, lazyFormatComponent } from '@shared/formats/registry';
+import { findFormat, lazyFormatComponent, type FormatLoader } from '@shared/formats/registry';
 import { getExtension } from '@shared/util/files';
 import { downloadFile } from '@shared/util/download';
-import type { DownloadAction, DownloadReport, StatePorts } from '@shared/formats/types';
+import type { DownloadAction, DownloadReport, FormatDescriptor, StatePorts } from '@shared/formats/types';
 import type { PackageView } from '@shared/package';
 import { MissingFilesPanel } from './MissingFilesPanel';
 import styles from './FilePreview.module.css';
@@ -99,26 +99,21 @@ export function FilePreview({
 
   const Viewer = useMemo(() => lazyFormatComponent(loader, 'Viewer'), [loader]);
 
-  const defaultActions = useMemo<DownloadAction[]>(
-    () => [{ label: '⬇ Download', onClick: () => downloadFile(path, pkg) }],
-    [path, pkg],
-  );
-  const [customActions, setCustomActions] = useState<DownloadAction[] | null>(null);
-
+  const [loaded, setLoaded] = useState<{ loader: FormatLoader; format: FormatDescriptor } | null>(null);
   useEffect(() => {
     let cancelled = false;
-    setCustomActions(null);
     void loader.load().then((format) => {
-      if (cancelled) return;
-      const custom = format.downloadActions?.({
-        path, ext, pkg, wasm, onNavigateToFile,
-      });
-      setCustomActions(custom ?? null);
+      if (!cancelled) setLoaded({ loader, format });
     });
     return () => { cancelled = true; };
-  }, [loader, path, ext, pkg, wasm, onNavigateToFile]);
+  }, [loader]);
+  const format = loaded?.loader === loader ? loaded.format : null;
 
-  const actions = customActions ?? defaultActions;
+  const actions = useMemo<DownloadAction[]>(
+    () => format?.downloadActions?.({ path, ext, pkg, wasm, onNavigateToFile })
+      ?? [{ label: '⬇ Download', onClick: () => downloadFile(path, pkg) }],
+    [format, path, ext, pkg, wasm, onNavigateToFile],
+  );
 
   // Kept with its file: a download may finish after another one is opened.
   const [download, setDownload] = useState<{ path: string; report: DownloadReport } | null>(null);
