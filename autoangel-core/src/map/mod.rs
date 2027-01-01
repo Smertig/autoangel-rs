@@ -6,6 +6,8 @@ pub mod ground;
 pub mod scene;
 mod sub_terrain;
 pub mod terrain;
+#[cfg(test)]
+mod test_scene;
 pub mod water;
 pub mod zone;
 
