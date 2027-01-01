@@ -30,6 +30,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     body: 'Files in both packages stayed pending until opened.',
   },
   {
+    id: '2027-01-01-diff-download-patch',
+    date: '2027-01-01',
+    scope: 'pck-diff',
+    title: 'Download the differences as a .diff',
+    body: 'In either direction; apply it in the PCK viewer or with git.',
+  },
+  {
     id: '2027-01-01-pck-apply-diff',
     date: '2027-01-01',
     scope: 'pck',
