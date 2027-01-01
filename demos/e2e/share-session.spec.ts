@@ -1,35 +1,16 @@
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
-import { readFileSync } from 'fs';
 import path from 'path';
-import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
-import { gotoPath } from './helpers';
+import { FONT_CSS, SHOT, gotoPath } from './helpers';
 import { MockRelay } from './share-relay-mock';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const require = createRequire(import.meta.url);
 const LEFT_PCK = path.resolve(__dirname, 'fixtures/left.pck');
 const RIGHT_PCK = path.resolve(__dirname, 'fixtures/right.pck');
 
-// Screenshots use one bundled font everywhere so they match across machines.
-const FONT_CSS = [400, 700]
-  .map((weight) => {
-    const file = require.resolve(
-      `@fontsource/jetbrains-mono/files/jetbrains-mono-latin-${weight}-normal.woff2`,
-    );
-    const data = readFileSync(file).toString('base64');
-    return `@font-face { font-family: 'E2E Mono'; font-weight: ${weight};
-      src: url(data:font/woff2;base64,${data}) format('woff2'); }`;
-  })
-  .join('\n');
 const SCREENSHOT_CSS = `${FONT_CSS}
-  * { font-family: 'E2E Mono' !important; }
   /* Keep toasts up and their countdown bar still while comparing. */
   [data-testid="toast-countdown"] { animation: none !important; }`;
-
-// A few pixels of slack: ✓ and ✕ are not in the bundled font's latin subset and
-// fall back to a system font, whose antialiasing differs slightly between machines.
-const SHOT = { maxDiffPixels: 30 };
 
 async function preparePage(page: Page) {
   // Frozen wall clock and a zero performance clock: log times, uptime and durations
