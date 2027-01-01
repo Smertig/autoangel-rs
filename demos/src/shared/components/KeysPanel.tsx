@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDismiss } from '@shared/hooks/useDismiss';
 import styles from './KeysPanel.module.css';
 
 export interface KeyConfig {
@@ -9,12 +10,11 @@ export interface KeyConfig {
 }
 
 interface KeysPanelProps {
-  open?: boolean;
-  onToggle?: () => void;
   onKeysChange?: (keys: KeyConfig | null) => void;
-  /** 'inline' = pck-diff chooser style (bordered box, gray bg); default = pck style (surface bg, border-bottom) */
-  variant?: 'default' | 'inline';
 }
+
+const POPOVER_WIDTH = 240;
+const VIEWPORT_MARGIN = 12;
 
 type FieldName = 'key1' | 'key2' | 'guard1' | 'guard2';
 
@@ -53,8 +53,13 @@ function parseKeyValues(values: Record<FieldName, string>): KeyConfig | null {
   };
 }
 
-export function KeysPanel({ open = false, onToggle, onKeysChange, variant = 'default' }: KeysPanelProps) {
+export function KeysPanel({ onKeysChange }: KeysPanelProps) {
   const [values, setValues] = useState<Record<FieldName, string>>({ ...DEFAULT_VALUES });
+
+  const [open, setOpen] = useState(false);
+  const [popoverLeft, setPopoverLeft] = useState(0);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useDismiss(wrapRef, open, () => setOpen(false));
 
   const defaultState = isDefault(values);
 
@@ -75,6 +80,13 @@ export function KeysPanel({ open = false, onToggle, onKeysChange, variant = 'def
     onKeysChange?.(null);
   };
 
+  const handleToggle = () => {
+    // Line up with the button, but shift left where the popover would not fit in the window.
+    const buttonLeft = wrapRef.current!.getBoundingClientRect().left;
+    setPopoverLeft(Math.min(0, window.innerWidth - VIEWPORT_MARGIN - POPOVER_WIDTH - buttonLeft));
+    setOpen(!open);
+  };
+
   const toggleClass = [
     styles.keysToggle,
     open ? styles.active : '',
@@ -84,8 +96,14 @@ export function KeysPanel({ open = false, onToggle, onKeysChange, variant = 'def
     .join(' ');
 
   return (
-    <>
-      <button className={toggleClass} onClick={onToggle} title="Custom encryption keys">
+    <div className={styles.wrap} ref={wrapRef}>
+      <button
+        type="button"
+        className={toggleClass}
+        onClick={handleToggle}
+        title="Custom encryption keys"
+        aria-expanded={open}
+      >
         <svg
           viewBox="0 0 20 20"
           width="14"
@@ -102,39 +120,39 @@ export function KeysPanel({ open = false, onToggle, onKeysChange, variant = 'def
       </button>
 
       {open && (
-        <div className={variant === 'inline' ? styles.keysPanelInline : styles.keysPanel}>
-          <div className={styles.keysBody}>
-            <div className={styles.keysFields}>
-              {(Object.keys(DEFAULT_VALUES) as FieldName[]).map(field => {
-                const modified =
-                  values[field].toLowerCase() !== DEFAULT_VALUES[field].toLowerCase();
-                return (
-                  <label key={field} className={styles.keyField}>
-                    <span>{FIELD_LABELS[field]}</span>
-                    <input
-                      type="text"
-                      value={values[field]}
-                      spellCheck={false}
-                      className={modified ? styles.modified : undefined}
-                      onChange={e => handleFieldChange(field, e.target.value)}
-                    />
-                  </label>
-                );
-              })}
-            </div>
-            <div className={styles.keysActions}>
-              <div className={[styles.keysInfo, !defaultState ? styles.custom : ''].filter(Boolean).join(' ')}>
-                {defaultState
-                  ? 'Default keys. Change values and re-open a file to use custom keys.'
-                  : 'Custom keys set. Re-open a file to apply.'}
-              </div>
-              <button className={styles.btn} onClick={handleReset} disabled={defaultState}>
-                Reset to defaults
-              </button>
-            </div>
+        <div
+          className={styles.popover}
+          style={{ left: popoverLeft, width: POPOVER_WIDTH }}
+          data-testid="keys-popover"
+        >
+          <div className={styles.keysFields}>
+            {(Object.keys(DEFAULT_VALUES) as FieldName[]).map(field => {
+              const modified =
+                values[field].toLowerCase() !== DEFAULT_VALUES[field].toLowerCase();
+              return (
+                <label key={field} className={styles.keyField}>
+                  <span>{FIELD_LABELS[field]}</span>
+                  <input
+                    type="text"
+                    value={values[field]}
+                    spellCheck={false}
+                    className={modified ? styles.modified : undefined}
+                    onChange={e => handleFieldChange(field, e.target.value)}
+                  />
+                </label>
+              );
+            })}
           </div>
+          <div className={[styles.keysInfo, !defaultState ? styles.custom : ''].filter(Boolean).join(' ')}>
+            {defaultState
+              ? 'Default keys. Change values and re-open a file to use custom keys.'
+              : 'Custom keys set. Re-open a file to apply.'}
+          </div>
+          <button type="button" className={styles.btn} onClick={handleReset} disabled={defaultState}>
+            Reset to defaults
+          </button>
         </div>
       )}
-    </>
+    </div>
   );
 }

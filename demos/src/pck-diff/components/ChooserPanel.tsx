@@ -1,4 +1,3 @@
-import React, { useState } from 'react';
 import { DropZone } from '@shared/components/DropZone';
 import { KeysPanel } from '@shared/components/KeysPanel';
 import type { KeyConfig } from '@shared/components/KeysPanel';
@@ -33,8 +32,6 @@ function SidePanel({
   onKeysChange: (keys: KeyConfig | null) => void;
   onFiles: (files: File[]) => void;
 }) {
-  const [keysOpen, setKeysOpen] = useState(false);
-
   const panelClass = [
     styles.chooserPanel,
     side === 'left' ? styles.panelLeft : styles.panelRight,
@@ -65,12 +62,7 @@ function SidePanel({
         />
       </div>
       <div className={styles.panelControls}>
-        <KeysPanel
-          open={keysOpen}
-          onToggle={() => setKeysOpen(v => !v)}
-          onKeysChange={onKeysChange}
-          variant="inline"
-        />
+        <KeysPanel onKeysChange={onKeysChange} />
         <div className={statusLineClass}>
           {state.loaded ? state.fileName : ''}
         </div>
