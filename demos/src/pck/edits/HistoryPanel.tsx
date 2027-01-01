@@ -99,7 +99,7 @@ export function HistoryPanel({ history, onGoTo, onDownload, onApply, onSave }: H
               title={step.files.map((f) => f.path).join('\n')}
               onClick={() => onGoTo(i + 1)}
             >
-              <span className={styles.stepTitle}>{step.title}</span>
+              <span className={styles.stepTitle}>{step.byAgent && 'Agent: '}{step.title}</span>
               <span className={styles.stepTime} title={new Date(step.at).toLocaleString()}>
                 {stepTime(step.at)}
               </span>

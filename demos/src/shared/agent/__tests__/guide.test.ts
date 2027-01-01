@@ -5,7 +5,7 @@ import { createPckAgentTools, type PckAgentPage } from '../../../pck/agent-tools
 import { RELAY_PACKAGE } from '../connect';
 
 it.each([
-  ['PCK viewer', createPckAgentTools({} as PckAgentPage)],
+  ['PCK viewer', createPckAgentTools({ getEdits: () => ({}) } as unknown as PckAgentPage)],
   ['Maps', createMapsAgentTools({} as MapsAgentPage)],
 ])('describes the tools of the page: %s', (page, tools) => {
   const section = guide.split(`\n#### ${page}\n`)[1].split('\n#### ')[0];

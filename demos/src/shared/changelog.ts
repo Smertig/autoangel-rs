@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-pck-agent-edit',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Let an AI agent change files',
+    body: 'Allow it in the Agent popover: its changes are steps of the edit history, and only you can save them.',
+  },
+  {
     id: '2027-01-01-escape-popover',
     date: '2027-01-01',
     scope: 'shared',

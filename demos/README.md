@@ -8,6 +8,8 @@ The PCK viewer and the maps give [WebMCP](https://webmachinelearning.github.io/w
 
 To connect an agent, click **Agent** in one of them, allow access and give the agent the link shown there. It leads to [`llms.txt`](public/llms.txt), which tells how to connect and what the tools do. Access ends when you stop it, reload or close the tab.
 
+In the PCK viewer, agents can also change files if you tick **Let agents change files** there. Their changes are steps of the edit history, which you can undo; agents cannot save packages.
+
 With several agents, the button shows the name of the one started first.
 
 ## GFX support in the PCK viewer
