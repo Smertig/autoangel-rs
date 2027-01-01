@@ -33,6 +33,10 @@ im = "15.1.0"
 format = "0.2.4"
 parking_lot = "0.12.5"
 crc32fast = "1.5"
+sha1 = "0.11"
+diffy = { version = "0.5.2", features = ["binary", "std"] }
+# Only for `diffy`, which asks for the allocator of C, missing in WebAssembly
+zlib-rs = { version = "0.6", default-features = false, features = ["rust-allocator"] }
 eyre = "0.6.12"
 web-time = "1"
 color-eyre = "0.6.5"

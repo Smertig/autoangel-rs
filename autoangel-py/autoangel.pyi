@@ -629,6 +629,114 @@ def read_pck_bytes(
     ...
 
 
+# --- Patches ---
+
+
+@final
+class PatchBuilder:
+    """
+    Creates a patch in the format of ``git diff --binary``; ``git apply`` understands it too.
+
+    The patch is made of pieces: it is ``header()`` followed by all that ``add_file()`` returned.
+    """
+
+    def __init__(self) -> None: ...
+
+    def add_file(self, path: str, old: Optional[bytes], new: Optional[bytes]) -> bytes:
+        """
+        Add a changed file.
+
+        :param path: Path of the file.
+        :param old: Old content, ``None`` for an added file.
+        :param new: New content, ``None`` for a removed file.
+        :return: Part of the patch for this file, empty if it is not changed.
+        :raises Exception: If the path is invalid or already in the patch.
+        """
+        ...
+
+    def header(self, description: str = "") -> str:
+        """
+        Beginning of the patch: format version, description and the list of files given to ``add_file()``.
+
+        :param description: Text to put before the list of files.
+        :return: Text to be written in UTF-8.
+        """
+        ...
+
+
+@final
+class PatchFile:
+    """
+    A file changed by a patch.
+    """
+    path: str
+    """Path separated by ``/``."""
+    old_hash: Optional[str]
+    """Git hash of the old content, or its beginning; ``None`` if the patch adds the file."""
+    new_hash: Optional[str]
+    """Git hash of the new content, or its beginning; ``None`` if the patch removes the file."""
+    binary: bool
+
+
+@final
+class Patch:
+    """
+    A patch made by ``PatchBuilder`` or ``git diff --binary``, loaded by ``read_patch_bytes``.
+    """
+    version: Optional[str]
+    """Version of the format, ``None`` for a patch made by git."""
+    description: str
+    """All text before the first file, except for the version."""
+    files: List[PatchFile]
+
+    def state(self, path: str, content: Optional[bytes]) -> str:
+        """
+        Compare a file with its versions in the patch.
+
+        :param path: Path of the file, as in ``files``.
+        :param content: Content of the file, ``None`` if it is missing.
+        :return: ``"old"`` if it is as before the patch, ``"new"`` if as after it, otherwise ``"other"``.
+        """
+        ...
+
+    def apply(self, path: str, content: Optional[bytes]) -> Optional[bytes]:
+        """
+        Change the old content of a file into the new one.
+
+        A text may have other changes if the lines around those of the patch are the same,
+        and a binary file must be exactly the one the patch was made for.
+
+        :param path: Path of the file, as in ``files``.
+        :param content: Content of the file, ``None`` if it is missing.
+        :return: New content, ``None`` if the patch removes the file.
+        :raises Exception: If the patch doesn't fit the file.
+        """
+        ...
+
+    def revert(self, path: str, content: Optional[bytes]) -> Optional[bytes]:
+        """
+        Change the new content of a file back into the old one, see ``apply()``.
+
+        :param path: Path of the file, as in ``files``.
+        :param content: Content of the file, ``None`` if it is missing.
+        :return: Old content, ``None`` if the patch adds the file.
+        :raises Exception: If the patch doesn't fit the file.
+        """
+        ...
+
+    def __repr__(self) -> str: ...
+
+
+def read_patch_bytes(content: bytes) -> Patch:
+    """
+    Parse a patch. Contents of its files are decoded only on request.
+
+    :param content: Content of the patch.
+    :raises Exception: If the patch is damaged or has a newer format.
+    """
+    ...
+
+
 # --- Model types ---
 
 

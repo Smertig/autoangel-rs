@@ -17,6 +17,7 @@ All demos use the autoangel WASM package.
 - Parse and manipulate `elements.data` files (list structures, typed fields, roundtrip serialization)
 - Read, create, and modify `*.pck`/`*.pkx` compressed packages (keyed encryption, zlib decompression)
 - Parse Angelica model formats: `.bon` (skeletons), `.ski` (skins), `.smd` (meshes), `.ecm` (composite character models), `.stck` (animation track sets), `.gfx` (effects/particles)
+- Create, apply and revert patches of game files in the format of `git diff --binary`
 - Bundled configs for known game versions (auto-detected from data version header)
 
 ## Packages
