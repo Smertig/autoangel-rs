@@ -115,6 +115,10 @@ To join a share session, open the demo on `https://smertig.github.io` (the relay
 
 `demos/src/pck/edits/` keeps the edits of each set of open packages in IndexedDB as steps over the original archives. In `LocalPckApp`, `slots` and `getFile` already have the edits applied, so new features that read files must use them, and not `originalSlots` and `getOriginalFile`. The reference index reads the archives themselves; `index/useEditedIndex.ts` puts the references of changed files over it. `edits/save.ts` writes the edited packages to a folder in a worker and checks them; if anything fails, it deletes what it wrote, so the folder must always be a new one. `edits/replace.ts` writes them next to the open ones and then renames; nothing of the old packages may be deleted before all renames are done.
 
+### Edits on the maps (demos)
+
+`demos/src/maps/edits/` keeps the edits of each `.ecwld` in IndexedDB as steps that hold whole animated models after the change; new models have negative `export_id`s until the library gives them real ones on download. `MapWorld.setModels` shows the result and keeps the models that stay playing. Models are in the game's coordinates, while `MapWorld` takes and returns points of the scene, whose Z has the opposite sign (`flipZ`). The steps, their list and the Edit button in `demos/src/shared/edits/` are shared with the PCK viewer.
+
 ### WebMCP tools for agents (demos)
 
 The **Agent** button registers the tools of `demos/src/pck/agent-tools.ts` or `demos/src/maps/agent-tools.ts` through `document.modelContext` (native or the polyfill) and loads the relay of `demos/src/shared/agent/connect.ts`. [`demos/public/llms.txt`](demos/public/llms.txt), published with the demos, tells agents how to connect and what the tools do: update it when they or the relay version change.

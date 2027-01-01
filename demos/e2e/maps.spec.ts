@@ -1,7 +1,7 @@
-import { copyFileSync, truncateSync } from 'fs';
+import { copyFileSync, truncateSync, utimesSync } from 'fs';
 import { join } from 'path';
 import { expect, test, type Page } from '@playwright/test';
-import { callTool, gotoPath } from './helpers';
+import { FONT_CSS, SHOT, callTool, gotoPath } from './helpers';
 import { EFFECT, MODEL, writeMapFixture } from './map-fixture';
 import { MockRelay } from './share-relay-mock';
 
@@ -363,4 +363,112 @@ test('agent opens a map, finds a building, looks at it and takes a picture', asy
   await page.getByRole('link', { name: 'Maps' }).last().click();
   await expect(page.locator('[data-map=hill]')).toBeVisible();
   expect(await callTool(page, 'list_maps')).toEqual({ maps: ['hill'], openMap: null });
+});
+
+test('adds, moves, turns and deletes models, and the downloaded map has them', async ({ page }) => {
+  await page.addInitScript((css) => addEventListener('DOMContentLoaded', () => {
+    document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
+  }), FONT_CSS);
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'placed_npc.pck'), join(folder, 'models.pck'));
+  // Over the top of the hill, away from the model of the map.
+  const open = async () => {
+    await page.goto('about:blank');
+    await page.goto(gotoPath('/maps/') + '#map=hill&eye=20,75,40&target=20,57,20');
+    await page.getByTestId('maps-folder').setInputFiles(folder);
+    await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  };
+  const editor = page.getByTestId('map-editor');
+  const card = page.getByTestId('model-selection');
+  const steps = editor.getByRole('listitem');
+  const canvas = page.getByTestId('map-canvas');
+  const box = async () => (await canvas.boundingBox())!;
+  const middle = async () => { const b = await box(); return [b.x + b.width / 2, b.y + b.height / 2] as const; };
+  /** The camera looks down at the model, so its feet are a little below the middle of its body. */
+  const body = async () => { const [x, y] = await middle(); return [x, y - 16] as const; };
+  const position = async () => (await card.locator('dd').first().innerText()).split(',').map(parseFloat);
+
+  await open();
+  const edit = page.getByRole('button', { name: /Edit/ });
+  await expect(edit).toHaveScreenshot('edit-button.png', SHOT);
+  await edit.click();
+  const download = editor.getByRole('button', { name: /Download/ });
+  await expect(download).toBeDisabled();
+  await expect(editor).toHaveScreenshot('editor-empty.png', SHOT);
+
+  const search = editor.getByLabel('Add a model by its name or folder');
+  await search.fill('npc');
+  await expect(editor.getByRole('list').first()).toHaveScreenshot('add-model-results.png', SHOT);
+  await search.press('Enter');
+  await expect(editor).toContainText('Click the map to place');
+  await expect(editor).toHaveScreenshot('editor-placing.png', SHOT);
+  await page.keyboard.press('Escape');
+  await expect(search).toBeVisible();
+  await search.fill('npc');
+  await search.press('Enter');
+  const url = page.url();
+  await page.mouse.click(...await middle());
+  await expect(card).toHaveAttribute('data-export-id', '-1');
+  const placed = await position();
+  expect([placed[0], placed[2]]).toEqual([expect.closeTo(20, -1), expect.closeTo(20, -1)]);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  await expect(card).toHaveScreenshot('model-card.png', { ...SHOT, mask: [card.locator('dd').first(), card.getByLabel('Height')] });
+
+  // Deselected and found again by a click on it.
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await expect(async () => {
+    await page.mouse.click(...await body());
+    await expect(card).toBeVisible({ timeout: 300 });
+  }).toPass();
+
+  const [x, y] = await body();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 20, { steps: 4 });
+  await page.mouse.up();
+  await expect(steps.first()).toContainText('Moved npc.ecm');
+  const moved = await position();
+  // The camera looks to the south.
+  expect(moved[0]).toBeLessThan(placed[0] - 1);
+  expect(page.url()).toBe(url);
+
+  await card.getByLabel('Turn').fill('90');
+  await expect(steps.first()).toContainText('Turned npc.ecm');
+  await card.getByLabel('Height').fill(String(moved[1] + 3));
+  await expect(steps).toHaveCount(4);
+  await card.getByLabel('Height').press('Enter');
+  await expect(steps.first()).toContainText('Changed the height of npc.ecm');
+  await editor.getByRole('button', { name: 'Undo' }).click();
+  await editor.getByRole('button', { name: 'Undo' }).click();
+  await expect(editor).toHaveScreenshot('editor-steps.png', { ...SHOT, mask: [editor.locator('li time, li span:last-child')] });
+  await expect(card.getByText('°')).not.toHaveText('90°');
+
+  // The edits are kept, and shown only while editing.
+  await open();
+  await expect(edit).toContainText('1 change');
+  await page.mouse.click(x + 60, y + 20);
+  await expect(card).toBeHidden();
+  await edit.click();
+  await expect(steps).toHaveCount(5);
+  await editor.getByRole('button', { name: 'Redo' }).click();
+  const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
+  expect(file.suggestedFilename()).toBe('hill.ecwld');
+  const target = `${folder}/maps/hill/hill.ecwld`;
+  await file.saveAs(target);
+  utimesSync(target, 1, 1);
+
+  // Now the map has the model itself, and it can be deleted.
+  await open();
+  await expect(edit).not.toContainText('change');
+  await edit.click();
+  await expect(async () => {
+    await page.mouse.click(x + 60, y + 20);
+    await expect(card).toBeVisible({ timeout: 300 });
+  }).toPass();
+  expect(Number(await card.getAttribute('data-export-id'))).toBeGreaterThan(2);
+  expect((await position())[0]).toBeCloseTo(moved[0], 0);
+  await expect(card.getByText('°')).toHaveText('90°');
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await expect(card).toBeHidden();
+  await expect(steps.first()).toContainText('Deleted npc.ecm');
 });

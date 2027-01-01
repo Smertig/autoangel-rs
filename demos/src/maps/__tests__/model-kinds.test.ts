@@ -8,12 +8,10 @@ const model = (model_path: string, action: string, x: number): AnimatedModel => 
 
 describe('groupModels', () => {
   it('groups models by file and action', () => {
-    const kinds = groupModels({
-      animated_models: [
-        model('Models\\Horse.ecm', 'rest', 1), model('models\\horse.ecm', 'rest', 2), model('models\\horse.ecm', 'run', 3),
-      ],
-    });
-    expect(kinds.map(({ path, action, places }) => [path, action, places.map(({ pos }) => pos[0])])).toEqual([
+    const kinds = groupModels([
+      model('Models\\Horse.ecm', 'rest', 1), model('models\\horse.ecm', 'rest', 2), model('models\\horse.ecm', 'run', 3),
+    ]);
+    expect(kinds.map(({ path, action, places }) => [path, action, places.map(({ id }) => id)])).toEqual([
       ['models/horse.ecm', 'rest', [1, 2]], ['models/horse.ecm', 'run', [3]],
     ]);
     expect(kinds[0].places[1].scale).toBe(2);

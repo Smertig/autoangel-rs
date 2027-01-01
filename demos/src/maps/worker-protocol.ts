@@ -1,4 +1,4 @@
-import type { Zone } from 'autoangel';
+import type { AnimatedModel, Zone } from 'autoangel';
 import type { MapFiles } from './client-files';
 import type { WaterRect } from './water-rects';
 
@@ -43,6 +43,8 @@ export interface EffectKind {
 }
 
 export interface ModelPlace {
+  /** `export_id` of the model. */
+  id: number;
   pos: Vec3;
   /** Where the Z axis of the model points. */
   dir: Vec3;
@@ -96,7 +98,7 @@ export interface MapOverview {
   buildings: BuildingInfo[];
   trees: TreeKind[];
   effects: EffectKind[];
-  models: ModelKind[];
+  models: AnimatedModel[];
   grass: GrassKind[];
   /** In the game's coordinates. */
   zones: Zone[];

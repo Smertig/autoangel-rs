@@ -220,7 +220,8 @@ export class MapCamera {
     return [low, Math.max(Math.max(width, length) * 1.3, low + CLEARANCE)];
   }
 
-  private groundAt(x: number, z: number): number {
+  /** Height of the ground in low detail. */
+  groundAt(x: number, z: number): number {
     const height = this.loadedGroundAt(x, z);
     return Number.isNaN(height) ? this.unknownGround : height;
   }

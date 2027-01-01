@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { EditToggle } from '@shared/edits/EditToggle';
 import type { PackageView } from '@shared/package';
 import { formatSize } from '@shared/util/files';
 import { basename } from '@shared/util/path';
@@ -7,6 +8,9 @@ import type { CallWorker } from '../App';
 import { resolveCDN } from '../../cdn';
 import { initWasm } from '../../wasm';
 import type { MapFiles } from '../client-files';
+import { MapEditor, type MapEditorHandle } from '../edits/MapEditor';
+import { countChanges } from '../edits/types';
+import { useMapEdits } from '../edits/useMapEdits';
 import { buildingPath, flipZ, formatLocation, type MapLocation } from '../location';
 import type { CameraView } from '../map-camera';
 import { MapWorld } from '../map-world';
@@ -53,6 +57,8 @@ interface MapViewProps {
   call: CallWorker;
   /** The host of shared maps is not reachable now. */
   connectionError: string | null;
+  /** Something failed that does not prevent using the map. */
+  onWarning: (message: string) => void;
   ref: Ref<MapViewHandle>;
 }
 
@@ -62,7 +68,7 @@ export interface MapViewHandle {
   getShownMap(): ShownMap | null;
 }
 
-export function MapView({ location, files, archives, previews, call, connectionError, ref }: MapViewProps) {
+export function MapView({ location, files, archives, previews, call, connectionError, onWarning, ref }: MapViewProps) {
   const name = location.map;
   const theme = useTheme();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -71,6 +77,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
   const heightRef = useRef<HTMLInputElement>(null);
   const planRef = useRef<PlanHandle>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const editorRef = useRef<MapEditorHandle>(null);
   const pointerRef = useRef<{ x: number; y: number } | null>(null);
 
   const [map, setMap] = useState<MapOverview | null>(null);
@@ -101,6 +108,14 @@ export function MapView({ location, files, archives, previews, call, connectionE
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
 
+  const scene = files.get(`${name}.ecwld`);
+  const sceneFile = scene instanceof File ? scene : null;
+  const edits = useMapEdits(sceneFile, onWarning);
+  /** An animated model, only while editing. */
+  const [selectedModelId, setSelectedModelId] = useState<number | null>(null);
+  const selectedModelIdRef = useRef(selectedModelId);
+  selectedModelIdRef.current = selectedModelId;
+
   const urlTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The address of the last frame. */
   const urlRef = useRef('');
@@ -118,7 +133,8 @@ export function MapView({ location, files, archives, previews, call, connectionE
     if (heightRef.current) heightRef.current.value = String(current.camera.elevation);
 
     const id = selectedIdRef.current;
-    const rect = id === null ? null : current.screenRect(id);
+    const modelId = selectedModelIdRef.current;
+    const rect = id !== null ? current.screenRect(id) : modelId !== null ? current.modelScreenRect(modelId) : null;
     const brackets = bracketsRef.current!;
     brackets.hidden = rect === null;
     if (rect) {
@@ -224,10 +240,12 @@ export function MapView({ location, files, archives, previews, call, connectionE
     else if (id !== null) world.frame(id);
   }, [world, location]);
 
-  function select(id: number | null) {
+  function select(id: number | null, modelId: number | null = null) {
     setSelectedId(id);
+    setSelectedModelId(modelId);
     if (world) {
       selectedIdRef.current = id;
+      selectedModelIdRef.current = modelId;
       writeUrl(world.camera.view, id);
       handleFrame(world);
     }
@@ -264,12 +282,13 @@ export function MapView({ location, files, archives, previews, call, connectionE
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (MOVE_KEYS.has(e.code)) world.camera.setKey(e.code, true);
     else if (e.code === 'KeyF' && selected) world.frame(selected.id);
+    else if (e.code === 'KeyF' && selectedModelId !== null) world.frameModel(selectedModelId);
     else if (e.code === 'Home') world.camera.flyTo(world.home());
     else if (e.code === 'KeyH') setClean((c) => !c);
     else if (e.key === 'Escape') {
       if (clean) setClean(false);
       else if (helpOpen) setHelpOpen(false);
-      else select(null);
+      else if (!editorRef.current?.cancel()) select(null);
     } else if (e.key === '/' || e.code === 'Slash') {
       e.preventDefault();
       setClean(false);
@@ -308,7 +327,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
       data-state={state}
       data-settled={(buildingsShown && !streaming) || undefined}
       data-clean={clean || undefined}
-      data-selected={selected !== null || undefined}
+      data-selected={selected !== null || selectedModelId !== null || undefined}
     >
       <div
         ref={canvasRef}
@@ -323,7 +342,9 @@ export function MapView({ location, files, archives, previews, call, connectionE
         }}
         onPointerCancel={() => { pointerRef.current = null; }}
         onPointerUp={(e) => {
-          if (pointerRef.current && world) select(world.pick(e.clientX, e.clientY));
+          if (pointerRef.current && world && !editorRef.current?.click(e.clientX, e.clientY)) {
+            select(world.pick(e.clientX, e.clientY));
+          }
           pointerRef.current = null;
         }}
       />
@@ -332,6 +353,17 @@ export function MapView({ location, files, archives, previews, call, connectionE
       <div className={`${styles.panel} ${styles.title}`}>
         <a href={formatLocation(null)}>‹ Maps</a>
         <h1>{name}</h1>
+        {world && edits.ready && (
+          <EditToggle
+            editing={edits.editing}
+            onChange={(editing) => {
+              edits.setEditing(editing);
+              select(selectedId);
+            }}
+            changed={countChanges(edits.history)}
+            title="Add, move and delete animated models. The files on your disk are not changed."
+          />
+        )}
       </div>
 
       {!world && !error && (
@@ -396,6 +428,21 @@ export function MapView({ location, files, archives, previews, call, connectionE
         <dl className={`${styles.panel} ${styles.help}`}>
           {HELP.map(([key, action]) => <div key={key}><dt>{key}</dt><dd>{action}</dd></div>)}
         </dl>
+      )}
+      {map && world && edits.editing && sceneFile && (
+        <MapEditor
+          ref={editorRef}
+          world={world}
+          original={map.models}
+          file={sceneFile}
+          edits={edits}
+          pkg={archives.ready ? archives.pkg : null}
+          containerRef={canvasRef}
+          selectedId={selectedModelId}
+          onSelect={(id) => select(null, id)}
+          onError={onWarning}
+          clickDistance={CLICK_DISTANCE}
+        />
       )}
       {selected && world && (
         <BuildingCard

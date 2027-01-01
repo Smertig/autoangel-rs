@@ -50,18 +50,27 @@ interface Playing {
 interface Model {
   place: ModelPlace;
   matrix: ThreeModule.Matrix4;
+  /** Fits it closely. */
+  box: ThreeModule.Box3;
+  /** With a margin for its moves. */
   bounds: ThreeModule.Sphere;
   playing: Playing | null;
 }
 
 /** What models from one file share. */
 interface ModelFile {
+  kind: ModelKind;
   model: PreloadedModel;
   action: Action;
   /** Effects that play whatever the action. */
   coGfx: AnimEvent[];
   assets: PreloadResult;
+  /** Of a model that stands on the origin. */
+  bounds: ReturnType<typeof modelBounds>;
+  /** Of `places`. */
   models: Model[];
+  /** What `models` are made from: the map may have other ones since then. */
+  places: ModelPlace[];
 }
 
 export interface ModelsOptions {
@@ -84,13 +93,17 @@ export class Models {
   private readonly files: NearFiles<ModelKind, ModelFile>;
   private readonly mirror: ThreeModule.Group;
   private moving = false;
+  private readonly kinds: ModelKind[];
+  /** Files near the camera. */
+  private ready: ModelFile[] = [];
 
   constructor(private readonly THREE: typeof ThreeModule, private readonly options: ModelsOptions) {
     this.mirror = new THREE.Group();
     this.mirror.scale.z = -1;
     options.scene.add(this.mirror);
+    this.kinds = options.kinds.map((kind) => ({ ...kind }));
     this.files = new NearFiles({
-      kinds: options.kinds,
+      kinds: this.kinds,
       load: (kind, cancelled) => this.load(kind, cancelled),
       close: (file) => this.close(file),
       onChange: options.onChange,
@@ -107,6 +120,43 @@ export class Models {
     return this.moving;
   }
 
+  /** Show other models. Those that stay, also in another place, go on playing. */
+  setKinds(kinds: ModelKind[]): void {
+    const key = ({ path, action }: ModelKind) => `${path}|${action}`;
+    const next = new Map(kinds.map((kind) => [key(kind), kind]));
+    for (const kind of this.kinds) {
+      kind.places = next.get(key(kind))?.places ?? [];
+      next.delete(key(kind));
+    }
+    this.kinds.push(...[...next.values()].map((kind) => ({ ...kind })));
+  }
+
+  /** Bounds of a model in the game's coordinates; null unless it is loaded and has meshes. */
+  box(id: number): ThreeModule.Box3 | null {
+    const box = this.find(({ place }) => place.id === id)?.box;
+    return !box || box.isEmpty() ? null : box;
+  }
+
+  /** The nearest model on a ray in the map's scene. */
+  pick(raycaster: ThreeModule.Raycaster): { id: number; distance: number } | null {
+    const meshes = this.mirror.children as ThreeModule.Mesh[];
+    // three keeps the bounds of a pose, and the models have moved since then.
+    for (const mesh of meshes) {
+      if ((mesh as ThreeModule.SkinnedMesh).isSkinnedMesh) (mesh as ThreeModule.SkinnedMesh).computeBoundingSphere();
+    }
+    const hit = raycaster.intersectObjects(meshes, false)[0];
+    const model = hit && this.find(({ playing }) => playing?.meshes.includes(hit.object as ThreeModule.Mesh) ?? false);
+    return model ? { id: model.place.id, distance: hit.distance } : null;
+  }
+
+  private find(matches: (model: Model) => boolean): Model | undefined {
+    for (const { models } of this.ready) {
+      const model = models.find(matches);
+      if (model) return model;
+    }
+    return undefined;
+  }
+
   /** Advance what the camera sees; called before each frame. */
   update(seconds: number): void {
     const { eye, frustum } = this.options.space;
@@ -114,7 +164,9 @@ export class Models {
     const step = Math.min(0.1, seconds);
     this.moving = false;
     let starting = 0;
-    for (const file of this.files.update(eye.position)) {
+    this.ready = this.files.update(eye.position);
+    for (const file of this.ready) {
+      if (file.places !== file.kind.places) this.arrange(file);
       for (const model of file.models) {
         const near = distanceTo(model.place, eye.position) < VIEW_DISTANCE;
         if (!near || !frustum.intersectsSphere(model.bounds)) {
@@ -140,7 +192,37 @@ export class Models {
     this.mirror.removeFromParent();
   }
 
-  private async load({ path, action: name, places }: ModelKind, cancelled: () => boolean): Promise<ModelFile> {
+  /** Put the models of a file where the map has them now. */
+  private arrange(file: ModelFile): void {
+    const { THREE } = this;
+    const before = new Map(file.models.map((model) => [model.place.id, model]));
+    file.places = file.kind.places;
+    file.models = file.places.map((place) => {
+      const matrix = placeMatrix(THREE, place).scale(new THREE.Vector3().setScalar(place.scale));
+      const playing = before.get(place.id)?.playing ?? null;
+      before.delete(place.id);
+      if (playing) this.move(playing, matrix);
+      return {
+        place, matrix, playing,
+        box: file.bounds.box.clone().applyMatrix4(matrix),
+        bounds: file.bounds.reach.clone().applyMatrix4(matrix),
+      };
+    });
+    before.forEach((model) => this.stop(model));
+  }
+
+  private move({ root, meshes }: Playing, matrix: ThreeModule.Matrix4): void {
+    root.matrix.copy(matrix);
+    root.updateMatrixWorld(true);
+    for (const mesh of meshes) {
+      if ((mesh as ThreeModule.SkinnedMesh).isSkinnedMesh) continue;
+      mesh.matrix.copy(matrix);
+      mesh.matrixWorldNeedsUpdate = true;
+    }
+  }
+
+  private async load(kind: ModelKind, cancelled: () => boolean): Promise<ModelFile> {
+    const { path, action: name } = kind;
     const { wasm, pkg } = this.options;
     const data = await pkg.read(path);
     if (!data) throw new Error('The archives have no such file');
@@ -164,15 +246,12 @@ export class Models {
       });
       const sample = model.instantiate();
       this.light(sample);
-      const bounds = modelBounds(this.THREE, sample, steps.map(({ clip }) => clip));
       return {
-        model, assets, coGfx,
+        kind, model, assets, coGfx,
         action: { ...action, steps },
-        models: places.map((place) => {
-          const matrix = placeMatrix(this.THREE, place)
-            .scale(new this.THREE.Vector3().setScalar(place.scale));
-          return { place, matrix, bounds: bounds.clone().applyMatrix4(matrix), playing: null };
-        }),
+        bounds: modelBounds(this.THREE, sample, steps.map(({ clip }) => clip)),
+        // The first update places the models.
+        models: [], places: [],
       };
     } catch (e) {
       // The other part may have loaded, or still be loading.
