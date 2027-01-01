@@ -1,5 +1,5 @@
 import type { AgentTool } from '@shared/agent/connect';
-import { captureCanvas } from '@shared/agent/screenshot';
+import { captureWhenLoaded } from '@shared/agent/screenshot';
 import type { downloadModel } from '@shared/util/download-model';
 import { basename } from '@shared/util/path';
 import type { PackageSlot } from './usePackageSlots';
@@ -12,6 +12,8 @@ export interface PckAgentPage {
   openFile(file: { pkgId: number; path: string }): void;
   /** Downloads a file and everything it refers to as one ZIP archive. */
   downloadWithDependencies(file: { pkgId: number; path: string }): ReturnType<typeof downloadModel>;
+  /** For how long, in ms, the page has not read any file from the archives. */
+  getReadIdleTime(): number;
   /** Where the open file is shown. */
   getPreview(): HTMLElement | null;
 }
@@ -31,6 +33,7 @@ interface FileInput {
 }
 
 const DEFAULT_LIMIT = 50;
+const DEFAULT_SETTLE_MS = 300;
 
 /** What an agent can do with the PCK viewer. */
 export function createPckAgentTools(page: PckAgentPage): AgentTool[] {
@@ -71,8 +74,8 @@ export function createPckAgentTools(page: PckAgentPage): AgentTool[] {
     },
     {
       name: 'open_file',
-      description: 'Show a file in the tab, as a click on it in the file tree does. Models and effects take '
-        + 'a moment to load.',
+      description: 'Show a file in the tab, as a click on it in the file tree does. It may still be '
+        + 'loading afterwards; screenshot waits for it.',
       inputSchema: FILE_INPUT,
       annotations: { untrustedContentHint: true },
       execute(input) {
@@ -112,9 +115,25 @@ export function createPckAgentTools(page: PckAgentPage): AgentTool[] {
     },
     {
       name: 'screenshot',
-      description: 'Take a picture of the model, effect or image shown in the tab, from the current camera.',
+      description: 'Take a picture of the model, effect or image shown in the tab, from the current camera. '
+        + 'Waits until it has loaded, for up to 30 seconds.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          settleMs: {
+            type: 'integer',
+            minimum: 0,
+            description: 'The file counts as loaded when nothing has been read from the archives for this many '
+              + `milliseconds, ${DEFAULT_SETTLE_MS} by default. Raise it if the picture is incomplete.`,
+          },
+        },
+      },
       annotations: { readOnlyHint: true, untrustedContentHint: true },
-      execute: () => captureCanvas(page.getPreview()),
+      async execute(input) {
+        if (!page.getOpenFile()) throw new Error('No file is open.');
+        const { settleMs = DEFAULT_SETTLE_MS } = input as { settleMs?: number };
+        return captureWhenLoaded(page.getPreview, page.getReadIdleTime, settleMs);
+      },
     },
   ];
 }

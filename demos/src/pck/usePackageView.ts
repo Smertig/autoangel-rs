@@ -49,6 +49,7 @@ export function usePackageView(
   const getFileRef = useRef(getFile);
   getFileRef.current = getFile;
 
+  const readsRef = useRef({ pending: 0, lastEnd: 0 });
   const createView = useCallback(
     (getPkgId: () => number | null): PackageView =>
       createPackageView({
@@ -57,7 +58,14 @@ export function usePackageView(
           if (sel === null) throw new PackageRemovedError();
           const bucket = pathIndexRef.current.get(canonicalPath)!;
           const hit = bucket.find((e) => e.pkgId === sel) ?? bucket[0];
-          return getFileRef.current(hit.pkgId, hit.orig);
+          const reads = readsRef.current;
+          reads.pending++;
+          try {
+            return await getFileRef.current(hit.pkgId, hit.orig);
+          } finally {
+            reads.pending--;
+            reads.lastEnd = performance.now();
+          }
         },
         resolve: (path) => pathIndexRef.current.get(normalizePath(path))?.[0].orig ?? null,
         list: (prefix) => {
@@ -76,6 +84,11 @@ export function usePackageView(
   const pkg = useMemo(() => createView(() => selectedPkgIdRef.current), [createView]);
   /** A view like `pkg` for a file that is not the selected one. */
   const viewFrom = useCallback((pkgId: number) => createView(() => pkgId), [createView]);
+  /** For how long, in ms, no file has been read: viewers do not tell when they have loaded everything. */
+  const getReadIdleTime = useCallback(() => {
+    const { pending, lastEnd } = readsRef.current;
+    return pending > 0 ? 0 : performance.now() - lastEnd;
+  }, []);
 
-  return { mergedTree, slotLookup, pathIndex, pkg, viewFrom };
+  return { mergedTree, slotLookup, pathIndex, pkg, viewFrom, getReadIdleTime };
 }

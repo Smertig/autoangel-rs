@@ -36,6 +36,7 @@ function setup() {
     getOpenFile: () => null,
     openFile,
     downloadWithDependencies,
+    getReadIdleTime: () => 0,
     getPreview: () => null,
   });
   const call = async (name: string, input: Record<string, unknown>) =>

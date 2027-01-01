@@ -73,7 +73,6 @@ test('agent finds, opens, captures and downloads files while it has access', asy
   expect((await callTool(page, 'screenshot')).isError).toBe(true);
 
   await callTool(page, 'open_file', { pkgId, path: ecm });
-  await expect(page.locator('.model-active canvas')).toBeVisible({ timeout: 15000 });
   const { packages, openFile } = await callTool(page, 'list_packages');
   expect(packages).toMatchObject([{ pkgId, pckName: 'models_carnivore_plant.pck' }]);
   expect(openFile).toEqual({ pkgId, path: ecm });
@@ -81,6 +80,7 @@ test('agent finds, opens, captures and downloads files while it has access', asy
   const { content: [image] } = await callTool(page, 'screenshot');
   expect(image).toMatchObject({ type: 'image', mimeType: 'image/webp' });
   expect(image.data.length).toBeGreaterThan(1000);
+  await expect(page.locator(`[data-file-path="${ecm}"]`)).toBeVisible();
 
   const download = page.waitForEvent('download');
   const { fileName } = await callTool(page, 'download_file', { pkgId, path: ecm });
