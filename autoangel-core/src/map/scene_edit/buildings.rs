@@ -1,12 +1,12 @@
 use super::{BlockGrid, BlockRecords, KIND_OFFSETS, check_extents, put_at, write_blocks};
 use crate::map::critters::{read_critter_group, read_route};
+use crate::map::read_u32;
 use crate::map::scene::{
-    BlockLayout, DATA_REF_SIZE, ORNAMENT_SIZE, SCENE_HEADER_SIZE, read_animated_model,
-    read_building, read_effect, read_grass_area, read_grass_kinds, read_scene_version,
-    read_shared_header, read_sound, read_tree_kinds, read_water_ref,
+    BlockLayout, DATA_REF_SIZE, ORNAMENT_SIZE, SCENE_HEADER_SIZE, read_building, read_data_ref,
+    read_grass_area, read_grass_kinds, read_scene_version, read_shared_header, read_tree_kinds,
+    read_water_ref,
 };
 use crate::map::zone::read_zone;
-use crate::map::{read_u16, read_u32};
 use crate::model::bmd_edit::{TransformedBmd, transform_bmd};
 use crate::model::common::{detect_moxb_offset, read_count};
 use crate::pck::package::FileEntry;
@@ -211,19 +211,23 @@ impl SceneIndex {
         let mut extents = Vec::new();
         for index in 0..grid.num_blocks {
             let block = BlockLayout::read(world, index as u64, VERSION).await?;
-            let row = read_u16(world, block.start).await? as usize;
-            let col = read_u16(world, block.start + 2).await? as usize;
+            let (row, col) = (usize::from(block.row), usize::from(block.col));
             if row != index / grid.cols || col != index % grid.cols {
                 bail!("ecwld: block {index} has coordinates ({row}, {col})");
             }
 
+            let tail = block.read_tail(world, VERSION).await?;
+            other_ids.extend(tail.inline_ids());
+
             let mut ids = Vec::new();
             let mut block_ids = HashSet::new();
             for (kind, range) in [
-                (Kind::Water, block.waters..block.buildings),
-                (Kind::Building, block.buildings..block.zones),
-                (Kind::Zone, block.zones..block.grasses),
-                (Kind::Grass, block.grasses..block.effects),
+                (Kind::Water, block.waters),
+                (Kind::Building, block.buildings.clone()),
+                (Kind::Zone, block.zones),
+                (Kind::Grass, block.grasses),
+                (Kind::Critter, tail.critters),
+                (Kind::Route, tail.routes),
             ] {
                 for at in range.step_by(DATA_REF_SIZE as usize) {
                     let id = scene.read_ref(world, at, kind).await?;
@@ -238,37 +242,12 @@ impl SceneIndex {
                 }
             }
 
-            let mut at = block.effects;
-            for _ in 0..block.num_effects {
-                other_ids.insert(read_u32(world, at).await?);
-                let (_, size) = read_effect(world, at, VERSION).await?;
-                at += size;
-            }
-            for _ in 0..block.num_models {
-                let (model, size) = read_animated_model(world, at, VERSION).await?;
-                other_ids.insert(model.export_id);
-                at += size;
-            }
-            for (kind, count) in [
-                (Kind::Critter, block.num_critters),
-                (Kind::Route, block.num_routes),
-            ] {
-                for _ in 0..count {
-                    other_ids.insert(scene.read_ref(world, at, kind).await?);
-                    at += DATA_REF_SIZE;
-                }
-            }
-            for _ in 0..block.num_sounds {
-                other_ids.insert(read_u32(world, at).await?);
-                let (_, size) = read_sound(world, at, VERSION).await?;
-                at += size;
-            }
-            world.get(block.start..at)?;
-            extents.push((block.start, at));
+            world.get(block.start..tail.end)?;
+            extents.push((block.start, tail.end));
             scene.blocks.push((
                 BlockRecords {
                     block: block.start,
-                    range: block.buildings as usize..block.zones as usize,
+                    range: block.buildings.start as usize..block.buildings.end as usize,
                     records: Vec::new(),
                     count: 0,
                     changed: false,
@@ -296,8 +275,7 @@ impl SceneIndex {
         at: u64,
         kind: Kind,
     ) -> Result<u32> {
-        let id = read_u32(world, at).await?;
-        let offset = read_u32(world, at + 4).await?;
+        let (id, offset) = read_data_ref(world, at).await?;
         self.max_id = self.max_id.max(id);
         let shared = self.shared.entry(offset).or_insert_with(|| SharedRecord {
             kind,
@@ -917,11 +895,11 @@ mod tests {
         let (mut world, shared) = scene_files(12, 12);
         let offsets = DataSource::from_bytes(world.clone());
         let block = block_on(BlockLayout::read(&offsets, 1, VERSION)).unwrap();
-        let first = block_on(read_u32(&offsets, block.buildings + 4)).unwrap();
+        let first = block_on(read_u32(&offsets, block.buildings.start + 4)).unwrap();
         // Building 8 points at the very same shared record as 7.
         put_at(
             &mut world,
-            (block.buildings + DATA_REF_SIZE + 4) as usize,
+            (block.buildings.start + DATA_REF_SIZE + 4) as usize,
             first,
         );
         let old_map = parse(&world, &shared);
@@ -985,7 +963,7 @@ mod tests {
 
         let data = DataSource::from_bytes(world.clone());
         let block = block_on(BlockLayout::read(&data, 1, VERSION)).unwrap();
-        put_at(&mut world, (block.buildings + 4) as usize, 0);
+        put_at(&mut world, (block.buildings.start + 4) as usize, 0);
         let err = edit(&world, &shared, &[]).err().unwrap();
         assert!(err.to_string().contains("conflicting offsets"), "{err}");
     }
