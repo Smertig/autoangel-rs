@@ -3,8 +3,12 @@ use crate::util::data_source::{DataReader, DataSource};
 use crate::util::throttle::Throttle;
 use eyre::{Context, Result, eyre};
 
+#[cfg(feature = "fs")]
+use super::writer::save_files;
+use super::writer::{PackageLayout, PackageMeta, SingleStream, StoredFile};
+
 use std::convert::TryInto;
-use std::io::{Seek, Write};
+use std::io::Write;
 #[cfg(feature = "fs")]
 use std::path::Path;
 use subslice::SubsliceExt;
@@ -481,6 +485,8 @@ impl PackageInfo {
         self.files.len()
     }
 
+    /// Save the package to `path`, continuing in `.pkx`, `.pkx1`, … next to it if it is too big for
+    /// one file. Existing files are replaced only after everything is written.
     #[cfg(feature = "fs")]
     pub async fn save<R: DataReader, P: AsRef<Path>>(
         &self,
@@ -488,85 +494,41 @@ impl PackageInfo {
         path: P,
         config: &PackageConfig,
     ) -> Result<()> {
-        let mut file = std::fs::File::create(path)?;
-        self.save_to(content, &mut file, config).await
+        save_files(&self.layout(content, config)?, path.as_ref()).await
     }
 
-    pub async fn save_to<R: DataReader, W: Write + Seek>(
+    /// Serialize the package to a single stream.
+    pub async fn save_to<R: DataReader, W: Write>(
         &self,
         content: &DataSource<R>,
         writer: &mut W,
         config: &PackageConfig,
     ) -> Result<()> {
-        let version = PckVersion::from_raw(self.meta_header.version)?;
-        let mut current_offset: u64 = 0;
+        self.layout(content, config)?
+            .write_to(&mut SingleStream(writer))
+            .await
+    }
 
-        // Placeholder header, overwritten after we know the final size.
-        // Preserve the original format (narrow/wide) so round-trip is lossless.
-        let key_header_template = KeyHeader {
-            wide: self.key_header.wide,
-            ..Default::default()
-        };
-        key_header_template.save(writer)?;
-        current_offset += key_header_template.size() as u64;
-
-        let mut new_entries = Vec::new();
-
-        for old_entry in &self.files {
-            content
-                .read_at(old_entry.offset, old_entry.compressed_size as usize, |b| {
-                    writer.write_all(b)
-                })
-                .await??;
-
-            new_entries.push(FileGbkEntry {
-                filename: pad_filename(&encode_gbk_filename(&old_entry.original_name)?)?,
-                offset: current_offset,
-                size: old_entry.size,
-                compressed_size: old_entry.compressed_size,
-            });
-
-            current_offset += old_entry.compressed_size as u64;
-        }
-
-        let entry_table_offset = current_offset;
-        write_entry_table(&new_entries, version, config, writer)?;
-
-        let meta_header = PackageMetaHeader {
+    fn layout<'a, R: DataReader>(
+        &'a self,
+        content: &'a DataSource<R>,
+        config: &PackageConfig,
+    ) -> Result<PackageLayout<'a, R>> {
+        let files = self
+            .files
+            .iter()
+            .map(|entry| StoredFile::from_source(entry, content))
+            .collect();
+        let meta = PackageMeta {
             version: self.meta_header.version,
-            file_count: new_entries.len() as u32,
-        };
-
-        let entry_offset = entry_table_offset ^ version.entry_offset_key(config.key1);
-        let package_header = PackageHeader {
-            guard1: config.guard1,
-            version: self.meta_header.version,
-            entry_offset,
             flags: self.package_header.flags,
             description: self.package_header.description,
-            guard2: config.guard2,
-        };
-
-        package_header.save(writer, version)?;
-        meta_header.save(writer)?;
-
-        let end_offset = writer.stream_position()?;
-
-        let key_header = KeyHeader {
             key1: self.key_header.key1,
-            headers_end_offset: end_offset,
             key2: self.key_header.key2,
+            // Preserve the original format (narrow/wide) so round-trip is lossless.
             wide: self.key_header.wide,
         };
-
-        {
-            let old_position = writer.stream_position()?;
-            writer.seek(std::io::SeekFrom::Start(0))?;
-            key_header.save(writer)?;
-            writer.seek(std::io::SeekFrom::Start(old_position))?;
-        }
-
-        Ok(())
+        PackageLayout::new(files, meta, config)
     }
 
     pub async fn parse<R: DataReader>(

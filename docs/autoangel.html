@@ -8613,6 +8613,9 @@ rather than bones directly.</p>
     
             <div class="docstring"><p>Save the package to a file.</p>
 
+<p>If it is too big for one file, it continues in <code>.pkx</code>, <code>.pkx1</code>, ... next to it, like in the game.
+Existing files are replaced only after everything is written.</p>
+
 <h6 id="parameters">Parameters</h6>
 
 <ul>
@@ -8845,7 +8848,9 @@ rather than bones directly.</p>
             <div class="docstring"><p>Save the package to a file.</p>
 
 <p>This method saves the package to a file at the specified path.
-The saved package will be identical to the original when loaded back.</p>
+The saved package will be identical to the original when loaded back.
+If it is too big for one file, it continues in <code>.pkx</code>, <code>.pkx1</code>, ... next to it, like in the game.
+Existing files are replaced only after everything is written.</p>
 
 <h6 id="parameters">Parameters</h6>
 
