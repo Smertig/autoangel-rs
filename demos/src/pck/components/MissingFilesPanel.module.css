@@ -14,7 +14,7 @@
   font-weight: 600;
 }
 
-.panel summary {
+.groups summary {
   margin-top: 4px;
   cursor: pointer;
 }
@@ -27,7 +27,7 @@
 }
 
 .source {
-  color: var(--warning-text-muted);
+  opacity: 0.75;
 }
 
 .close {

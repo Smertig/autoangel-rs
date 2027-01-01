@@ -1,3 +1,4 @@
+import { copyModel } from '@shared/util/copied-model';
 import { downloadFile } from '@shared/util/download';
 import { downloadModel, packPck, packZip } from '@shared/util/download-model';
 import { EcmViewer, bridgeModelStatePorts } from '@shared/components/model-viewer';
@@ -44,4 +45,5 @@ export const ecmFormat: FormatDescriptor = {
       { label: '⬇ Download model (PCK)', onClick: () => downloadModel(ctx, '.pck', (files) => packPck(files, ctx.wasm)) },
     ];
   },
+  copy: copyModel,
 };

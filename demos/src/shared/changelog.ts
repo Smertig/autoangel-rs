@@ -30,6 +30,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     body: 'Allow it in the Agent popover: its changes are steps of the edit history, and only you can save them.',
   },
   {
+    id: '2027-01-01-copy-model',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Copy models to another client',
+    body: 'A model is pasted with its skins, textures, animations and effects, also in another tab.',
+  },
+  {
     id: '2027-01-01-escape-popover',
     date: '2027-01-01',
     scope: 'shared',

@@ -380,6 +380,15 @@
   cursor: pointer;
 }
 
+.patchChoiceAll {
+  padding: 6px 10px 0;
+}
+
+.patchKept {
+  color: var(--modified-text);
+  font-size: 12px;
+}
+
 .patchSummary {
   margin-right: auto;
   align-self: center;

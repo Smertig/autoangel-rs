@@ -7,6 +7,7 @@ import { getExtension } from '@shared/util/files';
 import { downloadFile } from '@shared/util/download';
 import type { DownloadAction, DownloadReport, FormatDescriptor, StatePorts } from '@shared/formats/types';
 import type { PackageView } from '@shared/package';
+import { CopyModelButton } from './CopyModelButton';
 import { MissingFilesPanel } from './MissingFilesPanel';
 import styles from './FilePreview.module.css';
 
@@ -113,10 +114,14 @@ export function FilePreview({
   }, [loader]);
   const format = loaded?.loader === loader ? loaded.format : null;
 
+  const context = useMemo(
+    () => ({ path, ext, pkg, wasm, onNavigateToFile }),
+    [path, ext, pkg, wasm, onNavigateToFile],
+  );
   const actions = useMemo<DownloadAction[]>(
-    () => format?.downloadActions?.({ path, ext, pkg, wasm, onNavigateToFile })
+    () => format?.downloadActions?.(context)
       ?? [{ label: '⬇ Download', onClick: () => downloadFile(path, pkg) }],
-    [format, path, ext, pkg, wasm, onNavigateToFile],
+    [format, context, path, pkg],
   );
 
   // Kept with its file: a download may finish after another one is opened.
@@ -131,6 +136,7 @@ export function FilePreview({
     <div className={styles.filePreviewWrapper}>
       <div className={styles.actionsBar}>
         <DownloadButton actions={actions} onReport={onReport} />
+        {format?.copy && <CopyModelButton key={path} copy={() => format.copy!(context)} pkg={pkg} />}
         {extraActions}
       </div>
       {report && <MissingFilesPanel report={report} pkg={pkg} onClose={() => setDownload(null)} />}
