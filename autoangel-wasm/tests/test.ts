@@ -476,6 +476,48 @@ describe("PckBuilder", () => {
     }
   });
 
+  it("save streams an opened file, waiting for each chunk", async () => {
+    using pkg = await PckPackage.openFile(new File([CONFIGS_PCK], "configs.pck"));
+    using builder = pkg.toBuilder();
+    // Incompressible and over the chunk size, so that it takes several chunks
+    const added = Uint8Array.from({ length: 5 << 20 }, (_, i) => (i * i * 31 + (i >> 7)) ^ (i >> 13));
+    builder.addFile("configs\\added.bin", added);
+
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    let writing = false;
+    await builder.save(async (part, chunk) => {
+      assert.equal(part, 0);
+      assert.equal(writing, false);
+      writing = true;
+      await new Promise((done) => setTimeout(done, 5));
+      chunks.push(chunk);
+      writing = false;
+    });
+    assert.ok(chunks.length > 1);
+
+    const saved = new File(chunks, "saved.pck");
+    assert.deepEqual([...builder.partSizes()], [saved.size]);
+    using rebuilt = await PckPackage.openFile(saved);
+    assert.deepEqual(await rebuilt.getFile("configs\\added.bin"), added);
+    for (const path of pkg.fileList()) {
+      assert.deepEqual(await rebuilt.getFile(path), await pkg.getFile(path), path);
+    }
+  });
+
+  it("save stops when a chunk is not written", async () => {
+    using builder = new PckBuilder();
+    builder.addFile("a.txt", new Uint8Array([1]));
+    let calls = 0;
+    await assert.rejects(
+      builder.save(async () => {
+        calls++;
+        throw new Error("disk is full");
+      }),
+      /disk is full/,
+    );
+    assert.equal(calls, 1);
+  });
+
   it("package remains usable after fromPackage", async () => {
     using pkg = await PckPackage.parse(CONFIGS_PCK);
     const files = pkg.fileList();

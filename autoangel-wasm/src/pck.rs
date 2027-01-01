@@ -5,11 +5,13 @@ use autoangel_core::pck::package::{
     FileEntrySummary, PackageSource, ParseOptions, ParseProgress, ParseProgressFn,
     ScanEntriesOptions,
 };
+use autoangel_core::pck::writer::PackageSink;
 use autoangel_core::util::data_source::{DataReader, DataSource, MultiReader};
 use js_sys;
 use std::sync::Arc;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
 
 /// Metadata for a single file entry in a pck package.
 #[wasm_bindgen]
@@ -373,6 +375,23 @@ enum BuilderInner {
     File(PackageBuilder<MultiReader<BufferedFileReader>>),
 }
 
+/// Passes chunks of a package to a JS callback and waits for its promise.
+struct JsSink(js_sys::Function);
+
+impl PackageSink for JsSink {
+    async fn write(&mut self, part: usize, chunk: &[u8]) -> eyre::Result<()> {
+        let chunk = js_sys::Uint8Array::from(chunk);
+        let written = async {
+            let result = self
+                .0
+                .call2(&JsValue::NULL, &(part as u32).into(), &chunk)?;
+            JsFuture::from(js_sys::Promise::resolve(&result)).await
+        };
+        written.await.map_err(|e| eyre::eyre!("{:?}", e))?;
+        Ok(())
+    }
+}
+
 /// Builder for creating or modifying pck packages.
 #[wasm_bindgen]
 pub struct PckBuilder {
@@ -431,7 +450,43 @@ impl PckBuilder {
         }
     }
 
-    /// Serialize the package to bytes.
+    /// Sizes in bytes of the files that `save` writes: `.pck`, then `.pkx`, `.pkx1`, `.pkx2`, …
+    /// if the package is too big for one file.
+    #[wasm_bindgen(js_name = "partSizes")]
+    pub fn part_sizes(&self, config: Option<PackageConfig>) -> Result<Vec<f64>, JsError> {
+        let config = config.map_or_else(Default::default, |c| c.config);
+        let sizes = match &self.inner {
+            BuilderInner::Bytes(b) => b.part_sizes(b.default_version(), &config),
+            BuilderInner::File(b) => b.part_sizes(b.default_version(), &config),
+        }
+        .map_err(|e| crate::format_error(&e))?;
+        Ok(sizes.into_iter().map(|size| size as f64).collect())
+    }
+
+    /// Write the package without assembling it in memory. `onChunk` gets every part from start to
+    /// end, one part after another: `part` is an index into `partSizes`. The next chunk comes when
+    /// the returned promise resolves; an exception or a rejection stops saving.
+    #[wasm_bindgen]
+    pub async fn save(
+        &self,
+        #[wasm_bindgen(
+            js_name = "onChunk",
+            unchecked_param_type = "(part: number, chunk: Uint8Array<ArrayBuffer>) => void | Promise<void>"
+        )]
+        on_chunk: js_sys::Function,
+        config: Option<PackageConfig>,
+    ) -> Result<(), JsError> {
+        let config = config.map_or_else(Default::default, |c| c.config);
+        let mut sink = JsSink(on_chunk);
+        match &self.inner {
+            BuilderInner::Bytes(b) => b.save_parts(&mut sink, b.default_version(), &config).await,
+            BuilderInner::File(b) => b.save_parts(&mut sink, b.default_version(), &config).await,
+        }
+        .map_err(|e| crate::format_error(&e))
+    }
+
+    /// Serialize the package to bytes. Only for packages parsed from bytes: one opened with
+    /// `PckPackage.openFile` is read asynchronously, use `save` for it.
     #[wasm_bindgen(js_name = "toBytes")]
     pub fn to_bytes(&self, config: Option<PackageConfig>) -> Result<Vec<u8>, JsError> {
         let config: package::PackageConfig = config.map_or_else(Default::default, |c| c.config);
