@@ -24,6 +24,7 @@ import {
   parseBmd,
   parseMapScene,
   replaceAnimatedModels,
+  editBuildings,
   parseMox,
   parseTerrain,
   TerrainBlocks,
@@ -1539,6 +1540,85 @@ describe("map files", () => {
     assert.deepEqual(parseMapScene(added, ecbsd).animated_models, [{ ...lion, export_id: 1 }]);
     assert.deepEqual(replaceAnimatedModels(added, []), ecwld);
     assert.throws(() => replaceAnimatedModels(ecwld, [{ ...lion, pos: [99, 0, 0] }]), /outside of the map/);
+  });
+
+  // A collision-only cube: one convex hull and no meshes.
+  const boxBmd = () => {
+    const planes = [0, 1, 2].flatMap((axis) => [-1, 1].map((sign) => {
+      const normal = [0, 0, 0];
+      normal[axis] = sign;
+      return [...words(...[...normal, 1].map(float)), 0];
+    }));
+    return new Uint8Array([
+      ...new TextEncoder().encode("MOXB"),
+      ...words(0x80000001),
+      1,
+      ...words(
+        0x10000002,
+        ...[1, 1, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0].map(float), // scale, dir, up, pos
+        0, 1, 0, // meshes, hulls, meshes of the hull
+        ...[0, 0, 0, 1, 1, 1, -1, -1, -1, 1, 1, 1].map(float), // center, half size, min, max
+        0, 6, // flags, planes
+      ),
+      ...planes.flat(),
+    ]);
+  };
+
+  it("edits buildings", () => {
+    // A map of one block, with one building or without any.
+    const ecwldWith = (refs: number[]) => {
+      const header = new Array<number>(29).fill(0);
+      const end = 164 + 4 * refs.length;
+      header.splice(0, 11, 0x45435744, 12, float(64), float(64), float(64), 1, 1, 1, 1, end, end);
+      return words(...header, 120, 0, 0, 0, 0, refs.length / 2, 0, 0, 0, 0, 0, 0, ...refs);
+    };
+    const path = new TextEncoder().encode("house.lmd");
+    const header = new Array<number>(18).fill(0);
+    header.splice(0, 2, 0x42534446, 12);
+    const ecbsd = new Uint8Array([
+      ...words(
+        ...header,
+        ...[1, 2, 3, 0, 0, 1, 0, 1, 0].map(float),
+        1, // flags: reflect without refract
+        path.length,
+      ),
+      ...path,
+    ]);
+    const ecwld = ecwldWith([7, 72]);
+
+    const [building] = parseMapScene(ecwld, ecbsd).buildings;
+    assert.deepEqual(
+      [building.export_id, building.model_path, building.reflect, building.refract],
+      [7, "house.bmd", true, false],
+    );
+    assert.deepEqual(editBuildings(ecwld, ecbsd, []), { ecwld, ecbsd, bmds: [] });
+    const deleted = editBuildings(ecwld, ecbsd, [{ type: "delete", export_id: 7 }]);
+    assert.deepEqual(deleted.ecwld, ecwldWith([]));
+    assert.deepEqual(parseMapScene(deleted.ecwld, deleted.ecbsd).buildings, []);
+
+    const added = editBuildings(deleted.ecwld, deleted.ecbsd, [
+      { type: "add", path: "new.bmd", bmd: boxBmd(), pos: [4, 5, 6], reflect: false, refract: true },
+    ]);
+    assert.ok(added.ecwld instanceof Uint8Array && added.ecbsd instanceof Uint8Array);
+    const [model] = added.bmds;
+    assert.deepEqual([model.path, model.is_new], ["new.bmd", true]);
+    assert.ok(model.data instanceof Uint8Array);
+    assert.deepEqual(parseBmd(model.data).pos, [4, 5, 6]);
+    const [placed] = parseMapScene(added.ecwld, added.ecbsd).buildings;
+    assert.deepEqual(
+      [placed.export_id, placed.model_path, placed.pos, placed.reflect, placed.refract],
+      [model.export_id, "new.bmd", [4, 5, 6], false, true],
+    );
+
+    const bmd = new Uint8Array();
+    assert.throws(() => editBuildings(ecwld, ecbsd, [{ type: "delete", export_id: 8 }]), /8/);
+    assert.throws(() => editBuildings(ecwld, ecbsd, [{ type: "move", export_id: 8, bmd, pos: [0, 0, 0] }]));
+    assert.throws(() => editBuildings(ecwld, ecbsd, [
+      { type: "add", path: "new.bmd", bmd, pos: [0, 0, 0], reflect: false, refract: false },
+    ]));
+    // @ts-expect-error unknown kind of change
+    assert.throws(() => editBuildings(ecwld, ecbsd, [{ type: "turn", export_id: 7 }]));
+    assert.throws(() => editBuildings(words(0, 1), ecbsd, []), /ecwld/);
   });
 
   it("rejects files of other formats", () => {

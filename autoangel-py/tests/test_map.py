@@ -1,0 +1,62 @@
+import struct
+
+import pytest
+
+import autoangel
+
+
+def words(*values):
+    """Integers and floats as 32-bit little-endian words."""
+    return b"".join(struct.pack("<f" if isinstance(v, float) else "<I", v) for v in values)
+
+
+def map_files(with_building):
+    """A map of one block, with one building or without any."""
+    refs = words(7, 72) if with_building else b""
+    end = 164 + len(refs)
+    header = words(0x45435744, 12, 64.0, 64.0, 64.0, 1, 1, 1, 1, end, end)
+    ecwld = header.ljust(116, b"\0") + words(120, 0, 0, 0, 0, int(with_building), 0, 0, 0, 0, 0, 0) + refs
+    path = b"house.lmd"
+    ecbsd = words(0x42534446, 12).ljust(72, b"\0")
+    ecbsd += words(1.0, 2.0, 3.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0) + bytes([1, 0, 0, 0]) + words(len(path)) + path
+    return ecwld, ecbsd
+
+
+def test_read_buildings():
+    [building] = autoangel.read_buildings(*map_files(True))
+    assert (building.export_id, building.model_path) == (7, "house.bmd")
+    assert list(building.pos) == [1.0, 2.0, 3.0]
+    assert (building.reflect, building.refract) == (True, False)
+
+
+def test_edit_without_edits_returns_the_files():
+    ecwld, ecbsd = map_files(True)
+    result = autoangel.edit_buildings(ecwld, ecbsd, [])
+    assert (result.ecwld, result.ecbsd, result.bmds) == (ecwld, ecbsd, [])
+
+
+def test_delete_building():
+    result = autoangel.edit_buildings(*map_files(True), [autoangel.DeleteBuilding(7)])
+    assert result.ecwld == map_files(False)[0]
+    assert autoangel.read_buildings(result.ecwld, result.ecbsd) == []
+    assert result.bmds == []
+
+
+def test_edit_errors():
+    ecwld, ecbsd = map_files(True)
+    orientation = autoangel.BuildingOrientation((0, 0, 1), (0, 1, 0))
+    for edit in [
+        autoangel.DeleteBuilding(8),
+        autoangel.MoveBuilding(8, b"", pos=(0, 0, 0)),
+        autoangel.MoveBuilding(7, b"", orientation=orientation, new_path="new.bmd"),
+        autoangel.AddBuilding("new.bmd", b"", (0, 0, 0), reflect=False, refract=False),
+    ]:
+        with pytest.raises(Exception):
+            autoangel.edit_buildings(ecwld, ecbsd, [edit])
+
+    with pytest.raises(TypeError):
+        autoangel.edit_buildings(ecwld, ecbsd, [7])
+    with pytest.raises(Exception, match="ecwld"):
+        autoangel.edit_buildings(b"\0" * 200, ecbsd, [])
+    with pytest.raises(Exception):
+        autoangel.read_buildings(ecwld, ecbsd[:80])

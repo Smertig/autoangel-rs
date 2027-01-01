@@ -737,6 +737,151 @@ def read_patch_bytes(content: bytes) -> Patch:
     ...
 
 
+# --- Map buildings ---
+
+
+@final
+class Building:
+    """
+    A building placed on a map, read by ``read_buildings``.
+    """
+    export_id: int
+    """Unique among all objects of the map."""
+    pos: Tuple[float, float, float]
+    model_path: str
+    """``.bmd`` path relative to the map's folder in ``LitModels``."""
+    reflect: bool
+    refract: bool
+
+
+@final
+class BuildingOrientation:
+    """
+    Where the Z and Y axes of a building point.
+    """
+
+    def __new__(cls, dir: Tuple[float, float, float], up: Tuple[float, float, float]) -> "BuildingOrientation":
+        """Create an orientation from the forward and up vectors."""
+        ...
+
+
+@final
+class AddBuilding:
+    """
+    A new building for ``edit_buildings``.
+    """
+
+    def __new__(
+        cls,
+        path: str,
+        bmd: bytes,
+        pos: Tuple[float, float, float],
+        orientation: Optional[BuildingOrientation] = None,
+        *,
+        reflect: bool,
+        refract: bool,
+    ) -> "AddBuilding":
+        """
+        :param path: Path of the new ``.bmd``, relative to the map's folder in ``LitModels``.
+        :param bmd: Content of the ``.bmd`` to copy the model from.
+        :param pos: Position of the building.
+        :param orientation: Directions of the building, ``None`` to keep those of ``bmd``.
+        """
+        ...
+
+
+@final
+class MoveBuilding:
+    """
+    A change of the place of a building for ``edit_buildings``.
+    """
+
+    def __new__(
+        cls,
+        export_id: int,
+        bmd: bytes,
+        pos: Optional[Tuple[float, float, float]] = None,
+        orientation: Optional[BuildingOrientation] = None,
+        new_path: Optional[str] = None,
+    ) -> "MoveBuilding":
+        """
+        At least one of ``pos`` and ``orientation`` is needed.
+
+        :param export_id: ID of the building.
+        :param bmd: Content of its current ``.bmd``.
+        :param pos: New position, ``None`` to keep the current one.
+        :param orientation: New directions, ``None`` to keep the current ones.
+        :param new_path: Path of a new ``.bmd``. Without it a building that shares
+            its ``.bmd`` with others gets a new path chosen by the library.
+        """
+        ...
+
+
+@final
+class DeleteBuilding:
+    """
+    A removal of a building for ``edit_buildings``.
+    """
+
+    def __new__(cls, export_id: int) -> "DeleteBuilding":
+        """Create a removal for the building with the given export ID."""
+        ...
+
+
+@final
+class EditedBmd:
+    """
+    A ``.bmd`` file that ``edit_buildings`` made.
+    """
+    export_id: int
+    path: str
+    """Path relative to the map's folder in ``LitModels``."""
+    data: bytes
+    is_new: bool
+    """
+    The path is new to the map. Check that the archive has no such file yet,
+    and if it does, repeat the edit with another ``new_path``.
+    """
+
+
+@final
+class BuildingEditResult:
+    """
+    Files made by ``edit_buildings``.
+    """
+    ecwld: bytes
+    ecbsd: bytes
+    bmds: List[EditedBmd]
+
+
+def read_buildings(ecwld: bytes, ecbsd: bytes) -> List[Building]:
+    """
+    Read the buildings of a map.
+
+    :param ecwld: Content of the ``.ecwld`` file.
+    :param ecbsd: Content of the ``.ecbsd`` file.
+    :raises Exception: If a file is damaged.
+    """
+    ...
+
+
+def edit_buildings(
+    ecwld: bytes,
+    ecbsd: bytes,
+    edits: List[Union[AddBuilding, MoveBuilding, DeleteBuilding]],
+) -> BuildingEditResult:
+    """
+    Add, move and delete buildings of a map. Existing buildings keep their IDs.
+    Without edits the files are only checked and returned as they are.
+
+    :param ecwld: Content of the ``.ecwld`` file.
+    :param ecbsd: Content of the ``.ecbsd`` file.
+    :param edits: Changes to make.
+    :raises Exception: If a file is damaged or an edit cannot be made.
+    """
+    ...
+
+
 # --- Model types ---
 
 

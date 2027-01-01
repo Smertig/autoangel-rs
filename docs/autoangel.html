@@ -29,6 +29,15 @@
             <h2>API Documentation</h2>
                 <ul class="memberlist">
             <li>
+                    <a class="class" href="#AddBuilding">AddBuilding</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="function" href="#AddBuilding.__init__">AddBuilding</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
                     <a class="class" href="#Animation">Animation</a>
                             <ul class="memberlist">
                         <li>
@@ -104,6 +113,51 @@
 
             </li>
             <li>
+                    <a class="class" href="#Building">Building</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#Building.export_id">export_id</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#Building.model_path">model_path</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#Building.pos">pos</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#Building.reflect">reflect</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#Building.refract">refract</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#BuildingEditResult">BuildingEditResult</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#BuildingEditResult.bmds">bmds</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#BuildingEditResult.ecbsd">ecbsd</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#BuildingEditResult.ecwld">ecwld</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#BuildingOrientation">BuildingOrientation</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="function" href="#BuildingOrientation.__init__">BuildingOrientation</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
                     <a class="class" href="#ChildModel">ChildModel</a>
                             <ul class="memberlist">
                         <li>
@@ -117,6 +171,15 @@
                         </li>
                         <li>
                                 <a class="variable" href="#ChildModel.path">path</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#DeleteBuilding">DeleteBuilding</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="function" href="#DeleteBuilding.__init__">DeleteBuilding</a>
                         </li>
                 </ul>
 
@@ -267,6 +330,24 @@
                         </li>
                         <li>
                                 <a class="variable" href="#EcmModel.version">version</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#EditedBmd">EditedBmd</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#EditedBmd.data">data</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#EditedBmd.export_id">export_id</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#EditedBmd.is_new">is_new</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#EditedBmd.path">path</a>
                         </li>
                 </ul>
 
@@ -1619,6 +1700,15 @@
 
             </li>
             <li>
+                    <a class="class" href="#MoveBuilding">MoveBuilding</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="function" href="#MoveBuilding.__init__">MoveBuilding</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
                     <a class="class" href="#NoiseCtrl">NoiseCtrl</a>
                             <ul class="memberlist">
                         <li>
@@ -2030,7 +2120,13 @@
 
             </li>
             <li>
+                    <a class="function" href="#edit_buildings">edit_buildings</a>
+            </li>
+            <li>
                     <a class="function" href="#read_animation">read_animation</a>
+            </li>
+            <li>
+                    <a class="function" href="#read_buildings">read_buildings</a>
             </li>
             <li>
                     <a class="function" href="#read_ecm">read_ecm</a>
@@ -2207,6 +2303,42 @@ This should work for you, if you don't use exotic game version (otherwise, you s
 
 
             </section>
+                <section id="AddBuilding">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">AddBuilding</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#AddBuilding"></a>
+    
+            <div class="docstring"><p>A new building for <code><a href="#edit_buildings">edit_buildings</a></code>.</p>
+</div>
+
+
+                            <div id="AddBuilding.__init__" class="classattr">
+                                <div class="attr function">
+            
+        <span class="name">AddBuilding</span><span class="signature pdoc-code multiline">(<span class="param">	<span class="n">path</span><span class="p">:</span> <span class="nb">str</span>,</span><span class="param">	<span class="n">bmd</span><span class="p">:</span> <span class="nb">bytes</span>,</span><span class="param">	<span class="n">pos</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span>,</span><span class="param">	<span class="n">orientation</span><span class="p">:</span> <span class="n"><a href="#BuildingOrientation">BuildingOrientation</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>,</span><span class="param">	<span class="o">*</span>,</span><span class="param">	<span class="n">reflect</span><span class="p">:</span> <span class="nb">bool</span>,</span><span class="param">	<span class="n">refract</span><span class="p">:</span> <span class="nb">bool</span></span>)</span>
+
+        
+    </div>
+    <a class="headerlink" href="#AddBuilding.__init__"></a>
+    
+            <div class="docstring"><h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>path</strong>:  Path of the new <code>.bmd</code>, relative to the map's folder in <code>LitModels</code>.</li>
+<li><strong>bmd</strong>:  Content of the <code>.bmd</code> to copy the model from.</li>
+<li><strong>pos</strong>:  Position of the building.</li>
+<li><strong>orientation</strong>:  Directions of the building, <code>None</code> to keep those of <code>bmd</code>.</li>
+</ul>
+</div>
+
+
+                            </div>
+                </section>
                 <section id="Animation">
                     <div class="attr class">
             
@@ -2478,6 +2610,161 @@ and <code><a href="#BoneScaleEntry.scale_type">scale_type</a></code> is <code>No
 
                             </div>
                 </section>
+                <section id="Building">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">Building</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#Building"></a>
+    
+            <div class="docstring"><p>A building placed on a map, read by <code><a href="#read_buildings">read_buildings</a></code>.</p>
+</div>
+
+
+                            <div id="Building.export_id" class="classattr">
+                                <div class="attr variable">
+            <span class="name">export_id</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#Building.export_id"></a>
+    
+            <div class="docstring"><p>Unique among all objects of the map.</p>
+</div>
+
+
+                            </div>
+                            <div id="Building.model_path" class="classattr">
+                                <div class="attr variable">
+            <span class="name">model_path</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#Building.model_path"></a>
+    
+            <div class="docstring"><p><code>.bmd</code> path relative to the map's folder in <code>LitModels</code>.</p>
+</div>
+
+
+                            </div>
+                            <div id="Building.pos" class="classattr">
+                                <div class="attr variable">
+            <span class="name">pos</span><span class="annotation">: Tuple[float, float, float]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#Building.pos"></a>
+    
+            <div class="docstring"><p>Position in the map record. The game draws the building at its <code>.bmd</code> position.</p>
+</div>
+
+
+                            </div>
+                            <div id="Building.reflect" class="classattr">
+                                <div class="attr variable">
+            <span class="name">reflect</span><span class="annotation">: bool</span>
+
+        
+    </div>
+    <a class="headerlink" href="#Building.reflect"></a>
+    
+    
+
+                            </div>
+                            <div id="Building.refract" class="classattr">
+                                <div class="attr variable">
+            <span class="name">refract</span><span class="annotation">: bool</span>
+
+        
+    </div>
+    <a class="headerlink" href="#Building.refract"></a>
+    
+    
+
+                            </div>
+                </section>
+                <section id="BuildingEditResult">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">BuildingEditResult</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#BuildingEditResult"></a>
+    
+            <div class="docstring"><p>Files made by <code><a href="#edit_buildings">edit_buildings</a></code>.</p>
+</div>
+
+
+                            <div id="BuildingEditResult.bmds" class="classattr">
+                                <div class="attr variable">
+            <span class="name">bmds</span><span class="annotation">: List[<a href="#EditedBmd">EditedBmd</a>]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#BuildingEditResult.bmds"></a>
+    
+            <div class="docstring"><p>Models to write with the two scene files, in edit order.</p>
+</div>
+
+
+                            </div>
+                            <div id="BuildingEditResult.ecbsd" class="classattr">
+                                <div class="attr variable">
+            <span class="name">ecbsd</span><span class="annotation">: bytes</span>
+
+        
+    </div>
+    <a class="headerlink" href="#BuildingEditResult.ecbsd"></a>
+    
+    
+
+                            </div>
+                            <div id="BuildingEditResult.ecwld" class="classattr">
+                                <div class="attr variable">
+            <span class="name">ecwld</span><span class="annotation">: bytes</span>
+
+        
+    </div>
+    <a class="headerlink" href="#BuildingEditResult.ecwld"></a>
+    
+    
+
+                            </div>
+                </section>
+                <section id="BuildingOrientation">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">BuildingOrientation</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#BuildingOrientation"></a>
+    
+            <div class="docstring"><p>Where the Z and Y axes of a building point.</p>
+</div>
+
+
+                            <div id="BuildingOrientation.__init__" class="classattr">
+                                <div class="attr function">
+            
+        <span class="name">BuildingOrientation</span><span class="signature pdoc-code condensed">(<span class="param"><span class="nb">dir</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span>, </span><span class="param"><span class="n">up</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span></span>)</span>
+
+        
+    </div>
+    <a class="headerlink" href="#BuildingOrientation.__init__"></a>
+    
+            <div class="docstring"><p>Create an orientation from the forward and up vectors.</p>
+</div>
+
+
+                            </div>
+                </section>
                 <section id="ChildModel">
                     <div class="attr class">
             
@@ -2540,6 +2827,35 @@ and <code><a href="#BoneScaleEntry.scale_type">scale_type</a></code> is <code>No
     <a class="headerlink" href="#ChildModel.path"></a>
     
             <div class="docstring"><p>Engine-relative path to the child ECM.</p>
+</div>
+
+
+                            </div>
+                </section>
+                <section id="DeleteBuilding">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">DeleteBuilding</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#DeleteBuilding"></a>
+    
+            <div class="docstring"><p>A removal of a building for <code><a href="#edit_buildings">edit_buildings</a></code>.</p>
+</div>
+
+
+                            <div id="DeleteBuilding.__init__" class="classattr">
+                                <div class="attr function">
+            
+        <span class="name">DeleteBuilding</span><span class="signature pdoc-code condensed">(<span class="param"><span class="n">export_id</span><span class="p">:</span> <span class="nb">int</span></span>)</span>
+
+        
+    </div>
+    <a class="headerlink" href="#DeleteBuilding.__init__"></a>
+    
+            <div class="docstring"><p>Create a removal for the building with the given export ID.</p>
 </div>
 
 
@@ -3177,6 +3493,70 @@ and <code><a href="#BoneScaleEntry.scale_type">scale_type</a></code> is <code>No
     <a class="headerlink" href="#EcmModel.version"></a>
     
     
+
+                            </div>
+                </section>
+                <section id="EditedBmd">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">EditedBmd</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#EditedBmd"></a>
+    
+            <div class="docstring"><p>A <code>.bmd</code> file that <code><a href="#edit_buildings">edit_buildings</a></code> made.</p>
+</div>
+
+
+                            <div id="EditedBmd.data" class="classattr">
+                                <div class="attr variable">
+            <span class="name">data</span><span class="annotation">: bytes</span>
+
+        
+    </div>
+    <a class="headerlink" href="#EditedBmd.data"></a>
+    
+    
+
+                            </div>
+                            <div id="EditedBmd.export_id" class="classattr">
+                                <div class="attr variable">
+            <span class="name">export_id</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#EditedBmd.export_id"></a>
+    
+    
+
+                            </div>
+                            <div id="EditedBmd.is_new" class="classattr">
+                                <div class="attr variable">
+            <span class="name">is_new</span><span class="annotation">: bool</span>
+
+        
+    </div>
+    <a class="headerlink" href="#EditedBmd.is_new"></a>
+    
+            <div class="docstring"><p>The path is new to the map. Check that the archive has no such file yet,
+and if it does, repeat the edit with another <code>new_path</code>.</p>
+</div>
+
+
+                            </div>
+                            <div id="EditedBmd.path" class="classattr">
+                                <div class="attr variable">
+            <span class="name">path</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#EditedBmd.path"></a>
+    
+            <div class="docstring"><p>Path relative to the map's folder in <code>LitModels</code>.</p>
+</div>
+
 
                             </div>
                 </section>
@@ -8672,6 +9052,46 @@ rather than bones directly.</p>
 
                             </div>
                 </section>
+                <section id="MoveBuilding">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">MoveBuilding</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#MoveBuilding"></a>
+    
+            <div class="docstring"><p>A change of the place of a building for <code><a href="#edit_buildings">edit_buildings</a></code>.</p>
+</div>
+
+
+                            <div id="MoveBuilding.__init__" class="classattr">
+                                <div class="attr function">
+            
+        <span class="name">MoveBuilding</span><span class="signature pdoc-code multiline">(<span class="param">	<span class="n">export_id</span><span class="p">:</span> <span class="nb">int</span>,</span><span class="param">	<span class="n">bmd</span><span class="p">:</span> <span class="nb">bytes</span>,</span><span class="param">	<span class="n">pos</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>,</span><span class="param">	<span class="n">orientation</span><span class="p">:</span> <span class="n"><a href="#BuildingOrientation">BuildingOrientation</a></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>,</span><span class="param">	<span class="n">new_path</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></span>)</span>
+
+        
+    </div>
+    <a class="headerlink" href="#MoveBuilding.__init__"></a>
+    
+            <div class="docstring"><p>At least one of <code>pos</code> and <code>orientation</code> is needed.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>export_id</strong>:  ID of the building.</li>
+<li><strong>bmd</strong>:  Content of its current <code>.bmd</code>.</li>
+<li><strong>pos</strong>:  New position, <code>None</code> to keep the current one.</li>
+<li><strong>orientation</strong>:  New directions, <code>None</code> to keep the current ones.</li>
+<li><strong>new_path</strong>:  Path of a new <code>.bmd</code>. Without it a building that shares
+its <code>.bmd</code> with others gets a new path chosen by the library.</li>
+</ul>
+</div>
+
+
+                            </div>
+                </section>
                 <section id="NoiseCtrl">
                     <div class="attr class">
             
@@ -10441,6 +10861,36 @@ Read from file for version &gt;= 8; <code>None</code> for older versions.</p>
 
                             </div>
                 </section>
+                <section id="edit_buildings">
+                    <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">edit_buildings</span><span class="signature pdoc-code multiline">(<span class="param">	<span class="n">ecwld</span><span class="p">:</span> <span class="nb">bytes</span>,</span><span class="param">	<span class="n">ecbsd</span><span class="p">:</span> <span class="nb">bytes</span>,</span><span class="param">	<span class="n">edits</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n"><a href="#AddBuilding">AddBuilding</a></span> <span class="o">|</span> <span class="n"><a href="#MoveBuilding">MoveBuilding</a></span> <span class="o">|</span> <span class="n"><a href="#DeleteBuilding">DeleteBuilding</a></span><span class="p">]</span></span><span class="return-annotation">) -> <span class="n"><a href="#BuildingEditResult">BuildingEditResult</a></span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#edit_buildings"></a>
+    
+            <div class="docstring"><p>Add, move and delete buildings of a map. Existing buildings keep their IDs.
+Without edits the files are only checked and returned as they are.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>ecwld</strong>:  Content of the <code>.ecwld</code> file.</li>
+<li><strong>ecbsd</strong>:  Content of the <code>.ecbsd</code> file.</li>
+<li><strong>edits</strong>:  Changes to make.</li>
+</ul>
+
+<h6 id="raises">Raises</h6>
+
+<ul>
+<li><strong>Exception</strong>:  If a file is damaged or an edit cannot be made.</li>
+</ul>
+</div>
+
+
+                </section>
                 <section id="read_animation">
                     <div class="attr function">
             
@@ -10469,6 +10919,34 @@ Read from file for version &gt;= 8; <code>None</code> for older versions.</p>
 
 <ul>
 <li><strong>ValueError</strong>:  If the data is not a valid STCK file.</li>
+</ul>
+</div>
+
+
+                </section>
+                <section id="read_buildings">
+                    <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">read_buildings</span><span class="signature pdoc-code condensed">(<span class="param"><span class="n">ecwld</span><span class="p">:</span> <span class="nb">bytes</span>, </span><span class="param"><span class="n">ecbsd</span><span class="p">:</span> <span class="nb">bytes</span></span><span class="return-annotation">) -> <span class="n">List</span><span class="p">[</span><span class="n"><a href="#Building">Building</a></span><span class="p">]</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#read_buildings"></a>
+    
+            <div class="docstring"><p>Read the buildings of a map.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>ecwld</strong>:  Content of the <code>.ecwld</code> file.</li>
+<li><strong>ecbsd</strong>:  Content of the <code>.ecbsd</code> file.</li>
+</ul>
+
+<h6 id="raises">Raises</h6>
+
+<ul>
+<li><strong>Exception</strong>:  If a file is damaged.</li>
 </ul>
 </div>
 
