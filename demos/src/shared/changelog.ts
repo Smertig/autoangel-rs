@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-tree-reveal',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'The file tree opens at the current file again',
+    body: 'Following a link, the history or an agent to a file in a nested folder expands all its folders.',
+  },
+  {
     id: '2027-01-01-pck-newer-ecm-skins',
     date: '2027-01-01',
     scope: 'pck',

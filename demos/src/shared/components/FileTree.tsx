@@ -91,11 +91,11 @@ export function collectSingleChildPaths(
     const skip = isRoot && opts.suppressRoot;
     if (!skip && node.files.length === 0 && node.children.size === 1) {
       const [[childName]] = node.children;
-      const childPath = path ? `${path}\\${childName}` : childName;
+      const childPath = path ? `${path}/${childName}` : childName;
       out.push(childPath);
     }
     for (const [name, child] of node.children) {
-      const childPath = path ? `${path}\\${name}` : name;
+      const childPath = path ? `${path}/${name}` : name;
       walk(child, childPath);
     }
   }
@@ -155,7 +155,7 @@ function collectMatchingWithFolders(
     }
   }
   for (const [name, child] of node.children) {
-    const childPath = currentPath ? `${currentPath}\\${name}` : name;
+    const childPath = currentPath ? `${currentPath}/${name}` : name;
     const childVisible = collectMatchingWithFolders(child, filterLower, childPath, visibleSet, visibleFolderPaths);
     if (childVisible) {
       visibleFolderPaths.add(childPath);
@@ -342,7 +342,7 @@ function TreeNodeContents({
 }: TreeNodeContentsProps) {
   const visibleFolders = visibleFolderPaths
     ? node.sortedChildren.filter(([name]) => {
-        const childPath = folderPath ? `${folderPath}\\${name}` : name;
+        const childPath = folderPath ? `${folderPath}/${name}` : name;
         return visibleFolderPaths.has(childPath);
       })
     : node.sortedChildren;
@@ -354,7 +354,7 @@ function TreeNodeContents({
   return (
     <>
       {visibleFolders.map(([name, child]) => {
-        const childPath = folderPath ? `${folderPath}\\${name}` : name;
+        const childPath = folderPath ? `${folderPath}/${name}` : name;
         return (
           <TreeFolder
             key={childPath}
