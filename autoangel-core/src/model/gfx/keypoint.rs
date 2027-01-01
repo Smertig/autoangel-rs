@@ -420,6 +420,9 @@ fn parse_controller(r: &mut Lines<'_>, version: u32) -> Result<KpController> {
         110 => parse_ctrl_curve_move_body(r, version)?,
         111 => parse_ctrl_scale_trans_body(r)?,
         112 => parse_ctrl_noise_base_body(r)?,
+        _ if r.collects_hidden() && ctrl_type != 113 => {
+            eyre::bail!("Unknown controller type {ctrl_type}")
+        }
         _ => KpCtrlBody::Unknown {
             ctrl_type,
             raw_lines: collect_unknown_ctrl_tail(r)?,

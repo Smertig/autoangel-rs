@@ -1,5 +1,5 @@
 use crate::model::bindable;
-use crate::model::text_reader::{LineValue, Lines};
+use crate::model::text_reader::{HiddenLine, LineValue, Lines};
 use eyre::{Result, eyre};
 use macro_rules_attribute::apply;
 
@@ -49,14 +49,19 @@ pub struct GfxHlslParamKey {
     pub value: f32,
 }
 
+/// The oldest version where we have seen the block.
+pub(super) const HLSL_SINCE: u32 = 111;
+
 /// Read the HLSL block of an element header. `None` if no shader is set there.
-pub(super) fn parse_hlsl_shader(r: &mut Lines<'_>) -> Result<Option<GfxHlslShader>> {
-    while matches!(
-        r.peek_key(),
-        Some("CanDoFadeOut" | "SoftEdge" | "UseInnerLight")
-    ) {
-        r.next_line()?;
-    }
+pub(super) fn parse_hlsl_shader(
+    r: &mut Lines<'_>,
+    hidden: &mut Vec<HiddenLine>,
+) -> Result<Option<GfxHlslShader>> {
+    r.skip_if_present(92, "CanDoFadeOut", "1", hidden)?;
+    r.skip_if_present(HLSL_SINCE, "SoftEdge", "0", hidden)?;
+    // The oldest version with it among the files that we have seen.
+    r.skip_if_present(119, "UseInnerLight", "0", hidden)?;
+    let start = r.position();
     // Leave unknown versions to `skip_to_body_start`, so the rest of the file
     // still opens.
     if r.peek_key() != Some("gfxEleHLSLInfo version")
@@ -82,6 +87,7 @@ pub(super) fn parse_hlsl_shader(r: &mut Lines<'_>) -> Result<Option<GfxHlslShade
     let params = parse_params(r)?;
     // A second track of the same layout, empty in every file we have seen.
     parse_params(r)?;
+    r.hide_from(start, HLSL_SINCE, None, hidden);
 
     if path.is_empty() {
         return Ok(None);
@@ -180,7 +186,7 @@ Width: 1.0";
     #[test]
     fn parse_shader() {
         let mut r = Lines::new(SHADER);
-        let shader = parse_hlsl_shader(&mut r).unwrap().unwrap();
+        let shader = parse_hlsl_shader(&mut r, &mut vec![]).unwrap().unwrap();
         assert_eq!(r.peek_key(), Some("Width"));
         assert_eq!(shader.path, "shaders\\2.2\\hlsl\\gfx2\\a.hlsl");
         assert_eq!(shader.textures[0].sampler, "sBase");
@@ -206,7 +212,11 @@ Width: 1.0";
             "Width: 1.0".to_string(),
             SHADER.replace("HLPixelShader version: 2", "HLPixelShader version: 3"),
         ] {
-            assert!(parse_hlsl_shader(&mut Lines::new(&text)).unwrap().is_none());
+            assert!(
+                parse_hlsl_shader(&mut Lines::new(&text), &mut vec![])
+                    .unwrap()
+                    .is_none()
+            );
         }
     }
 }
