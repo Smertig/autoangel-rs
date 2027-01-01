@@ -8,6 +8,7 @@ import type { PreloadedTexture } from './types';
 import type { GfxElement } from '../gfx/types';
 import type { AutoangelModule } from '../../../types/autoangel';
 import type { PackageView } from '@shared/package';
+import { walkGraph } from '@shared/util/walk-graph';
 
 export interface GfxLike { elements: any[] }
 
@@ -43,29 +44,23 @@ export async function preloadGfxGraph(opts: PreloadOpts): Promise<PreloadResult>
     opts.pkg.resolveEngine(p, ENGINE_PATH_PREFIXES.gfx);
 
   const preloadedGfx = new Map<string, GfxLike>();
-  const seen = new Set<string>();
-  let pending: string[] = [];
-  const enqueue = (p: string | null) => {
-    if (p && !seen.has(p)) { seen.add(p); pending.push(p); }
-  };
-  for (const seed of opts.seeds) enqueue(seed);
-
-  while (pending.length > 0) {
-    const batch = pending; pending = [];
-    const loaded = await Promise.all(batch.map(async (path) => {
-      const gfx = await loader.load(path);
-      return { path, gfx: gfx ? (gfx as GfxLike) : null };
-    }));
+  await walkGraph(opts.seeds, async (paths) => {
+    const nested: string[] = [];
+    const loaded = await Promise.all(paths.map(async (path) => ({
+      path, gfx: (await loader.load(path)) as GfxLike | null,
+    })));
     for (const { path, gfx } of loaded) {
       if (!gfx) continue;
       preloadedGfx.set(path, gfx);
       for (const el of gfx.elements ?? []) {
         if (el?.body?.kind === 'container' && el.body.gfx_path) {
-          enqueue(resolveGfxPath(el.body.gfx_path));
+          const resolved = resolveGfxPath(el.body.gfx_path);
+          if (resolved) nested.push(resolved);
         }
       }
     }
-  }
+    return nested;
+  });
 
   const texPaths = new Set<string>();
   /** Actions to load by model path. */

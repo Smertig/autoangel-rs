@@ -1,8 +1,9 @@
+import type { EcmEvent } from 'autoangel';
 import type { AutoangelModule } from '../../../types/autoangel';
 import type { RefExtractor } from '../../../pck/index/extractors';
 import type { RawRef } from '../../../pck/index/types';
 import { ENGINE_PATH_PREFIXES, withEnginePrefixes } from '../../components/gfx/util/resolveEnginePath';
-import { resolvePath } from '../../util/model-dependencies';
+import { resolvePath, skinCandidates } from '../../util/model-dependencies';
 
 // Mirror of EcmEvent.event_type values used by the model viewer's
 // `buildAnimEventMap` (see gfx-runtime/event-map.ts). Kept local
@@ -11,10 +12,10 @@ const EVENT_GFX = 100;
 const EVENT_SOUND = 101;
 
 /** Extracts the direct refs of an ECM: the linked SMD, additional SKI
- *  skins, child ECMs, plus per-event GFX/sound paths from combined
- *  actions (timeline events on animations). Recursion is handled by the
- *  indexer — each child ECM and each emitted GFX is indexed independently
- *  when its file is reached. */
+ *  skins, child ECMs, plus the GFX/sound paths of persistent events
+ *  and of combined actions (timeline events on animations). Recursion is
+ *  handled by the indexer — each child ECM and each emitted GFX is indexed
+ *  independently when its file is reached. */
 export const ecmExtractor: RefExtractor = {
   name: 'ecm',
   ext: '.ecm',
@@ -36,7 +37,7 @@ export const ecmExtractor: RefExtractor = {
       refs.push({
         kind: 'additional-skin',
         raw: sp,
-        candidates: [resolvePath(sp, sourcePath)],
+        candidates: skinCandidates(resolvePath(sp, sourcePath)),
       });
     }
 
@@ -50,25 +51,22 @@ export const ecmExtractor: RefExtractor = {
       });
     }
 
+    const addEvent = (ev: EcmEvent | undefined) => {
+      if (!ev?.fx_file_path) return;
+      const kind = ev.event_type === EVENT_GFX ? 'gfx' : ev.event_type === EVENT_SOUND ? 'sound' : null;
+      if (!kind) return;
+      refs.push({
+        kind,
+        raw: ev.fx_file_path,
+        candidates: withEnginePrefixes(ev.fx_file_path, ENGINE_PATH_PREFIXES[kind]),
+      });
+    };
+    for (let i = 0; i < ecm.coGfxCount; i++) addEvent(ecm.getCoGfx(i));
     const actionCount = ecm.combineActionCount ?? 0;
     for (let i = 0; i < actionCount; i++) {
       const eventCount = ecm.combineActionEventCount(i);
       for (let e = 0; e < eventCount; e++) {
-        const ev = ecm.getEvent(i, e);
-        if (!ev || !ev.fx_file_path) continue;
-        if (ev.event_type === EVENT_GFX) {
-          refs.push({
-            kind: 'gfx',
-            raw: ev.fx_file_path,
-            candidates: withEnginePrefixes(ev.fx_file_path, ENGINE_PATH_PREFIXES.gfx),
-          });
-        } else if (ev.event_type === EVENT_SOUND) {
-          refs.push({
-            kind: 'sound',
-            raw: ev.fx_file_path,
-            candidates: withEnginePrefixes(ev.fx_file_path, ENGINE_PATH_PREFIXES.sound),
-          });
-        }
+        addEvent(ecm.getEvent(i, e));
       }
     }
 

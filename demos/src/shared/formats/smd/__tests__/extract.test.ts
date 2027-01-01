@@ -5,12 +5,14 @@ function makeWasm(parsed: {
   skeletonPath?: string;
   skinPaths?: string[];
   tcksDir?: string;
+  tckFiles?: Array<string | undefined>;
 }): any {
   return {
     parseSmd: (_: Uint8Array) => ({
       skeleton_path: parsed.skeletonPath ?? '',
       skin_paths: parsed.skinPaths ?? [],
       tcks_dir: parsed.tcksDir,
+      actions: (parsed.tckFiles ?? []).map((tck_file) => ({ tck_file })),
     }),
   };
 }
@@ -68,6 +70,23 @@ describe('smdExtractor', () => {
     const wasm = makeWasm({ skeletonPath: 'a.bon' });
     const refs = smdExtractor.extract(new Uint8Array(0), 'a.smd', wasm);
     expect(refs.find((r) => r.kind === 'animation')).toBeUndefined();
+  });
+
+  it.each([
+    ['the directory of the SMD', 'Tcks_x', 'models/foo/tcks_x/站立.stck'],
+    ['the default directory', undefined, 'models/foo/tcks_bar/站立.stck'],
+  ])('looks for the files of actions in %s', (_, tcksDir, expected) => {
+    const wasm = makeWasm({ tcksDir, tckFiles: ['站立.stck', undefined] });
+    const refs = smdExtractor.extract(new Uint8Array(0), 'models/foo/Bar.smd', wasm);
+    expect(refs.filter((r) => r.candidates.length > 0)).toEqual([
+      { kind: 'animation', raw: '站立.stck', candidates: [expected] },
+    ]);
+  });
+
+  it('also looks for skins under models/', () => {
+    const wasm = makeWasm({ skinPaths: ['npcs\\foo.ski'] });
+    const refs = smdExtractor.extract(new Uint8Array(0), 'models/foo/bar.smd', wasm);
+    expect(refs[0].candidates).toEqual(['npcs/foo.ski', 'models/npcs/foo.ski']);
   });
 
   it('skips empty skin paths', () => {

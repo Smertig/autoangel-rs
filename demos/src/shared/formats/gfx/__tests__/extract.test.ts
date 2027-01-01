@@ -25,6 +25,19 @@ describe('gfxExtractor', () => {
     ]);
   });
 
+  it('extracts textures of shaders', () => {
+    const wasm = makeWasm([{
+      tex_file: '',
+      pixel_shader: { texture: '溶解\\a.dds' },
+      hlsl_shader: { textures: [{ path: 'gfx\\Textures\\b.dds' }, { path: '' }] },
+      body: { kind: 'particle' },
+    }]);
+    const refs = gfxExtractor.extract(new Uint8Array(0), 'a.gfx', wasm);
+    expect(refs.map((r) => r.candidates)).toEqual([
+      ['gfx/textures/溶解/a.dds'], ['gfx/textures/b.dds'],
+    ]);
+  });
+
   it('extracts container gfx_path with gfx-prefix candidates', () => {
     const wasm = makeWasm([
       { tex_file: '', body: { kind: 'container', gfx_path: 'sub.gfx' } },

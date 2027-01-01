@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import type { AutoangelModule } from '../../types/autoangel';
 import type { PackageView } from '@shared/package';
+import type { DependencyReport } from '@shared/util/collect-dependencies';
 
 /**
  * Two-scope persisted state ports a viewer can plug into. Both blobs are
@@ -50,9 +51,14 @@ export interface DifferContext {
   wasm: AutoangelModule;
 }
 
+/** What a download of a file with its dependencies holds and lacks. */
+export interface DownloadReport extends Pick<DependencyReport, 'missing' | 'unparsed'> {
+  fileCount: number;
+}
+
 export interface DownloadAction {
   label: string;
-  onClick: () => Promise<void>;
+  onClick: () => Promise<DownloadReport | void>;
 }
 
 /** Slimmer than ViewerContext: hover previews are read-only, single-file,
