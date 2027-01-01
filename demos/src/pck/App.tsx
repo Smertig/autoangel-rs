@@ -60,7 +60,7 @@ import { EditToggle } from './edits/EditToggle';
 import { FileEditActions } from './edits/FileEditActions';
 import { HistoryPanel } from './edits/HistoryPanel';
 import { PanelTabs } from './edits/PanelTabs';
-import { createPatch } from './edits/patch';
+import { createEditsPatch } from './edits/patch';
 import { NO_CHANGES, currentChanges, type Changes } from './edits/types';
 import { useEditedPackages } from './edits/useEditedPackages';
 import { useEdits } from './edits/useEdits';
@@ -708,7 +708,7 @@ function LocalPckApp() {
   const handleDownloadPatch = async () => {
     try {
       const changes = currentChanges(edits.history);
-      const patch = await createPatch(wasmRef.current!, edits.history, (fileId, path) =>
+      const patch = await createEditsPatch(wasmRef.current!, edits.history, (fileId, path) =>
         getOriginalFile(originalSlots.find((s) => s.fileId === fileId)!.pkgId, path));
       const stems = originalSlots.filter((s) => changes.has(s.fileId)).map((s) => s.stem);
       downloadBlob(patch, `${stems.join('-')}.diff`);
