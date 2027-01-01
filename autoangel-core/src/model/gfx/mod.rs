@@ -1,12 +1,13 @@
 use crate::model::bindable;
 use crate::model::common::decode_gbk;
-use crate::model::text_reader::{LineValue, Lines};
+use crate::model::text_reader::{HiddenLine, LineValue, Lines};
 use eyre::{Result, eyre};
 use macro_rules_attribute::apply;
 
 mod hlsl_shader;
 mod keypoint;
 mod pixel_shader;
+mod write;
 use hlsl_shader::parse_hlsl_shader;
 pub use hlsl_shader::{
     GfxHlslParam, GfxHlslParamChannel, GfxHlslParamKey, GfxHlslShader, GfxHlslTexture,
@@ -15,6 +16,7 @@ pub use keypoint::{KeyPoint, KeyPointSet, KpController, KpCtrlBody};
 use keypoint::{parse_affector_list, parse_key_point, parse_key_point_set};
 use pixel_shader::parse_pixel_shader;
 pub use pixel_shader::{GfxPixelShader, GfxShaderConst, GfxShaderConstTarget};
+pub use write::downgrade;
 
 /// Type identifier for a GFX element.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -574,24 +576,15 @@ pub struct GfxEffect {
 impl GfxEffect {
     pub fn parse(data: &[u8]) -> Result<Self> {
         let text = decode_gbk(data)?;
-        let mut r = Lines::new(&text);
+        Ok(Self::read(Lines::new(&text))?.0)
+    }
 
-        // Version line: "Version: %d" or "MOXTVersion: %d"
-        let version_line = r.next_line()?;
-        let version = if let Some(v) = version_line
-            .strip_prefix("Version: ")
-            .or_else(|| version_line.strip_prefix("MOXTVersion: "))
-        {
-            v.trim()
-                .parse::<u32>()
-                .map_err(|_| eyre!("Invalid version: '{}'", v))?
-        } else {
-            eyre::bail!("Expected Version/MOXTVersion, got: '{}'", version_line);
-        };
+    fn read(mut r: Lines) -> Result<(Self, GfxRest)> {
+        let mut rest = GfxRest::default();
 
-        if version >= 89 {
-            r.read::<i32>("IsAngelica3")?;
-        }
+        let version;
+        (rest.version_key, version) = r.read_version()?;
+        r.skip(version, 89, "IsAngelica3", "0", &mut rest.angelica)?;
 
         let mut default_scale = 1.0_f32;
         if version >= 16 {
@@ -609,9 +602,7 @@ impl GfxEffect {
             default_alpha = r.read::<f32>("DefaultAlpha")?;
         }
 
-        if version >= 23 {
-            r.read::<i32>("Raytrace")?;
-        }
+        r.skip(version, 23, "Raytrace", "0", &mut rest.raytrace)?;
 
         let mut face_to_viewer = 0_i32;
         if version >= 38 {
@@ -639,65 +630,23 @@ impl GfxEffect {
             use_aabb = r.read::<i32>("UseAABB")?;
         }
 
-        if version >= 84 {
-            r.read::<i32>("AccurateAABB")?;
-        }
-
-        if version >= 24 {
-            let shake_cam = r.read::<i32>("ShakeCam")?;
-            if shake_cam != 0 {
-                // Skip complex NoiseCtrl + IShakeCamera block until a known key.
-                const SHAKE_TERMINATORS: &[&str] = &[
-                    "ShakeDamp",
-                    "NoChangeDir",
-                    "2DRender",
-                    "2DBackLayer",
-                    "PhysExist",
-                    "GFXELEMENTCOUNT",
-                ];
-                while !r.done() {
-                    if let Some(k) = r.peek_key()
-                        && SHAKE_TERMINATORS.contains(&k)
-                    {
-                        break;
-                    }
-                    r.next_line()?;
-                }
-            }
-        }
-
-        if version >= 82 {
-            r.read::<i32>("ShakeDamp")?;
-        }
-
-        if version >= 46 {
-            r.read::<i32>("NoChangeDir")?;
-        }
-
-        if version >= 50 {
-            r.read::<i32>("2DRender")?;
-            r.read::<i32>("2DBackLayer")?;
-        }
-
-        // Optional peek-and-read — the stock version gate for this field
-        // (v>=112) doesn't match all real files; some variants emit it
-        // earlier.
-        if r.peek_key() == Some("SkipTime") {
-            r.read::<i32>("SkipTime")?;
-        }
-
-        if version >= 63 {
-            r.read::<i32>("PhysExist")?;
-        }
+        read_scene_flags(&mut r, version, &mut rest.scene)?;
 
         let element_count = checked_count(r.read::<i32>("GFXELEMENTCOUNT")?, "GFXELEMENTCOUNT")?;
         let mut elements = Vec::with_capacity(element_count);
 
         for _ in 0..element_count {
-            elements.push(parse_element(&mut r, version)?);
+            let (element, element_rest) = parse_element(&mut r, version)?;
+            elements.push(element);
+            if r.collects_hidden() {
+                rest.elements.push(element_rest);
+            }
+        }
+        if r.collects_hidden() {
+            r.expect_end()?;
         }
 
-        Ok(GfxEffect {
+        let effect = GfxEffect {
             version,
             default_scale,
             play_speed,
@@ -710,8 +659,60 @@ impl GfxEffect {
             aabb_max,
             use_aabb,
             elements,
-        })
+        };
+        Ok((effect, rest))
     }
+}
+
+/// What `GfxEffect` does not show. Empty unless the reader collects hidden lines.
+#[derive(Default)]
+struct GfxRest {
+    /// `MOXTVersion` or `Version`.
+    version_key: &'static str,
+    angelica: Vec<HiddenLine>,
+    raytrace: Vec<HiddenLine>,
+    /// From `AccurateAABB` to `PhysExist`.
+    scene: Vec<HiddenLine>,
+    elements: Vec<ElementRest>,
+}
+
+/// What `GfxElement` does not show.
+#[derive(Default)]
+struct ElementRest {
+    /// `MatchGrnd` and `GroundHeight`.
+    ground: Vec<HiddenLine>,
+    /// From `NoDownSample` to `TexAnimMaxTime`.
+    texture: Vec<HiddenLine>,
+    /// From `CanDoFadeOut` to the end of the HLSL block.
+    shader: Vec<HiddenLine>,
+    /// Keys of the animation of a grid as they are in the file.
+    grid_animation: Vec<HiddenLine>,
+}
+
+/// Skip the last fields before the elements: shaking of the camera and flags
+/// of the whole effect.
+fn read_scene_flags(r: &mut Lines, version: u32, hidden: &mut Vec<HiddenLine>) -> Result<()> {
+    r.skip(version, 84, "AccurateAABB", "0", hidden)?;
+    if version >= 24 && r.skip_count(24, "ShakeCam", hidden)? != 0 {
+        r.skip_lines(24, 8, hidden)?; // Noise: a controller of type 112
+        r.skip(version, 90, "ShakePeriod", "0", hidden)?;
+        r.skip(version, 90, "ShakeByDistance", "1", hidden)?;
+        r.skip(version, 97, "ShakeCamBlur", "0.000000, 0", hidden)?;
+        r.skip(version, 98, "ShakeCamPixOff", "0.000000", hidden)?;
+        // Distance where the shaking ends, built in older engines. Only
+        // files of this version have it.
+        r.skip_if_present(124, "ShakeCamAttenu", "30.000000", hidden)?;
+    }
+    r.skip(version, 82, "ShakeDamp", "0", hidden)?;
+    r.skip(version, 46, "NoChangeDir", "0", hidden)?;
+    r.skip(version, 50, "2DRender", "0", hidden)?;
+    r.skip(version, 50, "2DBackLayer", "0", hidden)?;
+    // Optional peek-and-read — the stock version gate for this field
+    // (v>=112) doesn't match all real files; some variants emit it
+    // earlier.
+    r.skip_if_present(112, "SkipTime", "0", hidden)?;
+    r.skip(version, 63, "PhysExist", "0", hidden)?;
+    Ok(())
 }
 
 /// Dispatch element-body parsing by type. Unparsed types consume all lines
@@ -723,6 +724,7 @@ fn parse_body(
     r: &mut Lines<'_>,
     version: u32,
     element_type: &GfxElementType,
+    grid_animation: &mut Vec<HiddenLine>,
 ) -> Result<ElementBody> {
     use GfxElementType::*;
     match element_type {
@@ -761,7 +763,7 @@ fn parse_body(
         }
         GridDecal3D | GridDecal2D => {
             skip_to_body_start(r, &["wNumber"])?;
-            parse_grid_decal_body(r, version)
+            parse_grid_decal_body(r, version, grid_animation)
         }
         Lightning => {
             skip_to_body_start(r, &["BufLen"])?;
@@ -779,6 +781,10 @@ fn parse_body(
             skip_to_body_start(r, &["PathNum", "Path"])?;
             parse_sound_body(r, version)
         }
+        LtnTrail | Paraboloid | Ribbon if r.collects_hidden() => Ok(ElementBody::Unknown {
+            lines: collect_body(r)?,
+        }),
+        _ if r.collects_hidden() => eyre::bail!("Unknown element type {}", element_type.to_id()),
         _ => Ok(ElementBody::Unknown {
             lines: collect_tail(r)?,
         }),
@@ -794,6 +800,7 @@ fn skip_to_body_start(r: &mut Lines<'_>, starts: &[&str]) -> Result<()> {
         match r.peek_key() {
             None | Some("GFXELEMENTID") => return Ok(()),
             Some(k) if starts.contains(&k) => return Ok(()),
+            Some(k) if r.collects_hidden() => eyre::bail!("Unknown field '{k}' of an element"),
             _ => {
                 r.next_line()?;
             }
@@ -805,6 +812,15 @@ fn skip_to_body_start(r: &mut Lines<'_>, starts: &[&str]) -> Result<()> {
 fn collect_tail(r: &mut Lines<'_>) -> Result<Vec<String>> {
     let mut out = Vec::new();
     while !r.done() && r.peek_key() != Some("GFXELEMENTID") {
+        out.push(r.next_line()?.to_string());
+    }
+    Ok(out)
+}
+
+/// Collect the lines of a body that is not parsed, up to its `KeyPointSet`.
+fn collect_body(r: &mut Lines<'_>) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    while !r.done() && !matches!(r.peek_key(), Some("StartTime" | "GFXELEMENTID")) {
         out.push(r.next_line()?.to_string());
     }
     Ok(out)
@@ -1080,6 +1096,9 @@ fn parse_emitter_shape(
                 beta_seg,
             })
         }
+        ParticleMultiplane if r.collects_hidden() => {
+            eyre::bail!("Unknown fields of a multiplane emitter")
+        }
         ParticleMultiplane => Ok(EmitterShape::MultiPlane {
             raw_lines: collect_emitter_tail(r)?,
         }),
@@ -1106,7 +1125,11 @@ fn collect_emitter_tail(r: &mut Lines<'_>) -> Result<Vec<String>> {
     Ok(out)
 }
 
-fn parse_grid_decal_body(r: &mut Lines<'_>, version: u32) -> Result<ElementBody> {
+fn parse_grid_decal_body(
+    r: &mut Lines<'_>,
+    version: u32,
+    animation: &mut Vec<HiddenLine>,
+) -> Result<ElementBody> {
     let w_number = r.read::<i32>("wNumber")?;
     let h_number = r.read::<i32>("hNumber")?;
     let vert_count = checked_grid_size(w_number, h_number)?;
@@ -1127,7 +1150,10 @@ fn parse_grid_decal_body(r: &mut Lines<'_>, version: u32) -> Result<ElementBody>
     let grid_size = r.read::<f32>("fGridSize")?;
     let z_offset = r.read_if::<f32>(version >= 60, "fZOffset")?;
     let animation_keys = if version >= 99 {
-        read_grid_animation_keys(r, vert_count)?
+        let start = r.position();
+        let keys = read_grid_animation_keys(r, vert_count)?;
+        r.hide_from(start, 99, Some("0"), animation);
+        keys
     } else {
         Vec::new()
     };
@@ -1453,7 +1479,8 @@ fn parse_trail_body(r: &mut Lines<'_>, version: u32) -> Result<ElementBody> {
     })
 }
 
-fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
+fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<(GfxElement, ElementRest)> {
+    let mut rest = ElementRest::default();
     let type_id = r.read::<i32>("GFXELEMENTID")? as u32;
     let element_type = GfxElementType::from_id(type_id);
 
@@ -1478,13 +1505,8 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         z_enable = 1;
     }
 
-    if version >= 22 {
-        r.read::<i32>("MatchGrnd")?;
-    }
-
-    if version >= 57 {
-        r.read::<i32>("GroundHeight")?;
-    }
+    r.skip(version, 22, "MatchGrnd", "0", &mut rest.ground)?;
+    r.skip(version, 57, "GroundHeight", "0", &mut rest.ground)?;
 
     let mut tex_row = 1_i32;
     let mut tex_col = 1_i32;
@@ -1538,22 +1560,14 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         render_layer = r.read::<i32>("RenderLayer")?;
     }
 
-    if version >= 58 {
-        r.read::<i32>("NoDownSample")?;
-    }
-
-    if version >= 74 {
-        r.read::<i32>("ResetLoopEnd")?;
-    }
-
-    if version >= 75 {
-        r.read::<i32>("TexAnimMaxTime")?;
-    }
+    r.skip(version, 58, "NoDownSample", "0", &mut rest.texture)?;
+    r.skip(version, 74, "ResetLoopEnd", "0", &mut rest.texture)?;
+    r.skip(version, 75, "TexAnimMaxTime", "0", &mut rest.texture)?;
 
     let pixel_shader = parse_pixel_shader(r, version)?;
-    let hlsl_shader = parse_hlsl_shader(r)?;
+    let hlsl_shader = parse_hlsl_shader(r, &mut rest.shader)?;
 
-    let body = parse_body(r, version, &element_type)?;
+    let body = parse_body(r, version, &element_type, &mut rest.grid_animation)?;
 
     // Particle types emit an `AffectorCount:` block (from
     // `A3DParticleSystemEx::Load`) before the `KeyPointSet`. Other
@@ -1582,7 +1596,7 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         None
     };
 
-    Ok(GfxElement {
+    let element = GfxElement {
         type_id,
         name,
         src_blend,
@@ -1610,7 +1624,8 @@ fn parse_element(r: &mut Lines<'_>, version: u32) -> Result<GfxElement> {
         body,
         affectors,
         key_point_set,
-    })
+    };
+    Ok((element, rest))
 }
 
 #[cfg(test)]
@@ -2067,7 +2082,7 @@ mod tests {
             let text =
                 format!("ECMPath: fox\\fox.ecm\r\nECMActName: run\r\n{lines}StartTime: 0\r\n");
             let mut r = Lines::new(&text);
-            let body = parse_body(&mut r, version, &GfxElementType::EcModel).unwrap();
+            let body = parse_body(&mut r, version, &GfxElementType::EcModel, &mut vec![]).unwrap();
             let ElementBody::EcModel {
                 ecm_path,
                 act_name,
