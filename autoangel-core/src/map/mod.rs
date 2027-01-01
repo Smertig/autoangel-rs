@@ -4,6 +4,7 @@ pub mod critters;
 pub mod grass;
 pub mod ground;
 pub mod scene;
+pub mod scene_edit;
 mod sub_terrain;
 pub mod terrain;
 #[cfg(test)]

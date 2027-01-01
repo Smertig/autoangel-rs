@@ -7,13 +7,14 @@ use crate::model::common::{detect_moxb_offset, read_astring, read_count};
 use crate::util::data_source::{DataReader, DataSource};
 use eyre::{Result, WrapErr, bail, eyre};
 use macro_rules_attribute::apply;
+use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
 pub(super) const SCENE_HEADER_SIZE: u64 = 116;
 /// `ECBSDFILEORNAMENT`: 3 × vec3 + 2 bools, padded to 4 bytes.
 const ORNAMENT_SIZE: u64 = 40;
 /// `ECWDFILEDATAREF`: export ID + offset in the `.ecbsd` file.
-const DATA_REF_SIZE: u64 = 8;
+pub(super) const DATA_REF_SIZE: u64 = 8;
 /// `ECWDFILEGRASSTYPE`, followed by the path.
 const GRASS_KIND_SIZE: u64 = 24;
 /// `ECBSDFILEGRASS`, the part of a grass area that is the same in every version.
@@ -120,7 +121,11 @@ pub struct Effect {
 
 /// A model with a skeleton: a windmill, a school of fish, etc.
 #[apply(bindable)]
+#[derive(PartialEq, Deserialize)]
+#[cfg_attr(feature = "wasm", tsify(from_wasm_abi))]
 pub struct AnimatedModel {
+    /// Unique among all objects of the map.
+    pub export_id: u32,
     /// `.ecm` path from the root of the client.
     pub model_path: String,
     /// Combined action of the model that it plays. The game plays `休闲` when there is none.
@@ -153,8 +158,7 @@ impl MapScene {
         ecwld: &DataSource<R>,
         ecbsd: &DataSource<S>,
     ) -> Result<Self> {
-        // Before version 4 buildings were stored in the .ecwld itself.
-        let version = read_version(ecwld, "ecwld", *b"ECWD", 4..=17).await?;
+        let version = read_scene_version(ecwld).await?;
         // Offsets in the file count from its start, including the prefix.
         let shared_header = ecbsd.get(detect_moxb_offset(ecbsd).await?..)?;
         let shared_version = read_version(&shared_header, "ecbsd", *b"BSDF", 4..=18).await?;
@@ -346,30 +350,39 @@ impl MapScene {
     }
 }
 
+/// Before version 4 buildings were stored in the `.ecwld` itself.
+pub(super) async fn read_scene_version<R: DataReader>(ecwld: &DataSource<R>) -> Result<u32> {
+    read_version(ecwld, "ecwld", *b"ECWD", 4..=17).await
+}
+
 /// Where the data of a block is in the `.ecwld`. Effects, models, critters, routes and sounds
 /// follow each other, and only reading them tells where the next ones start.
-struct BlockLayout {
-    start: u64,
-    num_trees: u64,
-    num_waters: u64,
-    num_grasses: u64,
-    num_buildings: u64,
-    num_zones: u64,
-    num_effects: u64,
-    num_models: u64,
-    num_critters: u64,
-    num_routes: u64,
-    num_sounds: u64,
-    trees: u64,
-    waters: u64,
-    buildings: u64,
-    zones: u64,
-    grasses: u64,
-    effects: u64,
+pub(super) struct BlockLayout {
+    pub start: u64,
+    pub num_trees: u64,
+    pub num_waters: u64,
+    pub num_grasses: u64,
+    pub num_buildings: u64,
+    pub num_zones: u64,
+    pub num_effects: u64,
+    pub num_models: u64,
+    pub num_critters: u64,
+    pub num_routes: u64,
+    pub num_sounds: u64,
+    pub trees: u64,
+    pub waters: u64,
+    pub buildings: u64,
+    pub zones: u64,
+    pub grasses: u64,
+    pub effects: u64,
 }
 
 impl BlockLayout {
-    async fn read<R: DataReader>(ecwld: &DataSource<R>, index: u64, version: u32) -> Result<Self> {
+    pub async fn read<R: DataReader>(
+        ecwld: &DataSource<R>,
+        index: u64,
+        version: u32,
+    ) -> Result<Self> {
         let start = read_u32(ecwld, SCENE_HEADER_SIZE + index * 4).await? as u64;
         let count =
             async |offset| Ok::<_, eyre::Report>(read_count(ecwld, start + offset).await? as u64);
@@ -540,7 +553,7 @@ async fn read_building<R: DataReader>(
 }
 
 /// Read an effect. Returns it and its size in the file.
-async fn read_effect<R: DataReader>(
+pub(super) async fn read_effect<R: DataReader>(
     ecwld: &DataSource<R>,
     offset: u64,
     version: u32,
@@ -576,7 +589,7 @@ async fn read_effect<R: DataReader>(
 }
 
 /// Read an animated model. Returns it and its size in the file.
-async fn read_animated_model<R: DataReader>(
+pub(super) async fn read_animated_model<R: DataReader>(
     ecwld: &DataSource<R>,
     offset: u64,
     version: u32,
@@ -587,6 +600,7 @@ async fn read_animated_model<R: DataReader>(
     let (model_path, path_size) = read_astring(&ecwld.get(paths..)?).await?;
     let (action, action_size) = read_astring(&ecwld.get(paths + path_size..)?).await?;
     let model = AnimatedModel {
+        export_id: read_u32(ecwld, offset).await?,
         model_path,
         action,
         pos: read_vec3(ecwld, offset + 4).await?,
@@ -601,7 +615,7 @@ async fn read_animated_model<R: DataReader>(
 }
 
 /// Read a sound. Returns it and its size in the file.
-async fn read_sound<R: DataReader>(
+pub(super) async fn read_sound<R: DataReader>(
     ecwld: &DataSource<R>,
     offset: u64,
     version: u32,
