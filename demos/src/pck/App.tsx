@@ -55,6 +55,7 @@ import {
   IndexerStatus,
 } from './components/IndexerStatus';
 import { useEditedIndex } from './index/useEditedIndex';
+import { ApplyPatchDialog } from './edits/ApplyPatchDialog';
 import { EditToggle } from './edits/EditToggle';
 import { FileEditActions } from './edits/FileEditActions';
 import { HistoryPanel } from './edits/HistoryPanel';
@@ -702,6 +703,8 @@ function LocalPckApp() {
     selectedFile, selectedPckName, selectedFormatName,
   ]);
 
+  const [patchToApply, setPatchToApply] = useState<File | null>(null);
+
   const handleDownloadPatch = async () => {
     try {
       const changes = currentChanges(edits.history);
@@ -729,6 +732,7 @@ function LocalPckApp() {
       history={edits.history}
       onGoTo={(position) => void edits.goTo(position)}
       onDownload={handleDownloadPatch}
+      onApply={setPatchToApply}
     />
   );
 
@@ -777,6 +781,16 @@ function LocalPckApp() {
       </header>
 
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
+
+      {patchToApply && wasmRef.current && (
+        <ApplyPatchDialog
+          file={patchToApply}
+          wasm={wasmRef.current}
+          packages={{ slots, pathIndex, changes: edits.changes, getFile }}
+          addStep={edits.addStep}
+          onClose={() => setPatchToApply(null)}
+        />
+      )}
 
       {!mergedTree && (
         <EmptyState

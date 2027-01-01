@@ -5,7 +5,7 @@ import { getExtension } from '@shared/util/files';
 import { basename, dirname, normalizePath } from '@shared/util/path';
 import type { PackageSlot } from '../usePackageSlots';
 import { newPathError } from './newPath';
-import type { FileChange } from './types';
+import { changeTo, type FileChange } from './types';
 import type { EditsApi } from './useEdits';
 import styles from './edits.module.css';
 
@@ -31,7 +31,8 @@ export function FileEditActions({
   const addRef = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState<{ file: File; path: string } | null>(null);
 
-  const status = changes?.get(path)?.status;
+  const current = changes?.get(path);
+  const status = current?.status;
   const name = basename(path);
   const ext = getExtension(path);
   const { fileId } = slot;
@@ -60,8 +61,9 @@ export function FileEditActions({
     }
     const content = await readCopy(file);
     if (!content) return;
-    const change = { status: status === 'added' ? 'added' : 'modified', content } as const;
-    await addStep(`Replaced ${name}`, [{ fileId, path, change }]);
+    await addStep(`Replaced ${name}`, [
+      { fileId, path, change: changeTo(content, true, current) },
+    ]);
   };
 
   const remove = () => {
@@ -69,8 +71,7 @@ export function FileEditActions({
       const files = referrers === 1 ? '1 file refers' : `${referrers} files refer`;
       if (!window.confirm(`${files} to ${name}. Delete it anyway?`)) return;
     }
-    const change = status === 'added' ? null : ({ status: 'deleted' } as const);
-    void addStep(`Deleted ${name}`, [{ fileId, path, change }]);
+    void addStep(`Deleted ${name}`, [{ fileId, path, change: changeTo(null, true, current) }]);
   };
 
   const revert = () => void addStep(`Reverted ${name}`, [{ fileId, path, change: null }]);
@@ -83,8 +84,7 @@ export function FileEditActions({
     const content = await readCopy(adding.file);
     if (!content) return;
     const newPath = normalizePath(adding.path);
-    const isInOriginal = changes?.get(newPath)?.status === 'deleted';
-    const change = { status: isInOriginal ? 'modified' : 'added', content } as const;
+    const change = changeTo(content, false, changes?.get(newPath));
     setAdding(null);
     if (await addStep(`Added ${basename(newPath)}`, [{ fileId, path: newPath, change }])) {
       onAdded(newPath);

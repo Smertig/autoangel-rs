@@ -262,3 +262,127 @@
   border-bottom-color: var(--accent);
   color: var(--text);
 }
+
+/* Applying a patch */
+.panel[data-over] {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+
+.summaryButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.summaryButtons .button {
+  flex: 1;
+  justify-content: center;
+}
+
+.patchDescription,
+.patchFiles {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+
+.patchDescription {
+  background: var(--bg);
+}
+
+.patchDescription summary {
+  padding: 6px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.patchDescription pre {
+  max-height: 160px;
+  margin: 0;
+  padding: 4px 10px 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.patchTarget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.patchTarget select {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.patchFiles {
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.patchGroup summary {
+  position: sticky;
+  top: 0;
+  padding: 6px 10px;
+  background: var(--bg);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.patchGroup:not(:first-child) summary {
+  border-top: 1px solid var(--border);
+}
+
+.patchHint {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-weight: normal;
+}
+
+.patchGroup ul {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.patchGroup li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 10px;
+}
+
+.patchGroup li > :first-child {
+  margin-left: 0;
+}
+
+.patchPath {
+  overflow-wrap: anywhere;
+}
+
+.patchError {
+  color: var(--error-text);
+}
+
+.patchChoice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--modified-text);
+  cursor: pointer;
+}
+
+.patchSummary {
+  margin-right: auto;
+  align-self: center;
+  color: var(--text-muted);
+  font-size: 12px;
+}
