@@ -1,5 +1,6 @@
 import { lazy, type LazyExoticComponent } from 'react';
 import { IMAGE_EXTENSIONS, CANVAS_IMAGE_EXTENSIONS, TEXT_EXTENSIONS } from '@shared/util/files';
+import { loadPart } from '@shared/util/load-part';
 import type { FormatDescriptor } from './types';
 
 export interface FormatLoader {
@@ -47,7 +48,7 @@ export function lazyFormatComponent<K extends ComponentKey>(
   const cached = entry[key] as LazyPart<K> | undefined;
   if (cached) return cached;
   const Component: LazyPart<K> = lazy(() =>
-    loader.load().then((f) => {
+    loadPart(loader.load()).then((f) => {
       const C = f[key];
       if (!C) throw new Error(`Format ${f.name} has no ${key}`);
       return { default: C };

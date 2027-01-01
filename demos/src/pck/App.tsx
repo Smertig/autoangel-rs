@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { resolveCDN } from '../cdn';
 import { initWasm } from '../wasm';
@@ -11,6 +11,8 @@ import type { PickedItem } from '@shared/hooks/useFileDrop';
 import { AgentButton } from '@shared/agent/AgentButton';
 import { NavBar } from '@shared/components/NavBar';
 import { ErrorBanner } from '@shared/components/ErrorBanner';
+import { LazyBoundary } from '@shared/components/LazyBoundary';
+import { loadPart } from '@shared/util/load-part';
 import { ResizableSplit } from '@shared/components/ResizableSplit';
 import { FileTree, type TreeFile, type TreeNode } from '@shared/components/FileTree';
 import { KeysPanel, type KeyConfig } from '@shared/components/KeysPanel';
@@ -75,7 +77,7 @@ import {
 import styles from './App.module.css';
 
 const FilePreview = lazy(() =>
-  import('./components/FilePreview').then((m) => ({ default: m.FilePreview })),
+  loadPart(import('./components/FilePreview')).then((m) => ({ default: m.FilePreview })),
 );
 
 const cdn = resolveCDN();
@@ -265,7 +267,7 @@ function PckWorkspace({
             <div className={styles.placeholder}>This file is deleted</div>
           </div>
         ) : selectedFile && wasm ? (
-          <Suspense fallback={<div className={styles.placeholder}>Loading preview&hellip;</div>}>
+          <LazyBoundary fallback={<div className={styles.placeholder}>Loading preview&hellip;</div>}>
             <FilePreview
               key={contentRevision}
               path={selectedFile.path}
@@ -275,7 +277,7 @@ function PckWorkspace({
               state={viewerStatePorts}
               actions={fileActions}
             />
-          </Suspense>
+          </LazyBoundary>
         ) : (
           <div className={styles.placeholder}>Select a file to preview</div>
         )}

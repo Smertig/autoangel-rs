@@ -1,5 +1,4 @@
 import {
-  Suspense,
   useEffect,
   useMemo,
   useState,
@@ -9,6 +8,7 @@ import { detectEncoding } from '@shared/util/encoding';
 import { bytesEqual } from '@shared/util/bytes';
 import type { AutoangelModule } from '@shared/../types/autoangel';
 import { DiffStatus, DiffStatusValue } from '../types';
+import { LazyBoundary } from '@shared/components/LazyBoundary';
 import { findFormat, lazyFormatComponent } from '@shared/formats/registry';
 import { EMPTY_PACKAGE_VIEW, singleFileView } from '@shared/package';
 import styles from '../App.module.css';
@@ -130,7 +130,7 @@ export function DiffPreview({
   if (previewState.kind === 'modified') {
     const { leftData, rightData } = previewState;
     return (
-      <Suspense fallback={<div className={styles.placeholder}>Loading&hellip;</div>}>
+      <LazyBoundary key={loader.name} fallback={<div className={styles.placeholder}>Loading&hellip;</div>}>
         <Differ
           path={path}
           ext={ext}
@@ -138,7 +138,7 @@ export function DiffPreview({
           rightData={rightData}
           wasm={wasm}
         />
-      </Suspense>
+      </LazyBoundary>
     );
   }
 
@@ -146,14 +146,14 @@ export function DiffPreview({
   return (
     <>
       <DiffBanner status={previewState.status} />
-      <Suspense fallback={<div className={styles.placeholder}>Loading&hellip;</div>}>
+      <LazyBoundary key={loader.name} fallback={<div className={styles.placeholder}>Loading&hellip;</div>}>
         <Viewer
           path={path}
           ext={ext}
           pkg={singlePkg}
           wasm={wasm}
         />
-      </Suspense>
+      </LazyBoundary>
     </>
   );
 }
