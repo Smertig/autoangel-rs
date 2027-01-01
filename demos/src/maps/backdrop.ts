@@ -26,6 +26,16 @@ export function createGrid(
   return geometry;
 }
 
+/** Height of a surface made by `createGrid`, at a distance from its left top corner measured in cells. */
+export function gridHeight(heights: Float32Array, cols: number, right: number, down: number): number {
+  const c = Math.min(cols - 2, Math.floor(right));
+  const r = Math.min(heights.length / cols - 2, Math.floor(down));
+  const [u, w] = [right - c, down - r];
+  const i = r * cols + c;
+  const [a, b, d, e] = [heights[i], heights[i + 1], heights[i + cols], heights[i + cols + 1]];
+  return u + w <= 1 ? a + (b - a) * u + (d - a) * w : e + (d - e) * (1 - u) + (b - e) * (1 - w);
+}
+
 /** The whole map in low detail behind the detailed blocks; appears square by square. */
 export class Backdrop {
   /** Loaded squares by `row:col`. */

@@ -347,6 +347,11 @@ test('agent opens a map, finds a building, looks at it and takes a picture', asy
   expect((await callTool(page, 'list_maps')).openMap.selectedBuilding).toEqual(buildings[0]);
 
   const [x, y, z] = buildings[0].position;
+  // A ray straight down finds the same ground as the relief in the files.
+  const { height } = await callTool(page, 'get_ground_height', { x: 20, z: -30 });
+  const above = await callTool(page, 'set_camera', { eye: [20, height + 50, -30.1], target: [20, height, -30] });
+  expect(above.camera.target[1]).toBeCloseTo(height, 0);
+
   const { camera } = await callTool(page, 'set_camera', { eye: [x, y + 40, z - 60], target: [x, y, z] });
   expect(camera.eye).toEqual([x, y + 40, z - 60].map((v) => expect.closeTo(v, 0)));
   const { content } = await callTool(page, 'screenshot');
