@@ -64,9 +64,11 @@ import { PanelTabs } from './edits/PanelTabs';
 import { createEditsPatch } from './edits/patch';
 import type { PackageToSave } from './edits/save';
 import { NO_CHANGES, currentChanges, type Changes } from './edits/types';
+import { useCopiedModel } from './edits/useCopiedModel';
 import { useEditedPackages } from './edits/useEditedPackages';
-import { useEdits } from './edits/useEdits';
+import { useEdits, type EditsApi } from './edits/useEdits';
 import { DiffBadge } from '@shared/components/DiffBadge';
+import { keepCopiedModel, type CopiedModel } from '@shared/util/copied-model';
 import { downloadBlob } from '@shared/util/download';
 import { normalizePath } from '@shared/util/path';
 import { useSessions } from './history/useSessions';
@@ -710,7 +712,15 @@ function LocalPckApp() {
   ]);
 
   const [packagesToSave, setPackagesToSave] = useState<PackageToSave[] | null>(null);
-  const [patchToApply, setPatchToApply] = useState<File | null>(null);
+  const [patchToApply, setPatchToApply] = useState<{ file: File; copied?: CopiedModel } | null>(null);
+  const copiedModel = useCopiedModel();
+
+  const addPasteStep: EditsApi['addStep'] = async (title, files) => {
+    const isSaved = await edits.addStep(title, files);
+    // If this fails, it is only forgotten earlier.
+    if (isSaved) void keepCopiedModel().catch(() => {});
+    return isSaved;
+  };
 
   const downloadPatch = async (reverse: boolean) => {
     const changes = currentChanges(edits.history);
@@ -779,8 +789,10 @@ function LocalPckApp() {
       history={edits.history}
       onGoTo={(position) => void edits.goTo(position)}
       onDownload={handleDownloadPatch}
-      onApply={setPatchToApply}
+      onApply={(file) => setPatchToApply({ file })}
       onSave={handleSave}
+      copied={copiedModel}
+      onPaste={(copied) => setPatchToApply({ file: new File([copied.patch], copied.name), copied })}
     />
   );
 
@@ -847,10 +859,10 @@ function LocalPckApp() {
 
       {patchToApply && wasmRef.current && (
         <ApplyPatchDialog
-          file={patchToApply}
+          {...patchToApply}
           wasm={wasmRef.current}
           packages={{ slots, pathIndex, changes: edits.changes, getFile }}
-          addStep={edits.addStep}
+          addStep={patchToApply.copied ? addPasteStep : edits.addStep}
           onClose={() => setPatchToApply(null)}
         />
       )}

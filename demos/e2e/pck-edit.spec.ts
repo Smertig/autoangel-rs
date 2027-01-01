@@ -11,6 +11,9 @@ const PACKAGES = path.resolve(__dirname, '../../test_data/packages');
 const CONFIGS = path.join(PACKAGES, 'configs.pck');
 const PLANT = path.join(PACKAGES, 'models_carnivore_plant.pck');
 
+const BROKEN = path.resolve(__dirname, 'fixtures/broken_links.pck');
+const MODEL = path.resolve(__dirname, 'fixtures/models/ecm_with_gfx_container_event.pck');
+
 const TEXT = 'configs/actions_npc.txt';
 const DELETED = 'configs/angelica.cfg';
 const ADDED = 'configs/new/added.txt';
@@ -280,6 +283,97 @@ test('a patch is applied to the chosen one of similar packages', async ({ page }
   const owners = await page.evaluate(() => window.__autoangelPck!.getSlots()
     .filter((s) => s.fileList.includes('configs/new.txt')).map((s) => s.stem));
   expect(owners).toEqual(['configs_old']);
+});
+
+test('a model is copied with its files to packages in another tab', async ({ page, context }) => {
+  const other = await context.newPage();
+  await other.goto(gotoPath('/pck/'));
+  await openPackages(other, [PLANT]);
+  await other.getByRole('button', { name: /Edit/ }).click();
+  const paste = other.getByRole('button', { name: 'Paste', exact: true });
+  await expect(steps(other)).toHaveCount(1);
+  await expect(paste).toBeHidden();
+
+  await page.bringToFront();
+  await openPackages(page, [MODEL]);
+  await page.locator('input[placeholder^="Filter files"]').fill('.ecm');
+  await page.locator('[data-file-path$=".ecm"]').click();
+  await page.getByRole('button', { name: 'Copy model' }).click();
+  const result = page.getByTestId('copy-result');
+  await expect(result).toContainText(/Copied \d+ files, \d+ not found/);
+  await result.getByText('Not in the open archives').click();
+  await expect(result.getByText('← gfx/container_v58.gfx').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(result).toBeHidden();
+
+  // The other tab offers the model at once.
+  await other.bringToFront();
+  await paste.click();
+  const window = other.getByTestId('apply-patch');
+  await expect(window).toContainText('No open package has the folder gfx/');
+  await expect(window).toContainText('Not found when the model was copied (');
+  await window.getByRole('button', { name: /^Paste \d+ files/ }).click();
+  await expect(steps(other).first()).toContainText(/Pasted .*\.ecm · \d+ skipped/);
+
+  // The files are the same as in the first tab.
+  const pasted = await other.evaluate(() => window.__autoangelPck!.getSlots()[0].fileList);
+  const copied = (await page.evaluate(() => window.__autoangelPck!.getSlots()[0].fileList))
+    .filter((p) => p.startsWith('models/'));
+  expect(copied.length).toBeGreaterThan(1);
+  for (const file of copied) {
+    expect(pasted).toContain(file);
+    expect(await readFile(other, file)).toEqual(await readFile(page, file));
+  }
+
+  // It can be pasted again, e.g. into one more client, but here the files are already there.
+  await paste.click();
+  await expect(window).toContainText('The same file is already there');
+  await expect(window.getByRole('button', { name: 'Paste 0 files' })).toBeDisabled();
+});
+
+test('looks of copying and pasting a model', async ({ page }) => {
+  await page.addStyleTag({ content: FONT_CSS });
+  await openPackages(page, [BROKEN]);
+  await openFile(page, 'models/doll.ecm');
+  const copy = page.getByRole('button', { name: 'Copy model' });
+  await expect(copy).toHaveScreenshot('copy-model.png', SHOT);
+  await copy.click();
+  const result = page.getByTestId('copy-result');
+  await expect(result).toContainText('Copied');
+  await page.mouse.move(0, 0);
+  await expect(result).toHaveScreenshot('copy-result.png', SHOT);
+
+  // To packages of another client, later in the same tab.
+  await page.reload();
+  await page.addStyleTag({ content: FONT_CSS });
+  await openPackages(page, [PLANT]);
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await expect(page.getByLabel('Edit history').locator('header')).toHaveScreenshot('paste.png', SHOT);
+  const paste = page.getByRole('button', { name: 'Paste', exact: true });
+  const window = page.getByTestId('apply-patch');
+  await paste.click();
+  await expect(window).toContainText('Ready (2)');
+  await expect(window).toHaveScreenshot('paste-new.png', SHOT);
+  await window.getByRole('button', { name: 'Paste 2 files' }).click();
+  await expect(steps(page)).toHaveCount(2);
+
+  // The files differ there now.
+  for (const name of ['doll', 'hat']) {
+    await openFile(page, `models/${name}.ecm`);
+    await pick(page, 'replace', 'a.ecm', `another ${name}`);
+  }
+  await expect(steps(page)).toHaveCount(4);
+  await paste.click();
+  const all = window.getByLabel('Replace all 2 files');
+  await window.getByLabel('Replace the existing file: models/hat.ecm').check();
+  await expect(all).toBeChecked({ indeterminate: true });
+  await expect(window).toContainText('1 existing file stays as it is');
+  await expect(window).toHaveScreenshot('paste-differing.png', SHOT);
+  await all.click();
+  await expect(window).not.toContainText('stays as it is');
+  await window.getByRole('button', { name: 'Paste 2 files' }).click();
+  await expect(steps(page)).toHaveCount(5);
+  expect((await readFile(page, 'models/doll.ecm')).toString()).not.toBe('another doll');
 });
 
 /** Let the page pick its private folder, as a real one needs a person. */

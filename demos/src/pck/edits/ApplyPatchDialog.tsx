@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { DiffBadge } from '@shared/components/DiffBadge';
 import { Modal } from '@shared/components/Modal';
+import type { CopiedModel } from '@shared/util/copied-model';
 import type { AutoangelModule } from '../../types/autoangel';
 import type { PackageSlot } from '../usePackageSlots';
 import { findTargets, planPatch, type EditedPackages, type PlannedFile } from './planPatch';
@@ -10,11 +11,30 @@ import styles from './edits.module.css';
 
 interface ApplyPatchDialogProps {
   file: File;
+  /** The copied model that the patch is of, if it is not one chosen by the user. */
+  copied?: CopiedModel;
   wasm: AutoangelModule;
   packages: EditedPackages;
   addStep: EditsApi['addStep'];
   onClose: () => void;
 }
+
+const TEXT = {
+  apply: {
+    verb: 'Apply',
+    done: 'Applied',
+    button: 'Apply to',
+    impossible: 'Cannot apply',
+    same: 'Already as in the patch',
+  },
+  paste: {
+    verb: 'Paste',
+    done: 'Pasted',
+    button: 'Paste',
+    impossible: 'Cannot paste',
+    same: 'The same file is already there',
+  },
+} as const;
 
 const LETTER = { added: 'A', modified: 'M', deleted: 'D' } as const;
 
@@ -30,9 +50,11 @@ interface Loaded {
   chosen: ReadonlyMap<string, number>;
 }
 
-function FileGroup({ title, hint, files, open, children }: {
+function FileGroup({ title, hint, files, open, header, children }: {
   title: string;
   hint?: string;
+  /** What to show above the files. */
+  header?: ReactNode;
   files: PlannedFile[];
   open: boolean;
   /** What to show under the path. */
@@ -45,6 +67,7 @@ function FileGroup({ title, hint, files, open, children }: {
         {title} ({files.length})
         {hint && <span className={styles.patchHint}>{hint}</span>}
       </summary>
+      {header}
       <ul aria-label={title}>
         {files.map((f) => (
           <li key={f.path}>
@@ -60,8 +83,20 @@ function FileGroup({ title, hint, files, open, children }: {
   );
 }
 
+/** Files that a copied model lacks. */
+function CopyProblem({ title, paths }: { title: string; paths: string[] }) {
+  if (paths.length === 0) return null;
+  return (
+    <details className={styles.patchDescription}>
+      <summary>{title} ({paths.length})</summary>
+      <pre>{paths.join('\n')}</pre>
+    </details>
+  );
+}
+
 /** Shows what a patch does to the open packages and applies it as one step. */
-export function ApplyPatchDialog({ file, wasm, packages, addStep, onClose }: ApplyPatchDialogProps) {
+export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClose }: ApplyPatchDialogProps) {
+  const text = TEXT[copied ? 'paste' : 'apply'];
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** `pkgId` by root folder, where several packages have it. */
@@ -124,7 +159,7 @@ export function ApplyPatchDialog({ file, wasm, packages, addStep, onClose }: App
   const apply = async () => {
     setApplying(true);
     await addStep(
-      `Applied ${file.name}${skipped > 0 ? ` \u00b7 ${skipped} skipped` : ''}`,
+      `${text.done} ${file.name}${skipped > 0 ? ` \u00b7 ${skipped} skipped` : ''}`,
       applied.flatMap((f) => ('step' in f ? [f.step] : [])),
     );
     // If it failed, the error is on the page.
@@ -138,9 +173,26 @@ export function ApplyPatchDialog({ file, wasm, packages, addStep, onClose }: App
       return next;
     });
 
+  const { conflict } = groups;
+  const acceptedCount = conflict.filter((f) => accepted.has(f.path)).length;
+  const kept = conflict.length - acceptedCount;
+  const acceptAll = conflict.length > 1 && (
+    <label className={`${styles.patchChoice} ${styles.patchChoiceAll}`}>
+      <input
+        type="checkbox"
+        checked={kept === 0}
+        ref={(input) => {
+          if (input) input.indeterminate = acceptedCount > 0 && kept > 0;
+        }}
+        onChange={(e) => setAccepted(new Set(e.target.checked ? conflict.map((f) => f.path) : []))}
+      />
+      {conflict.every((f) => f.status === 'added') ? 'Replace' : 'Replace or delete'} all {conflict.length} files
+    </label>
+  );
+
   return (
     <Modal
-      title={`Apply ${file.name}`}
+      title={`${text.verb} ${file.name}`}
       onClose={onClose}
       testId="apply-patch"
       wide
@@ -156,13 +208,19 @@ export function ApplyPatchDialog({ file, wasm, packages, addStep, onClose }: App
             disabled={applied.length === 0 || applying}
             onClick={() => void apply()}
           >
-            {`Apply to ${applied.length} ${applied.length === 1 ? 'file' : 'files'}`}
+            {`${text.button} ${applied.length} ${applied.length === 1 ? 'file' : 'files'}`}
           </button>
         </>
       }
     >
       {error !== null && <div className={styles.patchError}>{error}</div>}
-      {loaded?.description && (
+      {copied && (
+        <>
+          <CopyProblem title="Not found when the model was copied" paths={copied.missing} />
+          <CopyProblem title="Could not be read when copied, may refer to more files" paths={copied.unparsed} />
+        </>
+      )}
+      {!copied && loaded?.description && (
         <details className={styles.patchDescription}>
           <summary>{loaded.description.split('\n')[0]}</summary>
           <pre>{loaded.description}</pre>
@@ -170,7 +228,7 @@ export function ApplyPatchDialog({ file, wasm, packages, addStep, onClose }: App
       )}
       {loaded && [...loaded.targets].map(([root, slots]) => slots.length > 1 && (
         <label key={root} className={styles.patchTarget}>
-          Apply {root} to
+          {text.verb} {root} to
           <select
             value={chosen.get(root) ?? ''}
             onChange={(e) => setChosen(new Map(chosen).set(root, Number(e.target.value)))}
@@ -187,33 +245,40 @@ export function ApplyPatchDialog({ file, wasm, packages, addStep, onClose }: App
           <FileGroup
             title="Needs a choice"
             hint="Unchecked files are skipped"
-            files={groups.conflict}
+            files={conflict}
+            header={acceptAll}
             open
           >
             {({ path, status }) => {
-              const text = status === 'added' ? 'Replace the existing file' : 'Delete, though it differs';
+              const choice = status === 'added' ? 'Replace the existing file' : 'Delete, though it differs';
               return (
                 <label className={styles.patchChoice}>
                   <input
                     type="checkbox"
-                    aria-label={`${text}: ${path}`}
+                    aria-label={`${choice}: ${path}`}
                     checked={accepted.has(path)}
                     onChange={() => toggle(path)}
                   />
-                  {text}
+                  {choice}
                 </label>
               );
             }}
           </FileGroup>
           <FileGroup
-            title="Cannot apply"
+            title={text.impossible}
             files={groups.impossible}
             open={groups.impossible.length <= MAX_OPEN_SKIPPED}
           >
             {(f) => 'reason' in f && <div className={styles.patchError}>{f.reason}</div>}
           </FileGroup>
           <FileGroup title="Ready" files={groups.ready} open />
-          <FileGroup title="Already as in the patch" files={groups.done} open={false} />
+          <FileGroup title={text.same} files={groups.done} open={false} />
+        </div>
+      )}
+      {copied && kept > 0 && (
+        <div className={styles.patchKept}>
+          {kept === 1 ? '1 existing file stays as it is' : `${kept} existing files stay as they are`}, so the model
+          may look or behave differently.
         </div>
       )}
     </Modal>

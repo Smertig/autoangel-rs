@@ -51,7 +51,7 @@ export interface DifferContext {
   wasm: AutoangelModule;
 }
 
-/** What a download of a file with its dependencies holds and lacks. */
+/** What a download or a copy of a file with its dependencies holds and lacks. */
 export interface DownloadReport extends Pick<DependencyReport, 'missing' | 'unparsed'> {
   fileCount: number;
 }
@@ -85,4 +85,6 @@ export interface FormatDescriptor {
   Differ: ComponentType<DifferContext>;
   HoverPreview?: ComponentType<HoverContext>;
   downloadActions?: (ctx: ViewerContext) => DownloadAction[] | undefined;
+  /** Copies the file with its dependencies, to paste into other packages. */
+  copy?: (ctx: ViewerContext) => Promise<DownloadReport>;
 }

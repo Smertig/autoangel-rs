@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useFileDrop } from '@shared/hooks/useFileDrop';
+import { PasteIcon } from '@shared/components/ClipboardIcons';
 import { DiffBadge } from '@shared/components/DiffBadge';
+import type { CopiedModel } from '@shared/util/copied-model';
 import { countChanges, currentChanges, type EditHistory } from './types';
 import styles from './edits.module.css';
 
@@ -11,6 +13,8 @@ interface HistoryPanelProps {
   /** A patch to apply is picked or dropped here. */
   onApply: (patch: File) => void;
   onSave: () => void;
+  copied: CopiedModel | null;
+  onPaste: (model: CopiedModel) => void;
 }
 
 function UndoIcon({ mirrored = false }: { mirrored?: boolean }) {
@@ -41,7 +45,9 @@ function stepTime(at: number): string {
 }
 
 /** Steps of the edits, newest first, and the patch they make. */
-export function HistoryPanel({ history, onGoTo, onDownload, onApply, onSave }: HistoryPanelProps) {
+export function HistoryPanel({
+  history, onGoTo, onDownload, onApply, onSave, copied, onPaste,
+}: HistoryPanelProps) {
   const { steps, position } = history;
   const counts = useMemo(() => countChanges(currentChanges(history)), [history]);
   const [downloading, setDownloading] = useState(false);
@@ -71,6 +77,16 @@ export function HistoryPanel({ history, onGoTo, onDownload, onApply, onSave }: H
     >
       <header className={styles.panelHeader}>
         <span className={styles.panelTitle}>History</span>
+        {copied && (
+          <button
+            type="button"
+            className={smallButton}
+            title={`Paste ${copied.name} with the files it uses (${copied.fileCount})`}
+            onClick={() => onPaste(copied)}
+          >
+            <PasteIcon /> Paste
+          </button>
+        )}
         <button
           type="button"
           className={smallButton}
