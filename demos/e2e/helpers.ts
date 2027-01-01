@@ -38,3 +38,12 @@ export const FONT_CSS = [400, 700]
 // A few pixels of slack: ✓ and ✕ are not in the bundled font's latin subset and
 // fall back to a system font, whose antialiasing differs slightly between machines.
 export const SHOT = { maxDiffPixels: 30 };
+
+/** Calls a tool the way the relay does. */
+export async function callTool(page: Page, name: string, input: object = {}) {
+  return page.evaluate(async ([name, input]) => {
+    const context = document.modelContext!;
+    const tool = (await context.getTools()).find((t) => t.name === name)!;
+    return JSON.parse(await context.executeTool(tool, input));
+  }, [name, input] as const);
+}

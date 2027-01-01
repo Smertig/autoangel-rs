@@ -1,19 +1,10 @@
-import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
+import { test, expect, type WebSocketRoute } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { FONT_CSS, gotoPath, SHOT } from './helpers';
+import { callTool, FONT_CSS, gotoPath, SHOT } from './helpers';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PCK_FILE = path.resolve(__dirname, '../../test_data/packages/models_carnivore_plant.pck');
-
-/** Calls a tool the way the relay does. */
-async function callTool(page: Page, name: string, input: object = {}) {
-  return page.evaluate(async ([name, input]) => {
-    const context = document.modelContext!;
-    const tool = (await context.getTools()).find((t) => t.name === name)!;
-    return JSON.parse(await context.executeTool(tool, input));
-  }, [name, input] as const);
-}
 
 test('agent finds, opens, captures and downloads files while it has access', async ({ page }) => {
   // Without the relay, a program outside the browser, its page would only search for it.

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AgentButton } from '@shared/agent/AgentButton';
 import { NavBar } from '@shared/components/NavBar';
+import { ToastStack, useToasts } from '@shared/components/Toasts';
 import { useWorker } from '@shared/hooks/useWorker';
 import { useWorkerInit } from '@shared/hooks/useWorkerInit';
 import { parseGuestNameFromHash, parseShareCodeFromHash } from '@shared/share/hash';
@@ -9,11 +11,12 @@ import { useShareHost } from '@shared/share/useShareHost';
 import { resolveCDN } from '../cdn';
 import { usePackageSlots } from '../pck/usePackageSlots';
 import { usePackageView } from '../pck/usePackageView';
+import { createMapsAgentTools } from './agent-tools';
 import { findClientFiles, type ClientFiles, type MapFiles } from './client-files';
 import { Gallery } from './components/Gallery';
 import { LoadingRelief } from './components/LoadingRelief';
-import { MapView, type Archives } from './components/MapView';
-import { parseLocation } from './location';
+import { MapView, type Archives, type MapViewHandle } from './components/MapView';
+import { formatLocation, parseLocation } from './location';
 import { drawnPreviews, type Previews } from './previews';
 import { createMapsRelayHandler, type ArchivesState } from './share';
 import { useRemoteMaps } from './useRemoteMaps';
@@ -46,33 +49,65 @@ interface AtlasProps {
   archives: Archives;
   error: string | null;
   onChangeFolder?: () => void;
+  /** Absent when the maps are not the user's own. */
+  share?: ReactNode;
 }
 
 /** The list of maps, or the one that the address names. */
-function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder }: AtlasProps) {
+function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, share }: AtlasProps) {
   const location = useMemo(() => parseLocation(hash), [hash]);
-
   const files = location && maps.get(location.map);
-  if (location && files) {
-    return (
-      <MapView
-        key={location.map}
-        location={location}
-        files={files}
-        archives={archives}
-        previews={previews}
-        call={call}
-        connectionError={error}
-      />
-    );
-  }
+
+  const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
+  const viewRef = useRef<MapViewHandle>(null);
+  const currentRef = useRef({ maps, shownName: location?.map });
+  currentRef.current = { maps, shownName: location?.map };
+  const agentTools = useMemo(() => {
+    // The page follows the address a little later.
+    const getOpenMap = () => {
+      const name = parseLocation(window.location.hash)?.map;
+      return name !== undefined && currentRef.current.maps.has(name) ? name : null;
+    };
+    return createMapsAgentTools({
+      getMaps: () => [...currentRef.current.maps.keys()],
+      getOpenMap,
+      openMap: (map) => { window.location.hash = formatLocation({ map }); },
+      getShownMap: () =>
+        (currentRef.current.shownName === getOpenMap() && viewRef.current?.getShownMap()) || null,
+    });
+  }, []);
+
   return (
-    <Gallery
-      maps={[...maps.keys()]}
-      loadPreview={previews.load}
-      onChangeFolder={onChangeFolder}
-      error={error ?? (location ? `There is no map “${location.map}” here.` : null)}
-    />
+    <>
+      {location && files ? (
+        <MapView
+          key={location.map}
+          ref={viewRef}
+          location={location}
+          files={files}
+          archives={archives}
+          previews={previews}
+          call={call}
+          connectionError={error}
+        />
+      ) : (
+        <Gallery
+          maps={[...maps.keys()]}
+          loadPreview={previews.load}
+          onChangeFolder={onChangeFolder}
+          error={error ?? (location ? `There is no map “${location.map}” here.` : null)}
+        />
+      )}
+      <div className={styles.actions} data-over-map={files ? true : undefined}>
+        <AgentButton
+          tools={agentTools}
+          abilities="open maps, find buildings, move the camera and take screenshots"
+          onError={(title) => pushToast({ kind: 'warning', title })}
+        />
+        {share}
+      </div>
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+    </>
   );
 }
 
@@ -151,24 +186,22 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
         }}
       />
       {client ? (
-        <>
-          <Atlas
-            hash={hash}
-            call={call}
-            maps={client.maps}
-            previews={previews}
-            archives={archives}
-            error={folderError}
-            onChangeFolder={chooseFolder}
-          />
-          <div className={styles.share} data-over-map={(opened && client.maps.has(opened)) || undefined}>
+        <Atlas
+          hash={hash}
+          call={call}
+          maps={client.maps}
+          previews={previews}
+          archives={archives}
+          error={folderError}
+          onChangeFolder={chooseFolder}
+          share={
             <SharePanel
               share={share}
               what="maps and archives"
               sharedItems={[`${client.maps.size} maps`, ...slots.map((s) => s.pckName)]}
             />
-          </div>
-        </>
+          }
+        />
       ) : (
         <main className={styles.empty}>
           <h1>World atlas</h1>
