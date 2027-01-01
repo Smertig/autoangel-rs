@@ -4,7 +4,10 @@ import { ecmExtractor } from '../extract';
 interface MockEvent {
   event_type: number;
   fx_file_path: string;
+  other_fx_file_paths?: string[];
 }
+
+const withDefaults = (ev: MockEvent | undefined) => ev && { other_fx_file_paths: [], ...ev };
 
 function makeWasm(parsed: {
   skinModelPath?: string;
@@ -26,13 +29,13 @@ function makeWasm(parsed: {
           return children[i];
         },
         coGfxCount: parsed.coGfx?.length ?? 0,
-        getCoGfx: (i: number) => parsed.coGfx?.[i],
+        getCoGfx: (i: number) => withDefaults(parsed.coGfx?.[i]),
         combineActionCount: actions.length,
         combineActionEventCount(i: number) {
           return actions[i]?.length ?? 0;
         },
         getEvent(i: number, e: number) {
-          return actions[i]?.[e] ?? null;
+          return withDefaults(actions[i]?.[e]);
         },
         free() {},
         [Symbol.dispose]() {},
@@ -131,6 +134,14 @@ describe('ecmExtractor', () => {
     expect(ecmExtractor.extract(new Uint8Array(0), 'a.ecm', wasm)).toEqual([
       { kind: 'gfx', raw: 'glow.gfx', candidates: ['gfx/glow.gfx'] },
     ]);
+  });
+
+  it('emits every file of an event', () => {
+    const wasm = makeWasm({
+      combinedActions: [[{ event_type: 101, fx_file_path: 'a.wav', other_fx_file_paths: ['b.wav', ''] }]],
+    });
+    const refs = ecmExtractor.extract(new Uint8Array(0), 'a.ecm', wasm);
+    expect(refs.map((r) => r.candidates)).toEqual([['sfx/a.wav'], ['sfx/b.wav']]);
   });
 
   it('skips events with empty fx_file_path', () => {

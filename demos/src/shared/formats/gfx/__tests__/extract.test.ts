@@ -38,6 +38,15 @@ describe('gfxExtractor', () => {
     ]);
   });
 
+  it('extracts ecm_path as a full path', () => {
+    const wasm = makeWasm([
+      { tex_file: '', body: { kind: 'ec_model', ecm_path: 'Models\\Fox\\fox.ecm' } },
+    ]);
+    expect(gfxExtractor.extract(new Uint8Array(0), 'a.gfx', wasm)).toEqual([
+      { kind: 'model', raw: 'Models\\Fox\\fox.ecm', candidates: ['models/fox/fox.ecm'] },
+    ]);
+  });
+
   it('extracts container gfx_path with gfx-prefix candidates', () => {
     const wasm = makeWasm([
       { tex_file: '', body: { kind: 'container', gfx_path: 'sub.gfx' } },

@@ -19,7 +19,7 @@ const EVENT_SOUND = 101;
 export const ecmExtractor: RefExtractor = {
   name: 'ecm',
   ext: '.ecm',
-  version: 3,
+  version: 4,
   extract(data, sourcePath, wasm: AutoangelModule): RawRef[] {
     using ecm = wasm.EcmModel.parse(data);
     const refs: RawRef[] = [];
@@ -52,14 +52,12 @@ export const ecmExtractor: RefExtractor = {
     }
 
     const addEvent = (ev: EcmEvent | undefined) => {
-      if (!ev?.fx_file_path) return;
+      if (!ev) return;
       const kind = ev.event_type === EVENT_GFX ? 'gfx' : ev.event_type === EVENT_SOUND ? 'sound' : null;
       if (!kind) return;
-      refs.push({
-        kind,
-        raw: ev.fx_file_path,
-        candidates: withEnginePrefixes(ev.fx_file_path, ENGINE_PATH_PREFIXES[kind]),
-      });
+      for (const raw of [ev.fx_file_path, ...ev.other_fx_file_paths]) {
+        if (raw) refs.push({ kind, raw, candidates: withEnginePrefixes(raw, ENGINE_PATH_PREFIXES[kind]) });
+      }
     };
     for (let i = 0; i < ecm.coGfxCount; i++) addEvent(ecm.getCoGfx(i));
     const actionCount = ecm.combineActionCount ?? 0;

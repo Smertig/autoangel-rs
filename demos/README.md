@@ -36,7 +36,7 @@ What the viewer draws from `.gfx` files, compared with the engine. The GFX viewe
 | 210 | 3D grid decal | ✅ | Ground placement |
 | 211 | 2D grid decal | ✅ | |
 | 220, 221 | Physics emitters | ❌ | Not parsed |
-| 230 | ECM model | ❌ | Not parsed |
+| 230 | ECM model | ❌ | Not drawn |
 | 240 | Ribbon | ❌ | Not parsed |
 
 ### Keypoint controllers
