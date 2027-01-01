@@ -299,7 +299,6 @@ function LocalPckApp() {
   const { wasmRef, status, error, setError } = useMainWasm();
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
   const [customKeys, setCustomKeys] = useState<KeyConfig | null>(null);
-  const [keysOpen, setKeysOpen] = useState(false);
   const [pendingSelection, setPendingSelection] = useState<RecentEntry | null>(null);
 
   const {
@@ -624,11 +623,7 @@ function LocalPckApp() {
 
         {status !== null && <span className={styles.status}>{status}</span>}
 
-        <KeysPanel
-          open={keysOpen}
-          onToggle={() => setKeysOpen((v) => !v)}
-          onKeysChange={setCustomKeys}
-        />
+        <KeysPanel onKeysChange={setCustomKeys} />
 
         <SharePanel
           share={share}

@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-keys-popover',
+    date: '2027-01-01',
+    scope: 'shared',
+    title: 'Encryption keys in a popover',
+    body: 'The page no longer shifts when you show or hide them.',
+  },
+  {
     id: '2027-01-01-pck-agent',
     date: '2027-01-01',
     scope: 'pck',
