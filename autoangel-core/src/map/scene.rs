@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 pub(super) const SCENE_HEADER_SIZE: u64 = 116;
 /// `ECBSDFILEORNAMENT`: 3 × vec3 + 2 bools, padded to 4 bytes.
-const ORNAMENT_SIZE: u64 = 40;
+pub(super) const ORNAMENT_SIZE: u64 = 40;
 /// `ECWDFILEDATAREF`: export ID + offset in the `.ecbsd` file.
 pub(super) const DATA_REF_SIZE: u64 = 8;
 /// `ECWDFILEGRASSTYPE`, followed by the path.
@@ -77,11 +77,12 @@ pub struct SceneBlock {
 #[apply(bindable)]
 pub struct Building {
     pub export_id: u32,
-    /// Same as the model's own position. The game draws the building with the
-    /// transform of its `.bmd`; the direction stored here may differ and is unused.
+    /// Position in the map record. The game draws the building at its `.bmd` position.
     pub pos: [f32; 3],
     /// `.bmd` path relative to `LitModels\<map name>\`.
     pub model_path: String,
+    pub reflect: bool,
+    pub refract: bool,
 }
 
 /// All trees of a kind look the same.
@@ -159,19 +160,7 @@ impl MapScene {
         ecbsd: &DataSource<S>,
     ) -> Result<Self> {
         let version = read_scene_version(ecwld).await?;
-        // Offsets in the file count from its start, including the prefix.
-        let shared_header = ecbsd.get(detect_moxb_offset(ecbsd).await?..)?;
-        let shared_version = read_version(&shared_header, "ecbsd", *b"BSDF", 4..=18).await?;
-
-        let mut data_files = Vec::new();
-        if shared_version >= 7 {
-            let mut offset = SHARED_HEADER_SIZE;
-            for _ in 0..read_count(&shared_header, 8).await? {
-                let (name, size) = read_astring(&shared_header.get(offset..)?).await?;
-                data_files.push(name);
-                offset += size;
-            }
-        }
+        let (shared_version, data_files, _) = read_shared_header(ecbsd).await?;
 
         let num_blocks = read_count(ecwld, 24).await?;
         let made_by_editor = read_u32(ecwld, 52).await? == 0;
@@ -231,7 +220,7 @@ impl MapScene {
                     Some(&index) => index,
                     None => {
                         let offset = read_u32(ecwld, reference + 4).await? as u64;
-                        let building =
+                        let (building, _) =
                             read_building(ecbsd, offset, export_id, made_by_editor, shared_version)
                                 .await
                                 .wrap_err_with(|| format!("Building {export_id}"))?;
@@ -355,6 +344,55 @@ pub(super) async fn read_scene_version<R: DataReader>(ecwld: &DataSource<R>) -> 
     read_version(ecwld, "ecwld", *b"ECWD", 4..=17).await
 }
 
+/// Shared file version, BSData paths and the first offset after the header.
+pub(super) async fn read_shared_header<R: DataReader>(
+    ecbsd: &DataSource<R>,
+) -> Result<(u32, Vec<String>, u64)> {
+    let prefix = detect_moxb_offset(ecbsd).await?;
+    let header = ecbsd.get(prefix..)?;
+    let version = read_version(&header, "ecbsd", *b"BSDF", 4..=18).await?;
+    let mut files = Vec::new();
+    let mut end = SHARED_HEADER_SIZE;
+    if version >= 7 {
+        for _ in 0..read_count(&header, 8).await? {
+            let (path, size) = read_astring(&header.get(end..)?).await?;
+            files.push(path);
+            end += size;
+        }
+    }
+    Ok((version, files, prefix + end))
+}
+
+/// Read each building once, in block order, from the two map files.
+pub async fn read_buildings<R: DataReader, S: DataReader>(
+    ecwld: &DataSource<R>,
+    ecbsd: &DataSource<S>,
+) -> Result<Vec<Building>> {
+    let version = read_scene_version(ecwld).await?;
+    let (shared_version, _, _) = read_shared_header(ecbsd).await?;
+    let made_by_editor = read_u32(ecwld, 52).await? == 0;
+    let mut offsets = HashMap::new();
+    let mut buildings = Vec::new();
+    for i in 0..read_count(ecwld, 24).await? as u64 {
+        let block = BlockLayout::read(ecwld, i, version).await?;
+        for reference in (block.buildings..block.zones).step_by(DATA_REF_SIZE as usize) {
+            let id = read_u32(ecwld, reference).await?;
+            let offset = read_u32(ecwld, reference + 4).await? as u64;
+            if let Some(old) = offsets.insert(id, offset) {
+                if offset != old {
+                    bail!("Building {id} has conflicting offsets");
+                }
+                continue;
+            }
+            let (building, _) = read_building(ecbsd, offset, id, made_by_editor, shared_version)
+                .await
+                .wrap_err_with(|| format!("Building {id}"))?;
+            buildings.push(building);
+        }
+    }
+    Ok(buildings)
+}
+
 /// Where the data of a block is in the `.ecwld`. Effects, models, critters, routes and sounds
 /// follow each other, and only reading them tells where the next ones start.
 pub(super) struct BlockLayout {
@@ -447,7 +485,7 @@ async fn read_new_refs<R: DataReader>(
     Ok(refs)
 }
 
-async fn read_water_ref<R: DataReader>(
+pub(super) async fn read_water_ref<R: DataReader>(
     ecbsd: &DataSource<R>,
     offset: u64,
     data_files: &[String],
@@ -462,7 +500,7 @@ async fn read_water_ref<R: DataReader>(
     })
 }
 
-async fn read_tree_kinds<R: DataReader>(ecwld: &DataSource<R>) -> Result<Vec<TreeKind>> {
+pub(super) async fn read_tree_kinds<R: DataReader>(ecwld: &DataSource<R>) -> Result<Vec<TreeKind>> {
     let mut offset = read_u32(ecwld, 36).await? as u64;
     let mut kinds = Vec::new();
     for _ in 0..read_count(ecwld, 44).await? {
@@ -478,7 +516,9 @@ async fn read_tree_kinds<R: DataReader>(ecwld: &DataSource<R>) -> Result<Vec<Tre
     Ok(kinds)
 }
 
-async fn read_grass_kinds<R: DataReader>(ecwld: &DataSource<R>) -> Result<Vec<GrassKind>> {
+pub(super) async fn read_grass_kinds<R: DataReader>(
+    ecwld: &DataSource<R>,
+) -> Result<Vec<GrassKind>> {
     let mut offset = read_u32(ecwld, 40).await? as u64;
     let mut kinds = Vec::new();
     for _ in 0..read_count(ecwld, 48).await? {
@@ -496,7 +536,7 @@ async fn read_grass_kinds<R: DataReader>(ecwld: &DataSource<R>) -> Result<Vec<Gr
     Ok(kinds)
 }
 
-async fn read_grass_area<R: DataReader>(
+pub(super) async fn read_grass_area<R: DataReader>(
     ecbsd: &DataSource<R>,
     offset: u64,
     shared_version: u32,
@@ -529,15 +569,16 @@ async fn read_grass_area<R: DataReader>(
     })
 }
 
-async fn read_building<R: DataReader>(
+pub(super) async fn read_building<R: DataReader>(
     ecbsd: &DataSource<R>,
     offset: u64,
     export_id: u32,
     made_by_editor: bool,
     shared_version: u32,
-) -> Result<Building> {
-    let (path, _) = read_astring(&ecbsd.get(offset + ORNAMENT_SIZE..)?).await?;
-    // Older editor exports keep the source folder, which the game drops.
+) -> Result<(Building, u64)> {
+    let (path, path_size) = read_astring(&ecbsd.get(offset + ORNAMENT_SIZE..)?).await?;
+    // Since version 12 the client keeps the stored folders and appends the entire path
+    // to the map's folder in LitModels. Older editor exports lose the source folders.
     let path = match path.rsplit_once('\\') {
         Some((_, name)) if made_by_editor && shared_version < 12 => name,
         _ => &path,
@@ -545,11 +586,17 @@ async fn read_building<R: DataReader>(
     // Maps refer to the editor's .lmd models, the client ships them as .bmd.
     let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
 
-    Ok(Building {
-        export_id,
-        pos: read_vec3(ecbsd, offset).await?,
-        model_path: format!("{stem}.bmd"),
-    })
+    let flags = ecbsd.get_at(offset + 36, 2)?.as_le::<u16>().await?;
+    Ok((
+        Building {
+            export_id,
+            pos: read_vec3(ecbsd, offset).await?,
+            model_path: format!("{stem}.bmd"),
+            reflect: flags & 0xFF != 0,
+            refract: flags >> 8 != 0,
+        },
+        ORNAMENT_SIZE + path_size,
+    ))
 }
 
 /// Read an effect. Returns it and its size in the file.

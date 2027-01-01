@@ -73,6 +73,18 @@ pub const GRASS_CELLS: [u8; 64] = [0x5A; 64];
 /// buildings 7 and 8, a zone, grass 6 twice, effects, animated models, critters,
 /// their route and a sound.
 pub fn scene_files(version: u32, shared_version: u32) -> (Vec<u8>, Vec<u8>) {
+    scene_files_with_building_paths(
+        version,
+        shared_version,
+        ["LitModels\\a01\\one.lmd", "two.lmd"],
+    )
+}
+
+pub fn scene_files_with_building_paths(
+    version: u32,
+    shared_version: u32,
+    paths: [&str; 2],
+) -> (Vec<u8>, Vec<u8>) {
     // Newer files have the prefix.
     let mut ecbsd = if shared_version < 12 {
         vec![]
@@ -91,9 +103,9 @@ pub fn scene_files(version: u32, shared_version: u32) -> (Vec<u8>, Vec<u8>) {
     let water = ecbsd.len() as u32;
     put(&mut ecbsd, &[1, 34]);
     let first = ecbsd.len() as u32;
-    ecbsd.extend(building_record(10.0, "LitModels\\a01\\one.lmd"));
+    ecbsd.extend(building_record(10.0, paths[0]));
     let second = ecbsd.len() as u32;
-    ecbsd.extend(building_record(20.0, "two.lmd"));
+    ecbsd.extend(building_record(20.0, paths[1]));
     let grass = ecbsd.len() as u32;
     put(&mut ecbsd, &[1]);
     put(&mut ecbsd, &[100.0f32, 0.0, -50.0, 0.5].map(f32::to_bits));

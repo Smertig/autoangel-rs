@@ -108,8 +108,24 @@ async fn read_transform_block<R: DataReader>(
     Ok((scale, dir, up, pos))
 }
 
+/// Where the parts of a model are in its file.
+pub(super) struct BmdLayout {
+    /// Scale, direction, up and position.
+    pub transform: u64,
+    /// End of the meshes. Convex hulls start there in models of version 0x10000002; others may
+    /// have paths of light maps first.
+    pub meshes_end: u64,
+}
+
 impl BmdModel {
     pub async fn parse<R: DataReader>(data: &DataSource<R>) -> Result<Self> {
+        Ok(Self::parse_with_layout(data).await?.0)
+    }
+
+    /// Parse a model and tell where its parts are.
+    pub(super) async fn parse_with_layout<R: DataReader>(
+        data: &DataSource<R>,
+    ) -> Result<(Self, BmdLayout)> {
         let mut off = detect_moxb_offset(data).await?;
 
         if data.size() < off + 4 {
@@ -133,10 +149,13 @@ impl BmdModel {
         if data.size() < off + 52 {
             eyre::bail!("BMD truncated in transform block");
         }
+        let transform = off;
         let (scale, dir, up, pos) = read_transform_block(data, off).await?;
         off += 48;
         let meshes = if COMPACT_VERSIONS.contains(&version) {
-            parse_compact_meshes(data, off, version).await?
+            let (meshes, end) = parse_compact_meshes(data, off, version).await?;
+            off = end;
+            meshes
         } else if version == OUTER_SHARED_MESHES {
             eyre::bail!("BMD: meshes in another file are not supported");
         } else {
@@ -151,7 +170,7 @@ impl BmdModel {
             meshes
         };
 
-        Ok(BmdModel {
+        let model = BmdModel {
             version,
             collide_only,
             scale,
@@ -159,7 +178,12 @@ impl BmdModel {
             up,
             pos,
             meshes,
-        })
+        };
+        let layout = BmdLayout {
+            transform,
+            meshes_end: off,
+        };
+        Ok((model, layout))
     }
 }
 
@@ -331,12 +355,13 @@ async fn read_geometry<R: DataReader>(
     Ok((geometry, off))
 }
 
-/// Read the number of meshes in a model of `COMPACT_VERSIONS` and the meshes.
+/// Read the number of meshes in a model of `COMPACT_VERSIONS` and the meshes. Returns them and the
+/// offset after them.
 async fn parse_compact_meshes<R: DataReader>(
     data: &DataSource<R>,
     start: u64,
     version: u32,
-) -> Result<Vec<BmdMesh>> {
+) -> Result<(Vec<BmdMesh>, u64)> {
     // Newer versions start with a number whose meaning is unknown, always -1.
     let mut off = start + if version >= 0x10000303 { 4 } else { 0 };
     let num_meshes = read_count(data, off).await?;
@@ -353,7 +378,7 @@ async fn parse_compact_meshes<R: DataReader>(
         meshes.push(mesh);
         off = next;
     }
-    Ok(meshes)
+    Ok((meshes, off))
 }
 
 async fn parse_compact_mesh<R: DataReader>(

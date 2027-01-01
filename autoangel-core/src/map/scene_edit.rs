@@ -12,13 +12,18 @@ use eyre::{Result, WrapErr, bail, eyre};
 use std::collections::HashMap;
 use std::ops::Range;
 
+mod buildings;
+pub use buildings::{
+    BuildingEdit, BuildingEditResult, BuildingOrientation, EditedBmd, edit_buildings,
+};
+
 /// Offsets of the lists of tree and grass kinds, in the header.
 const KIND_OFFSETS: [usize; 2] = [36, 40];
 /// Offset of the number of animated models in a block.
 const NUM_MODELS: u64 = 28;
 
-/// Animated models of a block.
-struct BlockModels {
+/// Replacement of one list of records in a block.
+struct BlockRecords {
     block: u64,
     range: Range<usize>,
     records: Vec<u8>,
@@ -26,7 +31,7 @@ struct BlockModels {
     changed: bool,
 }
 
-impl BlockModels {
+impl BlockRecords {
     fn add(&mut self, record: &[u8]) {
         self.records.extend(record);
         self.count += 1;
@@ -43,7 +48,7 @@ pub async fn replace_animated_models<R: DataReader>(
 ) -> Result<Vec<u8>> {
     let version = read_scene_version(ecwld).await?;
     let grid = BlockGrid::read(ecwld).await?;
-    let mut bytes = ecwld.to_bytes().await?.to_vec();
+    let bytes = ecwld.to_bytes().await?.to_vec();
 
     let mut wanted = HashMap::new();
     for model in models.iter().filter(|model| model.export_id != 0) {
@@ -67,7 +72,7 @@ pub async fn replace_animated_models<R: DataReader>(
         }
 
         let models_start = offset;
-        let mut block = BlockModels {
+        let mut block = BlockRecords {
             block: layout.start,
             range: 0..0,
             records: Vec::new(),
@@ -126,26 +131,49 @@ pub async fn replace_animated_models<R: DataReader>(
         blocks[index].changed = true;
     }
 
+    write_blocks(bytes, blocks, NUM_MODELS)
+}
+
+/// Replace one list in each changed block and shift the file's block and kind offsets.
+fn write_blocks(
+    mut bytes: Vec<u8>,
+    mut blocks: Vec<BlockRecords>,
+    count_offset: u64,
+) -> Result<Vec<u8>> {
+    let num_blocks = blocks.len();
     blocks.retain(|block| block.changed);
+    if blocks.is_empty() {
+        return Ok(bytes);
+    }
     // Blocks may be in any order in the file.
     blocks.sort_by_key(|block| block.range.start);
 
+    let mut total_shift = 0;
+    let shifts: Vec<_> = blocks
+        .iter()
+        .map(|block| {
+            total_shift += block.records.len() as i64 - block.range.len() as i64;
+            (block.range.end, total_shift)
+        })
+        .collect();
     let offsets = KIND_OFFSETS
         .into_iter()
-        .chain((0..grid.num_blocks).map(|index| SCENE_HEADER_SIZE as usize + index * 4));
+        .chain((0..num_blocks).map(|index| SCENE_HEADER_SIZE as usize + index * 4));
     for at in offsets {
-        let old = read_u32(ecwld, at as u64).await?;
-        let mut new = old as i64;
-        for block in blocks.iter().filter(|b| b.range.end as u64 <= old as u64) {
-            new += block.records.len() as i64 - block.range.len() as i64;
-        }
-        put_at(&mut bytes, at, u32::try_from(new)?);
+        let old = u32::from_le_bytes(bytes[at..at + 4].try_into()?) as usize;
+        let preceding = shifts.partition_point(|&(end, _)| end <= old);
+        let shift = preceding.checked_sub(1).map_or(0, |i| shifts[i].1);
+        put_at(&mut bytes, at, u32::try_from(old as i64 + shift)?);
     }
     for block in &blocks {
-        put_at(&mut bytes, (block.block + NUM_MODELS) as usize, block.count);
+        put_at(
+            &mut bytes,
+            (block.block + count_offset) as usize,
+            block.count,
+        );
     }
 
-    let mut out = Vec::with_capacity(bytes.len());
+    let mut out = Vec::with_capacity(u32::try_from(bytes.len() as i64 + total_shift)? as usize);
     let mut copied = 0;
     for block in &blocks {
         out.extend(&bytes[copied..block.range.start]);
