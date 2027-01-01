@@ -1,5 +1,6 @@
 import { formatSize } from '@shared/util/files';
 import { CopyButton } from '@shared/components/CopyButton';
+import { DiffBadge } from '@shared/components/DiffBadge';
 import type { DiffStatusValue } from '../types';
 import styles from '../App.module.css';
 
@@ -40,9 +41,9 @@ export function ContentHeader({
       {leftEnc && rightEnc && leftEnc === rightEnc && leftEnc !== 'gbk' && (
         <span className={styles.contentSize}>({leftEnc})</span>
       )}
-      <span className={`${styles.diffBadge} ${styles[`diffBadge_${status}`] ?? ''}`}>
+      <DiffBadge status={status}>
         {status.charAt(0).toUpperCase() + status.slice(1)}
-      </span>
+      </DiffBadge>
     </div>
   );
 }

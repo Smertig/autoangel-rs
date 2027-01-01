@@ -1,0 +1,15 @@
+.badge {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  margin-left: auto;
+  letter-spacing: 0.02em;
+}
+
+.added { background: var(--badge-added-bg); color: var(--added-text); }
+.deleted { background: var(--badge-deleted-bg); color: var(--removed-text); }
+.modified { background: var(--badge-modified-bg); color: var(--modified-text); }
+.pending { background: var(--badge-pending-bg); color: var(--pending-text); }
