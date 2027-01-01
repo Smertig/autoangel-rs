@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-diff-pending',
+    date: '2027-01-01',
+    scope: 'pck-diff',
+    title: 'Comparison of packages finishes again',
+    body: 'Files in both packages stayed pending until opened.',
+  },
+  {
     id: '2027-01-01-pck-apply-diff',
     date: '2027-01-01',
     scope: 'pck',
