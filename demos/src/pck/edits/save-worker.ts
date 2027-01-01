@@ -1,22 +1,26 @@
 /// <reference lib="webworker" />
 
 import type { AutoangelModule } from '../../types/autoangel';
-import { errorText, savePackages, type PackageToSave, type SaveProgress } from './save';
+import { replacePackages } from './replace';
+import { errorText, savePackages, type PackageToSave, type SaveOptions, type SaveProgress } from './save';
+
+export type SaveTarget =
+  | { kind: 'new'; parent: FileSystemDirectoryHandle; /** Name of the new folder. */ name: string }
+  | { kind: 'replace'; folder: FileSystemDirectoryHandle; keepOld: boolean };
 
 export type SaveRequest =
   | {
     type: 'save';
     cdn: string;
     packages: PackageToSave[];
-    parent: FileSystemDirectoryHandle;
-    /** Name of the new folder. */
-    name: string;
+    target: SaveTarget;
   }
   | { type: 'cancel' };
 
 export type SaveEvent =
   | ({ type: 'progress' } & SaveProgress)
-  | { type: 'saved'; files: string[] }
+  /** `undeleted` are old files that could not be deleted. */
+  | { type: 'saved'; files: string[][]; undeleted: string[] }
   | { type: 'cancelled' }
   | { type: 'error'; message: string };
 
@@ -28,15 +32,18 @@ self.onmessage = async ({ data }: MessageEvent<SaveRequest>) => {
     abort.abort();
     return;
   }
-  const { cdn, packages, parent, name } = data;
+  const { cdn, packages, target } = data;
   try {
     const wasm: AutoangelModule = await import(/* @vite-ignore */ `${cdn}/autoangel.js`);
     await wasm.default(`${cdn}/autoangel_bg.wasm`);
-    const files = await savePackages(wasm, packages, parent, name, {
+    const options: SaveOptions = {
       signal: abort.signal,
       onProgress: (progress) => post({ type: 'progress', ...progress }),
-    });
-    post({ type: 'saved', files });
+    };
+    const saved = target.kind === 'replace'
+      ? await replacePackages(wasm, packages, target.folder, target.keepOld, options)
+      : { files: await savePackages(wasm, packages, target.parent, target.name, options), undeleted: [] };
+    post({ type: 'saved', ...saved });
   } catch (e) {
     const isCancelled = abort.signal.aborted && e === abort.signal.reason;
     post(isCancelled ? { type: 'cancelled' } : { type: 'error', message: errorText(e) });

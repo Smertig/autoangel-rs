@@ -355,6 +355,67 @@ test('packages with the edits are saved and open again', async ({ page }) => {
   expect((await readFile(page, ADDED)).toString()).toBe('added');
 });
 
+test('the open packages are replaced with the edited ones', async ({ page }) => {
+  await page.addStyleTag({ content: FONT_CSS });
+  // The browser's private folder stands for the one on the disk, so the packages are opened from it.
+  const putPackage = (name: string, source: string) => page.evaluate(async ([name, data]) => {
+    const root = await navigator.storage.getDirectory();
+    const writable = await (await root.getFileHandle(name, { create: true })).createWritable();
+    await writable.write(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+    await writable.close();
+  }, [name, readFileSync(source).toString('base64')]);
+  await putPackage('configs.pck', CONFIGS);
+  await putPackage('plant.pck', PLANT);
+  await useTestFolder(page);
+  await page.evaluate(() => {
+    window.showOpenFilePicker = async () => {
+      const root = await navigator.storage.getDirectory();
+      return [await root.getFileHandle('configs.pck'), await root.getFileHandle('plant.pck')];
+    };
+  });
+  await page.getByTestId('package-add').click();
+  await expect(page.locator('footer')).toContainText('2 packages');
+  const original = await readFile(page, TEXT);
+
+  await openFile(page, TEXT);
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await pick(page, 'replace', 'a.txt', 'replaced');
+  await expect(page.locator('pre code')).toContainText('replaced');
+  await addFile(page, ADDED, 'added');
+  await expect(steps(page)).toHaveCount(3);
+
+  const window = page.getByTestId('save-packages');
+  await page.getByRole('button', { name: /Save packages/ }).click();
+  await page.getByLabel('Replace the open packages').check();
+  await expect(window).toHaveScreenshot('replace-packages.png', SHOT);
+  const download = page.waitForEvent('download');
+  await window.getByRole('button', { name: /Replace the package/ }).click();
+  const undo = await download;
+  expect(undo.suggestedFilename()).toBe('configs-undo.diff');
+  await expect(window).toContainText('Packages are replaced');
+  await window.getByRole('button', { name: 'Done' }).click();
+
+  // The new files are open, without any changes.
+  await expect(page.locator('footer')).toContainText('2 packages');
+  await expect(page.getByLabel('Edit history')).toBeHidden();
+  expect((await readFile(page, TEXT)).toString()).toBe('replaced');
+  expect((await readFile(page, ADDED)).toString()).toBe('added');
+  expect(await page.evaluate(async () => {
+    const names: string[] = [];
+    for await (const name of (await navigator.storage.getDirectory()).keys()) names.push(name);
+    return names.sort();
+  })).toEqual(['configs.pck', 'plant.pck']);
+
+  // The downloaded patch restores the files.
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await page.getByTestId('patch-input').setInputFiles(await undo.path());
+  await page.getByRole('button', { name: 'Apply to 2 files' }).click();
+  await expect(steps(page)).toHaveCount(2);
+  expect(await readFile(page, TEXT)).toEqual(original);
+  await openFile(page, ADDED);
+  await expect(page.getByText('This file is deleted')).toBeVisible();
+});
+
 test('nothing is left of packages that could not be saved', async ({ page }) => {
   await useTestFolder(page);
   const pck = path.join(mkdtempSync(path.join(tmpdir(), 'pck-edit-')), 'configs.pck');

@@ -2,22 +2,29 @@ import { useEffect, useRef, useState } from 'react';
 import { InlineProgress } from '@shared/components/InlineProgress';
 import { Modal } from '@shared/components/Modal';
 import { formatSize } from '@shared/util/files';
+import { getHandles } from '../history/idb';
+import { fileFingerprint } from '../history/types';
 import { countLabel } from './EditToggle';
+import { NEW_SUFFIX, OLD_SUFFIX } from './replace';
 import type { PackageToSave, SaveProgress } from './save';
-import type { SaveEvent, SaveRequest } from './save-worker';
+import type { SaveEvent, SaveRequest, SaveTarget } from './save-worker';
 import styles from './edits.module.css';
 
 interface SaveDialogProps {
   cdn: string;
   /** The changed packages. */
   packages: PackageToSave[];
+  /** Download a patch from the edited packages to the original ones. */
+  downloadUndo: () => Promise<void>;
+  /** The open packages are replaced with `files` of each, which are in `folder`. */
+  onReplaced: (folder: FileSystemDirectoryHandle, files: string[][]) => Promise<void>;
   onClose: () => void;
 }
 
 type State =
   | { phase: 'ready' }
   | { phase: 'saving'; progress: SaveProgress | null; cancelling: boolean }
-  | { phase: 'saved'; folder: string; files: string[] }
+  | { phase: 'saved'; folder: string; files: string[]; undeleted: string[] }
   | { phase: 'failed'; message: string };
 
 const STAGE = {
@@ -25,6 +32,7 @@ const STAGE = {
   writing: 'Writing',
   finishing: 'Finishing',
   checking: 'Checking',
+  replacing: 'Replacing the old files',
 } as const;
 
 /** E.g. `autoangel-2027-01-01-17-05-12`. */
@@ -35,9 +43,12 @@ function folderName(date: Date): string {
   return ['autoangel', date.getFullYear(), ...parts].join('-');
 }
 
-/** Saves edited copies of the packages to a folder on the disk. */
-export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
+/** Saves edited packages to a new folder on the disk or in place of the open ones. */
+export function SaveDialog({ cdn, packages, downloadUndo, onReplaced, onClose }: SaveDialogProps) {
   const [state, setState] = useState<State>({ phase: 'ready' });
+  const [replace, setReplace] = useState(false);
+  const [keepOld, setKeepOld] = useState(false);
+  const [withUndo, setWithUndo] = useState(true);
   /** The browser asks for a folder and for access to it; the window waits. */
   const [isPicking, setIsPicking] = useState(false);
   const workerRef = useRef<Worker | null>(null);
@@ -57,10 +68,15 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
   };
 
   const save = async () => {
-    let parent: FileSystemDirectoryHandle;
+    let folder: FileSystemDirectoryHandle;
     setIsPicking(true);
     try {
-      parent = await window.showDirectoryPicker!({ id: 'pck-save', mode: 'readwrite' });
+      // Known only if the package was opened in a way that gives access to it.
+      const [startIn] = replace ? await getHandles(fileFingerprint(packages[0].pckFile)) : [];
+      folder = await window.showDirectoryPicker!({
+        id: 'pck-save', mode: 'readwrite', ...(startIn && { startIn }),
+      });
+      if (replace && withUndo) await downloadUndo();
     } catch (e) {
       // No folder was chosen.
       if (e instanceof DOMException && e.name === 'AbortError') return;
@@ -71,6 +87,9 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
     }
 
     const name = folderName(new Date());
+    const target: SaveTarget = replace
+      ? { kind: 'replace', folder, keepOld }
+      : { kind: 'new', parent: folder, name };
     setState({ phase: 'saving', progress: null, cancelling: false });
     const worker = new Worker(new URL('./save-worker.ts', import.meta.url), { type: 'module' });
     workerRef.current = worker;
@@ -80,7 +99,9 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
     };
     worker.onerror = (e) => finish({
       phase: 'failed',
-      message: `${e.message || 'Saving has stopped.'}\nIf there is a folder ${name}, delete it: its files are not usable.`,
+      message: `${e.message || 'Saving has stopped.'}\n${replace
+        ? `Look into the folder: delete files ending in ${NEW_SUFFIX}, and if a package is missing, rename its file ending in ${OLD_SUFFIX} or .bak back.`
+        : `If there is a folder ${name}, delete it: its files are not usable.`}`,
     });
     worker.onmessage = ({ data }: MessageEvent<SaveEvent>) => {
       switch (data.type) {
@@ -88,7 +109,13 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
           setState((prev) => (prev.phase === 'saving' ? { ...prev, progress: data } : prev));
           break;
         case 'saved':
-          finish({ phase: 'saved', folder: `${parent.name}/${name}`, files: data.files });
+          finish({
+            phase: 'saved',
+            folder: replace ? folder.name : `${folder.name}/${name}`,
+            files: data.files.flat(),
+            undeleted: data.undeleted,
+          });
+          if (replace) void onReplaced(folder, data.files);
           break;
         case 'cancelled':
           onClose();
@@ -97,7 +124,7 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
           finish({ phase: 'failed', message: data.message });
       }
     };
-    worker.postMessage({ type: 'save', cdn, packages, parent, name } satisfies SaveRequest);
+    worker.postMessage({ type: 'save', cdn, packages, target } satisfies SaveRequest);
   };
 
   const cancel = () => {
@@ -105,10 +132,10 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
     setState((prev) => (prev.phase === 'saving' ? { ...prev, cancelling: true } : prev));
   };
 
-  const button = (text: string, onClick: () => void, { primary = false, disabled = false } = {}) => (
+  const button = (text: string, onClick: () => void, { primary = false, danger = false, disabled = false } = {}) => (
     <button
       type="button"
-      className={primary ? `${styles.button} ${styles.primary}` : styles.button}
+      className={[styles.button, primary && styles.primary, danger && styles.replaceButton].filter(Boolean).join(' ')}
       disabled={disabled || isPicking}
       onClick={onClick}
     >
@@ -116,6 +143,19 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
     </button>
   );
 
+  const choice = (value: boolean, title: string, hint: string) => (
+    <label className={styles.saveOption}>
+      <input type="radio" name="save-target" checked={replace === value} onChange={() => setReplace(value)} />
+      <span>
+        {title}
+        <span className={styles.saveHint}>{hint}</span>
+      </span>
+    </label>
+  );
+
+  const sizeOf = ({ pckFile, pkxFiles }: PackageToSave) =>
+    [pckFile, ...pkxFiles].reduce((n, f) => n + f.size, 0);
+  const totalSize = packages.reduce((n, p) => n + sizeOf(p), 0);
   const changes = countLabel(packages.reduce((n, p) => n + p.changes.length, 0));
 
   switch (state.phase) {
@@ -130,24 +170,54 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
           actions={
             <>
               {button(isSupported ? 'Cancel' : 'Close', onClose)}
-              {isSupported && button('Choose a folder\u2026', () => void save(), { primary: true })}
+              {isSupported && button(
+                replace ? `Replace ${packages.length === 1 ? 'the package' : `${packages.length} packages`}\u2026` : 'Choose a folder\u2026',
+                () => void save(),
+                { primary: !replace, danger: replace },
+              )}
             </>
           }
         >
           <ul className={styles.savedPackages}>
-            {packages.map(({ pckFile, pkxFiles, changes }) => (
-              <li key={pckFile.name}>
-                <span>{[pckFile, ...pkxFiles].map((f) => f.name).join(' + ')}</span>
-                <span>{countLabel(changes.length)}</span>
-                <span>{formatSize([pckFile, ...pkxFiles].reduce((n, f) => n + f.size, 0))}</span>
+            {packages.map((pkg) => (
+              <li key={pkg.pckFile.name}>
+                <span>{[pkg.pckFile, ...pkg.pkxFiles].map((f) => f.name).join(' + ')}</span>
+                <span>{countLabel(pkg.changes.length)}</span>
+                <span>{formatSize(sizeOf(pkg))}</span>
               </li>
             ))}
           </ul>
-          <div className={styles.saveHint}>
-            {isSupported
-              ? 'Edited copies go to a new folder inside the one you choose. The open packages and the history stay as they are.'
-              : 'This browser does not let pages write to a folder. Open the page in Chrome or Edge, or download the changes as a .diff and apply it there.'}
-          </div>
+          {isSupported ? (
+            <>
+              <div className={styles.saveChoices} role="radiogroup" aria-label="Where to save">
+                {choice(false, 'To a new folder', 'The open packages and the history stay as they are.')}
+                {choice(true, 'Replace the open packages', 'Nothing is changed until the new files are written and checked.')}
+              </div>
+              {replace && (
+                <>
+                  <label className={styles.saveOption}>
+                    <input type="checkbox" checked={withUndo} onChange={(e) => setWithUndo(e.target.checked)} />
+                    <span>
+                      Download a .diff that undoes this
+                      <span className={styles.saveHint}>The history starts anew after replacing.</span>
+                    </span>
+                  </label>
+                  <label className={styles.saveOption}>
+                    <input type="checkbox" checked={keepOld} onChange={(e) => setKeepOld(e.target.checked)} />
+                    <span>Keep the old files as .bak</span>
+                  </label>
+                  <div className={styles.saveWarning}>
+                    Close the game first. {formatSize(totalSize)} of free space is needed.
+                    The browser will ask for the folder of the packages.
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <div className={styles.saveHint}>
+              This browser does not let pages write to a folder. Open the page in Chrome or Edge, or download the changes as a .diff and apply it there.
+            </div>
+          )}
         </Modal>
       );
     }
@@ -161,7 +231,7 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
           onClose={() => {}}
           testId="save-packages"
           wide
-          actions={button(cancelling ? 'Cancelling\u2026' : 'Cancel', cancel, { disabled: cancelling })}
+          actions={button(cancelling ? 'Cancelling\u2026' : 'Cancel', cancel, { disabled: cancelling || stage === 'replacing' })}
         >
           <div className={styles.savedText}>
             <InlineProgress
@@ -177,7 +247,7 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
     case 'saved':
       return (
         <Modal
-          title="Packages are saved"
+          title={replace ? 'Packages are replaced' : 'Packages are saved'}
           onClose={close}
           testId="save-packages"
           wide
@@ -186,9 +256,14 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
           <div className={styles.savedText}>
             {state.files.join(', ')} in <b>{state.folder}</b>. They open and have {changes}, as expected.
           </div>
-          <div className={styles.saveHint}>
-            To use them in the game, close it and copy {state.files.length === 1 ? 'the file' : `all ${state.files.length} files`} to the client.
-          </div>
+          {state.undeleted.length > 0 && (
+            <div className={styles.saveError}>Could not delete the old files, do it yourself: {state.undeleted.join(', ')}.</div>
+          )}
+          {!replace && (
+            <div className={styles.saveHint}>
+              To use them in the game, close it and copy {state.files.length === 1 ? 'the file' : `all ${state.files.length} files`} to the client.
+            </div>
+          )}
         </Modal>
       );
     case 'failed':
@@ -201,12 +276,12 @@ export function SaveDialog({ cdn, packages, onClose }: SaveDialogProps) {
           actions={
             <>
               {button('Close', onClose)}
-              {button('Choose a folder\u2026', () => void save(), { primary: true })}
+              {button('Back', () => setState({ phase: 'ready' }), { primary: true })}
             </>
           }
         >
           <div className={styles.saveError}>{state.message}</div>
-          <div className={styles.saveHint}>Your changes are still here, and the open packages were not touched.</div>
+          <div className={styles.saveHint}>Your changes are still here{replace ? '' : ', and the open packages were not touched'}.</div>
         </Modal>
       );
   }

@@ -710,13 +710,17 @@ function LocalPckApp() {
   const [packagesToSave, setPackagesToSave] = useState<PackageToSave[] | null>(null);
   const [patchToApply, setPatchToApply] = useState<File | null>(null);
 
+  const downloadPatch = async (reverse: boolean) => {
+    const changes = currentChanges(edits.history);
+    const patch = await createEditsPatch(wasmRef.current!, edits.history, (fileId, path) =>
+      getOriginalFile(originalSlots.find((s) => s.fileId === fileId)!.pkgId, path), reverse);
+    const stems = originalSlots.filter((s) => changes.has(s.fileId)).map((s) => s.stem);
+    downloadBlob(patch, `${stems.join('-')}${reverse ? '-undo' : ''}.diff`);
+  };
+
   const handleDownloadPatch = async () => {
     try {
-      const changes = currentChanges(edits.history);
-      const patch = await createEditsPatch(wasmRef.current!, edits.history, (fileId, path) =>
-        getOriginalFile(originalSlots.find((s) => s.fileId === fileId)!.pkgId, path));
-      const stems = originalSlots.filter((s) => changes.has(s.fileId)).map((s) => s.stem);
-      downloadBlob(patch, `${stems.join('-')}.diff`);
+      await downloadPatch(false);
     } catch (e) {
       setError(`Failed to create the patch: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -731,6 +735,32 @@ function LocalPckApp() {
         [path, change.status === 'deleted' ? null : change.content]);
       return [{ ...inputs, changes }];
     }));
+
+  /** Open `files` of each package, which have replaced the open ones in `folder`. */
+  const handleReplaced = async (
+    packages: PackageToSave[],
+    folder: FileSystemDirectoryHandle,
+    files: string[][],
+  ) => {
+    const errors: string[] = [];
+    await Promise.all(packages.map(async ({ pckFile, keys }, i) => {
+      const slot = originalSlots.find((s) => s.fileId === fileFingerprint(pckFile))!;
+      try {
+        const handles = await Promise.all(files[i].map((name) => folder.getFileHandle(name)));
+        const [pck, ...pkxFiles] = await Promise.all(handles.map((h) => h.getFile()));
+        await replaceSlot(slot.pkgId, { stem: slot.stem, pck, pkxFiles }, keys);
+        await sessionsApi.saveHandles(fileFingerprint(pck), handles);
+      } catch (e) {
+        // Its old files cannot be read any more.
+        removeSlot(slot.pkgId);
+        errors.push(`${pckFile.name} is replaced, but could not be opened again: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }));
+    // These were for packages that do not exist any more; the edits are in the new ones.
+    await sessionsApi.removeOne(currentSessionId);
+    await edits.remove(currentSessionId);
+    if (errors.length > 0) setError(errors.join('; '));
+  };
 
   const refsPanel = indexingEnabled && (
     <RefsPanel
@@ -802,6 +832,8 @@ function LocalPckApp() {
         <SaveDialog
           cdn={cdn}
           packages={packagesToSave}
+          downloadUndo={() => downloadPatch(true)}
+          onReplaced={(folder, files) => handleReplaced(packagesToSave, folder, files)}
           onClose={() => setPackagesToSave(null)}
         />
       )}
