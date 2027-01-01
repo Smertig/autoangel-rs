@@ -10,6 +10,7 @@ interface HistoryPanelProps {
   onDownload: () => Promise<void>;
   /** A patch to apply is picked or dropped here. */
   onApply: (patch: File) => void;
+  onSave: () => void;
 }
 
 function UndoIcon({ mirrored = false }: { mirrored?: boolean }) {
@@ -40,7 +41,7 @@ function stepTime(at: number): string {
 }
 
 /** Steps of the edits, newest first, and the patch they make. */
-export function HistoryPanel({ history, onGoTo, onDownload, onApply }: HistoryPanelProps) {
+export function HistoryPanel({ history, onGoTo, onDownload, onApply, onSave }: HistoryPanelProps) {
   const { steps, position } = history;
   const counts = useMemo(() => countChanges(currentChanges(history)), [history]);
   const [downloading, setDownloading] = useState(false);
@@ -136,11 +137,19 @@ export function HistoryPanel({ history, onGoTo, onDownload, onApply }: HistoryPa
           <input {...inputProps} className={styles.fileInput} data-testid="patch-input" />
           <button
             type="button"
-            className={`${styles.button} ${styles.primary}`}
+            className={styles.button}
             disabled={counts.total === 0 || downloading}
             onClick={() => void download()}
           >
             {downloading ? 'Creating .diff\u2026' : 'Download .diff'}
+          </button>
+          <button
+            type="button"
+            className={`${styles.button} ${styles.primary} ${styles.saveButton}`}
+            disabled={counts.total === 0}
+            onClick={onSave}
+          >
+            Save packages{'\u2026'}
           </button>
         </div>
       </div>

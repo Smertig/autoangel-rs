@@ -59,8 +59,10 @@ import { ApplyPatchDialog } from './edits/ApplyPatchDialog';
 import { EditToggle } from './edits/EditToggle';
 import { FileEditActions } from './edits/FileEditActions';
 import { HistoryPanel } from './edits/HistoryPanel';
+import { SaveDialog } from './edits/SaveDialog';
 import { PanelTabs } from './edits/PanelTabs';
 import { createEditsPatch } from './edits/patch';
+import type { PackageToSave } from './edits/save';
 import { NO_CHANGES, currentChanges, type Changes } from './edits/types';
 import { useEditedPackages } from './edits/useEditedPackages';
 import { useEdits } from './edits/useEdits';
@@ -705,6 +707,7 @@ function LocalPckApp() {
     selectedFile, selectedPckName, selectedFormatName,
   ]);
 
+  const [packagesToSave, setPackagesToSave] = useState<PackageToSave[] | null>(null);
   const [patchToApply, setPatchToApply] = useState<File | null>(null);
 
   const handleDownloadPatch = async () => {
@@ -718,6 +721,16 @@ function LocalPckApp() {
       setError(`Failed to create the patch: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
+
+  const handleSave = () =>
+    setPackagesToSave(originalSlots.flatMap((slot) => {
+      const inputs = getSlotInputs(slot.pkgId);
+      const ofPackage = edits.changes.get(slot.fileId);
+      if (!inputs || !ofPackage) return [];
+      const changes = [...ofPackage].map(([path, change]): PackageToSave['changes'][number] =>
+        [path, change.status === 'deleted' ? null : change.content]);
+      return [{ ...inputs, changes }];
+    }));
 
   const refsPanel = indexingEnabled && (
     <RefsPanel
@@ -735,6 +748,7 @@ function LocalPckApp() {
       onGoTo={(position) => void edits.goTo(position)}
       onDownload={handleDownloadPatch}
       onApply={setPatchToApply}
+      onSave={handleSave}
     />
   );
 
@@ -783,6 +797,14 @@ function LocalPckApp() {
       </header>
 
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
+
+      {packagesToSave && (
+        <SaveDialog
+          cdn={cdn}
+          packages={packagesToSave}
+          onClose={() => setPackagesToSave(null)}
+        />
+      )}
 
       {patchToApply && wasmRef.current && (
         <ApplyPatchDialog

@@ -28,6 +28,17 @@ interface OpenFilePickerOptions {
   }>;
 }
 
+interface DirectoryPickerOptions {
+  /** The browser opens the picker where the last one with this id was used. */
+  id?: string;
+  mode?: 'read' | 'readwrite';
+}
+
+interface FileSystemDirectoryHandle {
+  keys(): AsyncIterableIterator<string>;
+}
+
 interface Window {
+  showDirectoryPicker?(options?: DirectoryPickerOptions): Promise<FileSystemDirectoryHandle>;
   showOpenFilePicker?(options?: OpenFilePickerOptions): Promise<FileSystemFileHandle[]>;
 }

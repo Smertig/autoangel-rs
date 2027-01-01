@@ -26,6 +26,12 @@ export interface PackageSlot {
   fileId: string;
 }
 
+export interface SlotInputs {
+  pckFile: File;
+  pkxFiles: File[];
+  keys: KeyConfig | null;
+}
+
 export interface LoadingEntry {
   /** The transient pkgId being parsed; stable React key while this parse is alive. */
   pkgId: number;
@@ -69,11 +75,10 @@ export interface UsePackageSlotsResult {
    */
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>;
   /**
-   * Returns the underlying `pck`/`pkx` File handles for `pkgId`, or
-   * `null` if the slot is unknown. Used by the cross-reference indexer
-   * to read the package independently of the rendering worker.
+   * Returns what the package of `pkgId` was opened from, or `null` if the slot
+   * is unknown: for other workers to read it independently of the rendering one.
    */
-  getSlotInputs: (pkgId: number) => { pckFile: File; pkxFiles: File[] } | null;
+  getSlotInputs: (pkgId: number) => SlotInputs | null;
 }
 
 /**
@@ -98,8 +103,7 @@ interface PendingEntry {
 
 interface InternalSlot {
   public: PackageSlot;
-  pckFile: File;
-  pkxFiles: File[];
+  inputs: SlotInputs;
   worker: Worker;
   pending: Map<number, PendingEntry>;
   msgIdCounter: number;
@@ -255,8 +259,7 @@ export function usePackageSlots(cdn: string): UsePackageSlotsResult {
           pckSize: drop.pck.size,
           fileId: fileFingerprint(drop.pck),
         },
-        pckFile: drop.pck,
-        pkxFiles: drop.pkxFiles,
+        inputs: { pckFile: drop.pck, pkxFiles: drop.pkxFiles, keys },
         worker,
         pending,
         msgIdCounter: 0,
@@ -396,11 +399,7 @@ export function usePackageSlots(cdn: string): UsePackageSlotsResult {
   }, []);
 
   const getSlotInputs = useCallback(
-    (pkgId: number): { pckFile: File; pkxFiles: File[] } | null => {
-      const slot = slotsRef.current.get(pkgId);
-      if (!slot) return null;
-      return { pckFile: slot.pckFile, pkxFiles: slot.pkxFiles };
-    },
+    (pkgId: number): SlotInputs | null => slotsRef.current.get(pkgId)?.inputs ?? null,
     [],
   );
 
