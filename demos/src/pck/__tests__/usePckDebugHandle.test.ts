@@ -43,6 +43,7 @@ describe('createPckDebugHandle', () => {
       { pkgId: 2, pckName: 'gfx.pck', path: 'gfx/sword_glow.gfx' },
     ]);
     expect(handle.findFiles('sword', { pkgId: 2 })).toHaveLength(1);
+    expect(handle.findFiles(' .ecm  Sword ').map((f) => f.path)).toEqual(['models/weapon/sword.ecm']);
     expect(handle.findFiles('', { limit: 0 })).toEqual([]);
     expect(handle.findFiles('', { limit: -5 })).toEqual([]);
     expect(handle.findFiles('', { limit: 2 })).toHaveLength(2);

@@ -44,12 +44,12 @@ export function createPckAgentTools(page: PckAgentPage): AgentTool[] {
     },
     {
       name: 'find_files',
-      description: 'Find files in the open archives by a case-insensitive part of the path. '
+      description: 'Find files in the open archives by case-insensitive parts of the path. '
         + 'Paths use forward slashes and are often in Chinese.',
       inputSchema: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'Part of the path, e.g. "lion" or ".ecm"' },
+          query: { type: 'string', description: 'Parts of the path in any order, separated by spaces, e.g. "狮子 .ecm"' },
           pkgId: { type: 'integer', description: 'Search only this package' },
           offset: { type: 'integer', minimum: 0, description: 'Number of files to skip, to read on when hasMore is true' },
           limit: { type: 'integer', minimum: 1, description: `Maximum number of files, ${DEFAULT_LIMIT} by default` },

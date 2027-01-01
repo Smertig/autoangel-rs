@@ -95,12 +95,13 @@ export function createPckDebugHandle(
           : DEFAULT_FIND_LIMIT;
       if (limit === 0) return [];
 
-      const needle = query.toLowerCase();
+      const words = query.toLowerCase().split(/\s+/);
       const out: PckDebugMatch[] = [];
       for (const slot of getSlots()) {
         if (opts?.pkgId !== undefined && slot.pkgId !== opts.pkgId) continue;
         for (const path of slot.fileList) {
-          if (needle && !path.toLowerCase().includes(needle)) continue;
+          const pathLower = path.toLowerCase();
+          if (!words.every((word) => pathLower.includes(word))) continue;
           out.push({ pkgId: slot.pkgId, pckName: slot.pckName, path });
           if (out.length >= limit) return out;
         }
