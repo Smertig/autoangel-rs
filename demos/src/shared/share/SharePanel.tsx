@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ToastStack, useToasts } from '@shared/components/Toasts';
+import { useDismiss } from '@shared/hooks/useDismiss';
 import { useNow } from '@shared/hooks/useNow';
 import { formatSize } from '@shared/util/files';
 import { relativeTime } from '@shared/util/time';
@@ -220,27 +221,8 @@ export function SharePanel({
     }
   }, [confirmOpen]);
 
-  useEffect(() => {
-    if (!open && !confirmOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (confirmOpen) setConfirmOpen(false);
-        else setOpen(false);
-      }
-    };
-    const onPointerDown = (e: MouseEvent) => {
-      if (confirmOpen) return;
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('mousedown', onPointerDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousedown', onPointerDown);
-    };
-  }, [open, confirmOpen]);
+  // The dialog, opened from the popover, handles Escape and presses outside itself.
+  useDismiss(wrapRef, open && !confirmOpen, () => setOpen(false));
 
   useEffect(() => {
     return () => {
