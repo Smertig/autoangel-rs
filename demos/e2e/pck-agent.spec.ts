@@ -86,6 +86,12 @@ test('agent finds, opens, captures and downloads files while it has access', asy
   const { fileName } = await callTool(page, 'download_file', { pkgId, path: ecm });
   expect((await download).suggestedFilename()).toBe(fileName);
 
+  const archive = page.waitForEvent('download');
+  const packed = await callTool(page, 'download_file', { pkgId, path: ecm, withDependencies: true });
+  expect(packed.fileName).toBe(fileName.replace('.ecm', '.zip'));
+  expect(packed.fileCount).toBeGreaterThan(1);
+  expect((await archive).suggestedFilename()).toBe(packed.fileName);
+
   const missing = await callTool(page, 'download_file', { pkgId, path: 'missing.ecm' });
   expect(missing).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('File not found') }] });
 

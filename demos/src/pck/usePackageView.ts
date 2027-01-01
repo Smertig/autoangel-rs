@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { createPackageView, type PackageView } from '@shared/package';
 import { normalizePath } from '@shared/util/path';
 import { mergePackageTrees } from './merge-tree';
@@ -49,11 +49,11 @@ export function usePackageView(
   const getFileRef = useRef(getFile);
   getFileRef.current = getFile;
 
-  const pkg = useMemo<PackageView>(
-    () =>
+  const createView = useCallback(
+    (getPkgId: () => number | null): PackageView =>
       createPackageView({
         getData: async (canonicalPath) => {
-          const sel = selectedPkgIdRef.current;
+          const sel = getPkgId();
           if (sel === null) throw new PackageRemovedError();
           const bucket = pathIndexRef.current.get(canonicalPath)!;
           const hit = bucket.find((e) => e.pkgId === sel) ?? bucket[0];
@@ -73,6 +73,9 @@ export function usePackageView(
       }),
     [],
   );
+  const pkg = useMemo(() => createView(() => selectedPkgIdRef.current), [createView]);
+  /** A view like `pkg` for a file that is not the selected one. */
+  const viewFrom = useCallback((pkgId: number) => createView(() => pkgId), [createView]);
 
-  return { mergedTree, slotLookup, pathIndex, pkg };
+  return { mergedTree, slotLookup, pathIndex, pkg, viewFrom };
 }

@@ -1,5 +1,6 @@
 import type { AgentTool } from '@shared/agent/connect';
 import { captureCanvas } from '@shared/agent/screenshot';
+import type { downloadModel } from '@shared/util/download-model';
 import { basename } from '@shared/util/path';
 import type { PackageSlot } from './usePackageSlots';
 import { resolveFile, type PckDebugHandle } from './usePckDebugHandle';
@@ -9,6 +10,8 @@ export interface PckAgentPage {
   getSlots(): PackageSlot[];
   getOpenFile(): { pkgId: number; path: string } | null;
   openFile(file: { pkgId: number; path: string }): void;
+  /** Downloads a file and everything it refers to as one ZIP archive. */
+  downloadWithDependencies(file: { pkgId: number; path: string }): ReturnType<typeof downloadModel>;
   /** Where the open file is shown. */
   getPreview(): HTMLElement | null;
 }
@@ -83,12 +86,28 @@ export function createPckAgentTools(page: PckAgentPage): AgentTool[] {
       name: 'download_file',
       description: 'Save an unpacked file to the download folder of the user\'s browser. The browser may ask '
         + 'the user first, and adds a number to the name if it is taken.',
-      inputSchema: FILE_INPUT,
+      inputSchema: {
+        ...FILE_INPUT,
+        properties: {
+          ...FILE_INPUT.properties,
+          withDependencies: {
+            type: 'boolean',
+            description: 'For .ecm, .smd, .ski and .gfx: save a ZIP archive with the file and everything it refers '
+              + 'to (skeletons, skins, animations, textures, effects, sounds). If this takes over a minute, the call times out, but the archive '
+              + 'is still saved when it is ready.',
+          },
+        },
+      },
       annotations: { untrustedContentHint: true },
       async execute(input) {
-        const { pkgId, path } = input as unknown as FileInput;
+        const { pkgId, path: rawPath, withDependencies } = input as unknown as FileInput & { withDependencies?: boolean };
+        const path = resolveFile(page.getSlots(), pkgId, rawPath);
+        if (withDependencies) {
+          const { fileName, fileCount, missing, unparsed } = await page.downloadWithDependencies({ pkgId, path });
+          return { fileName, fileCount, missing: missing.map(({ candidates }) => candidates[0]), unparsed };
+        }
         await page.handle.downloadFile(pkgId, path);
-        return { fileName: basename(resolveFile(page.getSlots(), pkgId, path)) };
+        return { fileName: basename(path) };
       },
     },
     {

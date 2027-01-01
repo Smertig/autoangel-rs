@@ -2,7 +2,7 @@ import guide from '../../../public/llms.txt?raw';
 import { describe, expect, it, vi } from 'vitest';
 import { RELAY_PACKAGE } from '@shared/agent/connect';
 import { buildTree } from '@shared/components/FileTree';
-import { createPckAgentTools } from '../agent-tools';
+import { createPckAgentTools, type PckAgentPage } from '../agent-tools';
 import type { PackageSlot } from '../usePackageSlots';
 import { createPckDebugHandle } from '../usePckDebugHandle';
 
@@ -23,17 +23,24 @@ const slot: PackageSlot = {
 
 function setup() {
   const openFile = vi.fn();
+  const downloadWithDependencies = vi.fn<PckAgentPage['downloadWithDependencies']>(async () => ({
+    fileName: 'a.zip',
+    fileCount: 3,
+    missing: [{ candidates: ['sound/roar.wav', 'sfx/roar.wav'], referencedBy: [files[0]] }],
+    unparsed: [],
+  }));
   const getSlots = () => [slot];
   const tools = createPckAgentTools({
     handle: createPckDebugHandle('local', getSlots, async () => new Uint8Array()),
     getSlots,
     getOpenFile: () => null,
     openFile,
+    downloadWithDependencies,
     getPreview: () => null,
   });
   const call = async (name: string, input: Record<string, unknown>) =>
     tools.find((tool) => tool.name === name)!.execute(input, { signal: new AbortController().signal });
-  return { tools, call, openFile };
+  return { tools, call, openFile, downloadWithDependencies };
 }
 
 describe('createPckAgentTools', () => {
@@ -56,6 +63,13 @@ describe('createPckAgentTools', () => {
     expect(openFile).toHaveBeenCalledWith({ pkgId: 7, path: files[0] });
     await expect(call('open_file', { pkgId: 7, path: 'missing.ecm' })).rejects.toThrow(/File not found/);
     expect(openFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('downloads a model with its dependencies and tells what is missing', async () => {
+    const { call, downloadWithDependencies } = setup();
+    expect(await call('download_file', { pkgId: 7, path: 'Models\\Lion\\A.ecm', withDependencies: true }))
+      .toEqual({ fileName: 'a.zip', fileCount: 3, missing: ['sound/roar.wav'], unparsed: [] });
+    expect(downloadWithDependencies).toHaveBeenCalledWith({ pkgId: 7, path: files[0] });
   });
 
   it('is described in llms.txt with the relay of the page', () => {
