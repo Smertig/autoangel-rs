@@ -35,17 +35,6 @@ export function DownloadPatchMenu({
   const [progress, setProgress] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   useDismiss(wrapRef, open, () => setOpen(false));
-  // Escape only closes the menu: for the page it is the key of a new comparison.
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      setOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
-  }, [open]);
   // The packages are replaced after a new comparison is started.
   useEffect(() => () => abortRef.current?.abort(), []);
 
