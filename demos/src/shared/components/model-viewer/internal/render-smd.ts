@@ -663,7 +663,7 @@ export async function renderFromSmd(
       } : undefined,
       warnings,
       // Engine-prefix routing stays here, not in the tooltip: GFX events live
-      // under `gfx\`, sound events under `sound\`. Adding event types later
+      // under `gfx\`, sound events under `sfx\`. Adding event types later
       // (e.g. camera shakes) means extending this switch, not scene.ts.
       resolveFilePath: (ev: AnimEvent) => {
         const prefixes = ev.type === EVENT_GFX

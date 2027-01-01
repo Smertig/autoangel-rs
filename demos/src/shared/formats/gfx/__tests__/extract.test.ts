@@ -62,7 +62,7 @@ describe('gfxExtractor', () => {
     expect(refs[0]).toEqual({
       kind: 'sound',
       raw: 'hit.ogg',
-      candidates: ['sound/hit.ogg'],
+      candidates: ['sfx/hit.ogg'],
     });
   });
 

@@ -23,6 +23,12 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-pck-sound-links',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Links to sounds open files of sfx.pck',
+  },
+  {
     id: '2026-12-31-maps-composite-fog',
     date: '2026-12-31',
     scope: 'maps',

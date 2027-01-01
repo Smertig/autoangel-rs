@@ -113,7 +113,7 @@ describe('ecmExtractor', () => {
       {
         kind: 'sound',
         raw: '动作\\hit.wav',
-        candidates: ['sound/动作/hit.wav'],
+        candidates: ['sfx/动作/hit.wav'],
       },
       {
         kind: 'gfx',

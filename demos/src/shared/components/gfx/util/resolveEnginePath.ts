@@ -8,7 +8,7 @@ export const ENGINE_PATH_PREFIXES = {
   gfx:      ['gfx/']           as const,
   models:   ['gfx/models/']    as const,
   textures: ['gfx/textures/']  as const,
-  sound:    ['sound/']         as const,
+  sound:    ['sfx/']           as const,
 };
 
 import { normalizePath } from '@shared/util/path';

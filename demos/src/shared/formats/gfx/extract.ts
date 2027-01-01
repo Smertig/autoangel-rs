@@ -14,7 +14,7 @@ import { ENGINE_PATH_PREFIXES, withEnginePrefixes } from '../../components/gfx/u
 export const gfxExtractor: RefExtractor = {
   name: 'gfx',
   ext: '.gfx',
-  version: 1,
+  version: 2,
   extract(data, _sourcePath, wasm: AutoangelModule): RawRef[] {
     const gfx = wasm.parseGfx(data);
     const refs: RawRef[] = [];
