@@ -5,6 +5,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   EcmModel,
+  downgradeEcm,
   ElementsConfig,
   ElementsData,
   GrassAreas,
@@ -650,6 +651,24 @@ describe("dump packages", () => {
 const CARNIVORE_ECM = readFileSync(resolve(root, "test_data/models/carnivore_plant/carnivore_plant.ecm"));
 const FALLEN_ECM = readFileSync(resolve(root, "test_data/models/fallen_general/fallen_general.ecm"));
 const CO_GFX_ECM = readFileSync(resolve(root, "test_data/models/co_gfx/co_gfx_v71.ecm"));
+
+describe("downgradeEcm", () => {
+  it("converts to an older version and tells what is lost", () => {
+    const text = CO_GFX_ECM.toString("latin1")
+      // The game writes two of them: channels of bones and masks of events.
+      .replace("ChannelCount: 0\r\n", "$&$&")
+      .replace("GfxUseFixedPoint: 0", "GfxUseFixedPoint: 1");
+    using file = downgradeEcm(Buffer.from(text, "latin1"), 67);
+    assert.ok(file.data instanceof Uint8Array);
+    using ecm = EcmModel.parse(file.data);
+    assert.equal(ecm.version, 67);
+    assert.deepEqual(file.lost, [{ field: "co_gfx[0].GfxUseFixedPoint", value: "1" }]);
+  });
+
+  it("throws for a version that is too old", () => {
+    assert.throws(() => downgradeEcm(CO_GFX_ECM, 41), /the oldest one is 42/);
+  });
+});
 
 describe("EcmModel", () => {
   it("parses carnivore_plant ECM", () => {

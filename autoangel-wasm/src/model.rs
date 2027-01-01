@@ -10,6 +10,36 @@ pub fn parse_gfx(data: &[u8]) -> Result<autoangel_core::model::gfx::GfxEffect, J
     autoangel_core::model::gfx::GfxEffect::parse(data).map_err(|e| crate::format_error(&e))
 }
 
+/// A file converted to an older version by `downgradeEcm()`.
+#[wasm_bindgen]
+pub struct Downgraded {
+    inner: autoangel_core::model::text_writer::Downgraded,
+}
+
+#[wasm_bindgen]
+impl Downgraded {
+    /// Content of the converted file.
+    #[wasm_bindgen(getter)]
+    pub fn data(&self) -> Vec<u8> {
+        self.inner.data.clone()
+    }
+
+    /// Fields that the older version cannot hold.
+    #[wasm_bindgen(getter)]
+    pub fn lost(&self) -> Vec<autoangel_core::model::text_writer::LostField> {
+        self.inner.lost.clone()
+    }
+}
+
+/// Convert an ECM file to an older version, 42 or newer, for a client that cannot read newer
+/// files. A file that is not newer than `version` stays as it is.
+#[wasm_bindgen(js_name = "downgradeEcm")]
+pub fn downgrade_ecm(data: &[u8], version: u32) -> Result<Downgraded, JsError> {
+    let inner = autoangel_core::model::ecm::downgrade(data, version)
+        .map_err(|e| crate::format_error(&e))?;
+    Ok(Downgraded { inner })
+}
+
 /// Parsed ECM (composite model) file.
 #[wasm_bindgen]
 pub struct EcmModel {
