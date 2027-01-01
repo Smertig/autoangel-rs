@@ -445,10 +445,14 @@ test('adds, moves, turns and deletes models, and the downloaded map has them', a
 
   // The edits are kept, and shown only while editing.
   await open();
-  await expect(edit).toContainText('1 change');
+  const versions = page.getByRole('group', { name: 'Shown version' });
+  await expect(edit).toHaveText('Edited · 1');
+  await expect(versions).toHaveScreenshot('versions-original.png', SHOT);
   await page.mouse.click(x + 60, y + 20);
   await expect(card).toBeHidden();
   await edit.click();
+  await page.mouse.move(0, 0);
+  await expect(versions).toHaveScreenshot('versions-edited.png', SHOT);
   await expect(steps).toHaveCount(5);
   await editor.getByRole('button', { name: 'Redo' }).click();
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
@@ -459,7 +463,7 @@ test('adds, moves, turns and deletes models, and the downloaded map has them', a
 
   // Now the map has the model itself, and it can be deleted.
   await open();
-  await expect(edit).not.toContainText('change');
+  await expect(versions).toBeHidden();
   await edit.click();
   await expect(async () => {
     await page.mouse.click(x + 60, y + 20);

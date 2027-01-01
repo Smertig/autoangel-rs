@@ -355,6 +355,6 @@ test('guest sees the host\'s edits', async ({ context }) => {
   });
   await expect(guest.locator('pre code')).toContainText('replaced=1');
 
-  await host.getByRole('button', { name: 'Done' }).click();
+  await host.getByRole('button', { name: 'Original', exact: true }).click();
   await expect(added).toBeHidden();
 });

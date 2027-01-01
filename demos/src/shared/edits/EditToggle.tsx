@@ -26,33 +26,35 @@ interface EditToggleProps {
   title: string;
 }
 
-/** Header button that switches between viewing the original and editing. */
+/** Starts editing; then, and while there are changes, switches between the original and the edited. */
 export function EditToggle({ editing, onChange, changed, title }: EditToggleProps) {
-  if (editing) {
+  if (!editing && changed === 0) {
     return (
-      <span className={styles.editing} data-testid="editing">
-        <PencilIcon /> Editing
-        <button
-          type="button"
-          className={`${styles.button} ${styles.small}`}
-          onClick={() => onChange(false)}
-          title="Show the original. Your changes are kept."
-        >
-          Done
-        </button>
-      </span>
+      <button type="button" className={styles.editToggle} onClick={() => onChange(true)} title={title}>
+        <PencilIcon /> Edit
+      </button>
     );
   }
   return (
-    <button
-      type="button"
-      className={styles.editToggle}
-      onClick={() => onChange(true)}
-      title={title}
-    >
-      <PencilIcon /> Edit
-      {changed > 0 && <span className={styles.changeCount}>{`\u00b7 ${countLabel(changed)}`}</span>}
-    </button>
+    <span className={styles.versions} role="group" aria-label="Shown version">
+      <button
+        type="button"
+        aria-pressed={!editing}
+        onClick={() => onChange(false)}
+        title="Show the original. Your changes are kept."
+      >
+        Original
+      </button>
+      <button
+        type="button"
+        className={styles.edited}
+        aria-pressed={editing}
+        onClick={() => onChange(true)}
+        title={changed > 0 ? `${countLabel(changed)}. ${title}` : title}
+      >
+        <PencilIcon /> {changed > 0 ? `Edited \u00b7 ${changed}` : 'Editing'}
+      </button>
+    </span>
   );
 }
 

@@ -157,7 +157,7 @@ test('agent changes files once allowed, and undoes only its own steps', async ({
     .toBe('served');
 
   // Changes are added to the hidden ones after the user has left editing.
-  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Original', exact: true }).click();
   expect(await callTool(page, 'list_changes')).toMatchObject({ editing: false, counts: { total: 3 } });
   await callTool(page, 'change_files', {
     title: 'Deleted it', changes: [{ pkgId, path: 'configs/new.cfg', action: 'delete' }],
