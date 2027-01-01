@@ -1,5 +1,22 @@
 import styles from './edits.module.css';
 
+function PencilIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2 14l.8-3.6L11 2.2l2.8 2.8-8.2 8.2zM9.2 4l2.8 2.8" />
+    </svg>
+  );
+}
+
 interface EditToggleProps {
   editing: boolean;
   onChange: (editing: boolean) => void;
@@ -14,7 +31,7 @@ export function EditToggle({ editing, onChange, changed, title }: EditToggleProp
   if (editing) {
     return (
       <span className={styles.editing} data-testid="editing">
-        {'\u270e'} Editing
+        <PencilIcon /> Editing
         <button
           type="button"
           className={`${styles.button} ${styles.small}`}
@@ -33,7 +50,7 @@ export function EditToggle({ editing, onChange, changed, title }: EditToggleProp
       onClick={() => onChange(true)}
       title={title}
     >
-      {'\u270e'} Edit
+      <PencilIcon /> Edit
       {changed > 0 && <span className={styles.changeCount}>{`\u00b7 ${countLabel(changed)}`}</span>}
     </button>
   );
