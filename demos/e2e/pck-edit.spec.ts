@@ -86,7 +86,7 @@ test('edits are kept after a reload and make a patch that git applies', async ({
   // The originals are shown until editing is started again.
   await openPackages(page, [CONFIGS]);
   expect(await readFile(page, TEXT)).toEqual(readFileSync(path.join(dir, TEXT)));
-  await page.getByRole('button', { name: /Edit · 3 changes/ }).click();
+  await page.getByRole('button', { name: /Edited · 3/ }).click();
   await expect(page.getByLabel('Edit history')).toContainText('3 files changed');
   expect((await readFile(page, TEXT)).toString()).toBe('replaced text\r\n');
 

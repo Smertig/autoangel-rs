@@ -55,22 +55,50 @@
   color: #fff;
 }
 
-.changeCount {
-  color: var(--modified-text);
+/* The original and the edited version side by side */
+.versions {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
 }
 
-.editing {
+.versions button {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 3px 2px 10px;
-  border: 1px solid var(--modified-text);
-  border-radius: var(--radius);
-  background: var(--badge-modified-bg);
-  color: var(--modified-text);
+  gap: 5px;
+  padding: 4px 10px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
   font-size: 13px;
-  font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.versions button + button {
+  border-left: 1px solid var(--border);
+}
+
+.versions button:hover {
+  color: var(--text);
+  background: var(--tree-hover);
+}
+
+.versions button:focus-visible {
+  outline-offset: -2px;
+}
+
+.versions button[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--tree-selected);
+}
+
+.versions .edited[aria-pressed='true'] {
+  color: var(--modified-text);
+  background: var(--badge-modified-bg);
 }
 
 /* History */
