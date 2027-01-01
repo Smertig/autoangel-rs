@@ -67,12 +67,13 @@ The dot on the button turns green when you are connected. The order does not mat
 
 - `list_maps`: maps of the client, and what the tab shows now: the map, the camera and the building the user has selected. Start here.
 - `open_map`: open a map. The other tools wait until it has opened; a big one may take longer than a call, so repeat the call then.
-- `find_buildings`: search by ID or by parts of the model path, or around a point with `near`, the nearest first. Without both, it lists all buildings. Read on with `offset` while `hasMore` is true. Most names are only numbers, such as `litmodel_54.bmd`, and do not tell what the building is: ask the user to select it or to move the camera to it, and take `selectedBuilding` or the camera's `target` from `list_maps`.
+- `find_buildings`: search by ID or by parts of the model path, or around a point with `near`, the nearest first. Buildings loaded around the camera also have `bounds`, the corners of a box around them: if you need those of others, move the camera there and take a `screenshot`, which waits for them. Without `query` and `near`, it lists all buildings. Read on with `offset` while `hasMore` is true. Most names are only numbers, such as `litmodel_54.bmd`, and do not tell what the building is: ask the user to select it or to move the camera to it, and take `selectedBuilding` or the camera's `target` from `list_maps`.
+- `get_ground_height`: the height of the ground at `x`, `z`, anywhere on the map. Buildings and water are not taken into account.
 - `show_building`: select a building and move the camera to it.
 - `set_camera`: put the camera at a point and turn it to another one. To look at a building from another side, take its `position` as the target.
 - `screenshot`: a picture of the map from the current camera, without the panels of the page. It waits for the surroundings to load, for up to 30 seconds; call it again if they are still loading.
 
-Coordinates are in meters as in the game, `[x, y, z]`, and `y` is up. The position of a building is the origin of its model, which may be away from its middle. The path of a building is the same as in `litmodels.pck`, so you can find its model in the PCK viewer. Only buildings can be found, not trees, effects or animated models.
+Coordinates are in meters as in the game, `[x, y, z]`, and `y` is up. When the camera looks along `+z`, `+x` is to the right; `+z` is the top of the plan in the corner of the page. The position of a building is the origin of its model, which may be away from its middle. The path of a building is the same as in `litmodels.pck`, so you can find its model in the PCK viewer. Only buildings can be found, not trees, effects or animated models.
 
 #### Good to know
 

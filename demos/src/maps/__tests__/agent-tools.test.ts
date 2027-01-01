@@ -19,6 +19,8 @@ function setup() {
     getView: () => view,
     setView: (next) => { view = next; },
     showBuilding: vi.fn(),
+    getBounds: (id) => (id === 7 ? { min: [1, 4, -105], max: [6, 9, -100] } : null),
+    getGroundHeight: async (x, z) => (x === 3 && z === -4 ? 12.345 : null),
     isBusy: () => false,
     container: {} as HTMLElement,
   };
@@ -74,6 +76,15 @@ describe('createMapsAgentTools', () => {
     expect(await find({ near: { x: 4, z: 103, radius: 10 }, query: '城门' })).toEqual([[12], false]);
     expect(await call('find_buildings', { near: { x: 0, z: 100, radius: 5 }, query: '12' }))
       .toMatchObject({ buildings: [{ id: 12, distance: 0 }] });
+  });
+
+  it('measures loaded buildings and the ground in the game\'s coordinates', async () => {
+    const { call } = setup();
+    const { buildings } = await call('find_buildings', { query: 'tower' }) as { buildings: unknown[] };
+    expect(buildings[0]).not.toHaveProperty('bounds');
+    expect(buildings[1]).toMatchObject({ id: 7, bounds: { min: [1, 4, 100], max: [6, 9, 105] } });
+    expect(await call('get_ground_height', { x: 3, z: 4 })).toEqual({ height: 12.35 });
+    await expect(call('get_ground_height', { x: 3, z: -4 })).rejects.toThrow('outside of the map');
   });
 
   it('opens only maps and shows only buildings that exist', async () => {

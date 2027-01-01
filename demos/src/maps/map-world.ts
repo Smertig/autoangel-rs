@@ -3,7 +3,7 @@ import type { PackageView } from '@shared/package';
 import { ensureThree, getThree } from '@shared/components/model-viewer/internal/three';
 import { getViewer, type Viewer } from '@shared/components/model-viewer/internal/viewer';
 import type { AutoangelModule } from '../types/autoangel';
-import { Backdrop, createGrid } from './backdrop';
+import { Backdrop, createGrid, gridHeight } from './backdrop';
 import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
 import { sketchBuildings, type PaperUniforms } from './building-sketch';
@@ -435,6 +435,23 @@ export class MapWorld {
     }
     const size = box.getSize(new this.THREE.Vector3()).length();
     this.camera.flyTo(this.camera.viewOf(box.getCenter(new this.THREE.Vector3()).toArray(), Math.max(12, size * 1.5)));
+  }
+
+  /** Bounds of a building in scene space; null unless it is loaded. */
+  bounds(id: number): { min: Vec3; max: Vec3 } | null {
+    const box = this.boxes.get(id);
+    return box ? { min: box.min.toArray(), max: box.max.toArray() } : null;
+  }
+
+  /** Height of the ground in full detail, also far from the camera; null outside of the map. */
+  async groundHeight(x: number, z: number): Promise<number | null> {
+    const { width, length, blockSize, blockRows, blockCols } = this.options.map;
+    const [right, down] = [(x + width / 2) / blockSize, (z + length / 2) / blockSize];
+    if (right < 0 || right > blockCols || down < 0 || down > blockRows) return null;
+    const col = Math.min(blockCols - 1, Math.floor(right));
+    const row = Math.min(blockRows - 1, Math.floor(down));
+    const { heights, grid } = await this.options.source.terrainBlock(row, col);
+    return gridHeight(heights, grid + 1, (right - col) * grid, (down - row) * grid);
   }
 
   /** The building under a point of the page. */

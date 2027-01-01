@@ -12,6 +12,10 @@ export interface ShownMap {
   setView(view: CameraView): void;
   /** Selects a building and moves the camera to it. */
   showBuilding(id: number): void;
+  /** Null unless the building is loaded. */
+  getBounds(id: number): { min: Vec3; max: Vec3 } | null;
+  /** Null outside of the map. */
+  getGroundHeight(x: number, z: number): Promise<number | null>;
   /** Whether the surroundings of the camera are loading, or it still moves. */
   isBusy(): boolean;
   /** Where the map is drawn. */
@@ -39,6 +43,11 @@ const point = (description: string) => ({
 /** A point in the game's coordinates, as the page shows it. */
 const gamePoint = (p: Vec3) => flipZ(p).map((v) => Number(v.toFixed(1)));
 const gameView = ({ eye, target }: CameraView) => ({ eye: gamePoint(eye), target: gamePoint(target) });
+
+/** The axis that changes its sign also swaps its ends. */
+function gameBounds({ min, max }: { min: Vec3; max: Vec3 }) {
+  return { min: gamePoint([min[0], min[1], max[2]]), max: gamePoint([max[0], max[1], min[2]]) };
+}
 
 /** What an agent can do with the maps. */
 export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
@@ -109,7 +118,8 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
       name: 'find_buildings',
       description: 'Find buildings on the open map by ID, by case-insensitive parts of the model path, or around a '
         + 'point, the nearest first. Returns their IDs, model paths in the archives and positions in the game\'s '
-        + 'coordinates. Most names are only numbers, so they do not tell what a building is.',
+        + 'coordinates, and the bounds of those loaded around the camera. Most names are only numbers, so they do '
+        + 'not tell what a building is.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -135,7 +145,7 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
         };
         const text = query.trim().toLowerCase().replace(/\\/g, '/');
         const words = text.split(/\s+/);
-        const { buildings } = await waitForMap();
+        const { buildings, getBounds } = await waitForMap();
         const hasId = ({ id }: BuildingInfo) => String(id) === text;
         const hasWords = (b: BuildingInfo) => {
           const path = describe(b).path.toLowerCase();
@@ -150,10 +160,33 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
           .sort((a, b) => distance(a) - distance(b));
         const end = offset + limit;
         return {
-          buildings: found.slice(offset, end).map((b) =>
-            ({ ...describe(b), ...(near && { distance: Number(distance(b).toFixed(1)) }) })),
+          buildings: found.slice(offset, end).map((b) => {
+            const bounds = getBounds(b.id);
+            return {
+              ...describe(b),
+              ...(bounds && { bounds: gameBounds(bounds) }),
+              ...(near && { distance: Number(distance(b).toFixed(1)) }),
+            };
+          }),
           hasMore: found.length > end,
         };
+      },
+    },
+    {
+      name: 'get_ground_height',
+      description: 'Get the height (y) of the ground of the open map at a point, without buildings and water.',
+      inputSchema: {
+        type: 'object',
+        properties: { x: { type: 'number' }, z: { type: 'number' } },
+        required: ['x', 'z'],
+      },
+      annotations: { readOnlyHint: true },
+      async execute(input) {
+        const { x, z } = input as { x: number; z: number };
+        const [sceneX, , sceneZ] = flipZ([x, 0, z]);
+        const height = await (await waitForMap()).getGroundHeight(sceneX, sceneZ);
+        if (height === null) throw new Error('The point is outside of the map.');
+        return { height: Number(height.toFixed(2)) };
       },
     },
     {

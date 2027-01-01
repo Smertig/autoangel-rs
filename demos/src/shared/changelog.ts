@@ -34,7 +34,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2027-01-01',
     scope: 'maps',
     title: 'Let an AI agent use the maps',
-    body: 'The Agent button lets it open maps, find buildings, move the camera and take screenshots.',
+    body: 'The Agent button lets it open maps, find and measure buildings, move the camera and take screenshots.',
   },
   {
     id: '2027-01-01-diff-pending',

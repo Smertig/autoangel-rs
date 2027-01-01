@@ -250,6 +250,8 @@ export function MapView({ location, files, archives, previews, call, connectionE
         getView: () => world.camera.view,
         setView: (view) => world.camera.setView(view),
         showBuilding: show,
+        getBounds: (id) => world.bounds(id),
+        getGroundHeight: (x, z) => world.groundHeight(x, z),
         isBusy: () =>
           !buildingsShownRef.current || world.camera.active || Object.values(world.pending).some((count) => count > 0),
         container: canvasRef.current!,
