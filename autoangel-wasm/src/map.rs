@@ -1,4 +1,4 @@
-use autoangel_core::map::{grass, ground, scene, terrain, water};
+use autoangel_core::map::{grass, ground, scene, scene_edit, terrain, water};
 use autoangel_core::util::data_source::DataSource;
 use wasm_bindgen::prelude::*;
 
@@ -8,6 +8,20 @@ pub fn parse_map_scene(ecwld: &[u8], ecbsd: &[u8]) -> Result<scene::MapScene, Js
     let ecwld = DataSource::from_bytes(ecwld.to_vec());
     let ecbsd = DataSource::from_bytes(ecbsd.to_vec());
     pollster::block_on(scene::MapScene::parse(&ecwld, &ecbsd)).map_err(|e| crate::format_error(&e))
+}
+
+/// Make a copy of an `.ecwld` file that has `models` instead of its animated models.
+///
+/// Models are matched by `export_id`. Those that are not in `models` are removed, and those with
+/// the ID 0 are added with new IDs. The rest of the file stays the same.
+#[wasm_bindgen(js_name = "replaceAnimatedModels")]
+pub fn replace_animated_models(
+    ecwld: Vec<u8>,
+    models: Vec<scene::AnimatedModel>,
+) -> Result<Vec<u8>, JsError> {
+    let ecwld = DataSource::from_bytes(ecwld);
+    pollster::block_on(scene_edit::replace_animated_models(&ecwld, &models))
+        .map_err(|e| crate::format_error(&e))
 }
 
 /// Parse the general terrain description from a `.trn2` file.

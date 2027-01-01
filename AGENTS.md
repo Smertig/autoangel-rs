@@ -54,7 +54,7 @@ Core Rust library for parsing Angelica Engine game files:
 - **`pck/`** — reading `*.pck`/`*.pkx` compressed game asset packages (keyed encryption, zlib decompression via `miniz_oxide`)
 - **`patch/`** — patches of game files in the format of `git diff --binary`, without any knowledge of the game formats; the version and the description are in the text before the first file, which git ignores
 - **`model/`** — Angelica model formats: `bon` (skeleton), `ski` (skin), `smd` (mesh), `ecm` (composite character model), `stck` (animation track sets), `gfx` (effects/particles), `spt` (SpeedTree trees, grown from their parameters), `mox` (still meshes of grass). Shared `text_reader` and `common` helpers; the `bindable!` macro in `model/mod.rs` conditionally derives PyO3 / tsify bindings on every type that crosses the language boundary.
-- **`map/`** — client map files: `scene` (`.ecwld` + `.ecbsd`, everything placed on a map, zones of light and weather), `terrain` (`.trn2` description, `.t2bk` height blocks), `ground` (`.t2mk` texture masks, `.t2lm` light maps), `water` and `grass` (areas in `bsdata/<n>.dat`)
+- **`map/`** — client map files: `scene` (`.ecwld` + `.ecbsd`, everything placed on a map, zones of light and weather), `scene_edit` (writes changed objects into a copy of the `.ecwld`, the rest stays byte for byte), `terrain` (`.trn2` description, `.t2bk` height blocks), `ground` (`.t2mk` texture masks, `.t2lm` light maps), `water` and `grass` (areas in `bsdata/<n>.dat`)
 - **`util/`** — `DataSource`/`DataReader` for backend-agnostic byte access (supports mmap, OPFS), `LineReader` for config parsing
 
 Cargo features gate the binding-side derives: `fs` (default, enables `memmap2`), `python` (PyO3 derives, consumed by `autoangel-py`), `wasm` (`tsify-next` + `wasm-bindgen` derives, consumed by `autoangel-wasm`).
@@ -79,7 +79,7 @@ wasm-bindgen bindings exposing `autoangel-core` as an npm package. Uses `default
 - **`pck.rs`** — `PackageConfig`, `PckPackage`, `PckBuilder`
 - **`patch.rs`** — `PatchBuilder`, `Patch`
 - **`model.rs`** — model loaders (ecm/gfx/ski/smd/bon/stck/bmd/mox) returning the tsify-derived JS types from `autoangel-core::model`; trees (spt) expose typed arrays
-- **`map.rs`** — map scene, terrain, ground, water and grass loaders; terrain blocks and masks expose typed arrays
+- **`map.rs`** — map scene, terrain, ground, water and grass loaders, replacement of animated models; terrain blocks and masks expose typed arrays
 - **`image.rs`** — DDS / TGA decode helpers (used by demos for texture preview)
 - **`file_reader.rs`** — JS `File`/`Blob`-backed `DataSource` for browser uploads
 - **`tests/test.ts`** — TypeScript tests (requires `wasm-pack build --target nodejs --out-dir pkg-node --out-name autoangel` and `npm ci` first)

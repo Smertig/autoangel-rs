@@ -21,6 +21,7 @@ import {
   parseAnimation,
   parseBmd,
   parseMapScene,
+  replaceAnimatedModels,
   parseMox,
   parseTerrain,
   TerrainBlocks,
@@ -29,6 +30,7 @@ import {
   parseGfx,
   parseSkeleton,
   parseSmd,
+  type AnimatedModel,
   type FileEntry,
 } from "../pkg-node/autoangel.js";
 
@@ -1489,6 +1491,23 @@ describe("map files", () => {
     assert.deepEqual(areas.read(0, 2, 16), new Uint8Array([0x00, 0x80, 0x01, 0xff]));
     assert.throws(() => areas.read(0, 4, 16));
     assert.throws(() => areas.read(1, 2, 16));
+  });
+
+  it("adds and removes animated models", () => {
+    const header = new Array<number>(29).fill(0);
+    header.splice(0, 9, 0x45435744, 12, float(64), float(64), float(64), 32, 1, 1, 1);
+    header.splice(9, 2, 164, 164); // kinds of trees and grass, after the only block
+    const ecwld = words(...header, 120, ...new Array<number>(11).fill(0));
+    const ecbsd = words(0x42534446, 12, ...new Array<number>(16).fill(0));
+    const lion: AnimatedModel = {
+      export_id: 0, model_path: "models\\狮子.ecm", action: "", pos: [1, 2, 3],
+      dir: [0, 0, 1], up: [0, 1, 0], scale: 1,
+    };
+
+    const added = replaceAnimatedModels(ecwld, [lion]);
+    assert.deepEqual(parseMapScene(added, ecbsd).animated_models, [{ ...lion, export_id: 1 }]);
+    assert.deepEqual(replaceAnimatedModels(added, []), ecwld);
+    assert.throws(() => replaceAnimatedModels(ecwld, [{ ...lion, pos: [99, 0, 0] }]), /outside of the map/);
   });
 
   it("rejects files of other formats", () => {
