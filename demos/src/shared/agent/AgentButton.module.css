@@ -30,49 +30,73 @@
   border: 1.5px solid currentColor;
 }
 
-.button[data-state='waiting'] {
+.wrap[data-state='waiting'] .button {
   color: var(--text);
   border-color: #f08c00;
   background: #f08c001f;
 }
 
-.button[data-state='waiting'] .dot {
+.wrap[data-state='waiting'] .button .dot {
   border-color: #f08c00;
 }
 
-.button[data-state='connected'] {
+.wrap[data-state='connected'] .button {
   color: var(--text);
   border-color: #2f9e44;
   background: #2f9e441f;
 }
 
-.button[data-state='connected'] .dot {
+.wrap[data-state='connected'] .button .dot {
   border-color: #2f9e44;
   background: #2f9e44;
 }
 
-.tooltip {
-  display: none;
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 50;
-  width: max-content;
-  max-width: 280px;
-  padding: 6px 10px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-  pointer-events: none;
+.popover {
+  composes: popover from '../share/SharePanel.module.css';
 }
 
-.button:hover + .tooltip,
-.button:focus-visible + .tooltip {
-  display: block;
+/* The order of the two files is not fixed, so overrides need a stronger selector. */
+.wrap .popover {
+  width: 360px;
+}
+
+/* The header wraps here, so the button may be too far left for the popover. */
+@media (max-width: 600px) {
+  .wrap .popover {
+    position: fixed;
+    top: auto;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    margin-top: 34px;
+  }
+}
+
+.statusRow {
+  composes: statusRow from '../share/SharePanel.module.css';
+}
+
+.status {
+  composes: statusText from '../share/SharePanel.module.css';
+  overflow-wrap: anywhere;
+}
+
+.allow {
+  composes: primaryBtn from '../share/SharePanel.module.css';
+}
+
+.stop {
+  composes: stopBtn from '../share/SharePanel.module.css';
+}
+
+.hint {
+  composes: hint from '../share/SharePanel.module.css';
+}
+
+.linkRow {
+  composes: linkRow from '../share/SharePanel.module.css';
+}
+
+.link {
+  composes: linkInput from '../share/SharePanel.module.css';
 }

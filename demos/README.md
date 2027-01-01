@@ -4,17 +4,11 @@ Browser demos built on the `autoangel` WASM package. How to run and test them is
 
 ## AI agents in the PCK viewer
 
-The PCK viewer gives [WebMCP](https://webmachinelearning.github.io/webmcp/) tools to AI agents: `list_packages`, `find_files`, `open_file`, `download_file` and `screenshot`. Agents outside the browser reach them through [`webmcp-local-relay`](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay), an MCP server on your computer. It sees only the tabs you connect:
+The PCK viewer gives [WebMCP](https://webmachinelearning.github.io/webmcp/) tools to AI agents. Agents outside the browser reach them through [`webmcp-local-relay`](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay), an MCP server on your computer.
 
-1. Add the server to the agent, for example to Claude Code:
+To connect an agent, click **Agent** in the viewer, allow access and give the agent the link shown there. It leads to [`llms.txt`](public/llms.txt), which tells how to connect and what the tools do. Access ends when you stop it, reload or close the tab.
 
-   ```bash
-   claude mcp add webmcp -- npx -y @mcp-b/webmcp-local-relay@7.1.2 --widget-origin https://smertig.github.io --label "Claude Code"
-   ```
-
-2. Start the agent, then click **Agent** in the viewer. The browser may ask to allow access to the local network. The dot turns green when the agent is connected, and the tooltip shows the `--label` of its server. With several agents it is the label of the one started first.
-
-Access ends when you click the button again, reload or close the tab. `screenshot` needs the tab to be visible. For a local dev server, pass its origin to `--widget-origin`.
+With several agents, the button shows the name of the one started first.
 
 ## GFX support in the PCK viewer
 
