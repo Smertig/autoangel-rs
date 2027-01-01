@@ -30,7 +30,7 @@ export async function captureWhenLoaded(
     if (loaded || document.hidden) return captureCanvas(getPreview());
     if (elapsed >= MAX_WAIT_MS) {
       const { content } = captureCanvas(getPreview());
-      return { content: [...content, { type: 'text', text: 'The file is still loading, so the picture may be incomplete.' }] };
+      return { content: [...content, { type: 'text', text: 'Something is still loading, so the picture may be incomplete.' }] };
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -41,7 +41,7 @@ function captureCanvas(root: HTMLElement | null): ToolResult {
     throw new Error('The tab is hidden, so the browser does not draw it. Ask the user to bring it to the front.');
   }
   const source = findCanvas(root);
-  if (!source) throw new Error('No model, effect or image is shown. It may still be loading.');
+  if (!source) throw new Error('There is nothing to take a picture of. It may still be loading.');
 
   const scale = Math.min(1, MAX_SIZE / Math.max(source.width, source.height));
   const copy = document.createElement('canvas');

@@ -6,11 +6,13 @@ import styles from './AgentButton.module.css';
 
 interface AgentButtonProps {
   tools: AgentTool[];
+  /** What agents can do with the tools, to continue “Agents can”. */
+  abilities: string;
   onError: (message: string) => void;
 }
 
 /** Lets the user give AI agents on this computer access to the page's tools. */
-export function AgentButton({ tools, onError }: AgentButtonProps) {
+export function AgentButton({ tools, abilities, onError }: AgentButtonProps) {
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [relay, setRelay] = useState<ConnectedRelay | null>(null);
@@ -75,8 +77,7 @@ export function AgentButton({ tools, onError }: AgentButtonProps) {
             )}
           </div>
           <p className={styles.hint}>
-            {'Agents can find, open and download files and take screenshots. '
-              + 'Give yours this link: it tells how to connect.'}
+            Agents can {abilities}. Give yours this link: it tells how to connect.
           </p>
           <div className={styles.linkRow}>
             <input

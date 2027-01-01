@@ -2,11 +2,11 @@
 
 Browser demos built on the `autoangel` WASM package. How to run and test them is described in [`AGENTS.md`](../AGENTS.md#local-demo-testing).
 
-## AI agents in the PCK viewer
+## AI agents in the PCK viewer and the maps
 
-The PCK viewer gives [WebMCP](https://webmachinelearning.github.io/webmcp/) tools to AI agents. Agents outside the browser reach them through [`webmcp-local-relay`](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay), an MCP server on your computer.
+The PCK viewer and the maps give [WebMCP](https://webmachinelearning.github.io/webmcp/) tools to AI agents. Agents outside the browser reach them through [`webmcp-local-relay`](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay), an MCP server on your computer.
 
-To connect an agent, click **Agent** in the viewer, allow access and give the agent the link shown there. It leads to [`llms.txt`](public/llms.txt), which tells how to connect and what the tools do. Access ends when you stop it, reload or close the tab.
+To connect an agent, click **Agent** in one of them, allow access and give the agent the link shown there. It leads to [`llms.txt`](public/llms.txt), which tells how to connect and what the tools do. Access ends when you stop it, reload or close the tab.
 
 With several agents, the button shows the name of the one started first.
 

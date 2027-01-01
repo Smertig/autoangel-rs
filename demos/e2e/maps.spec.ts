@@ -1,7 +1,7 @@
 import { copyFileSync, truncateSync } from 'fs';
 import { join } from 'path';
 import { expect, test, type Page } from '@playwright/test';
-import { gotoPath } from './helpers';
+import { callTool, gotoPath } from './helpers';
 import { EFFECT, MODEL, writeMapFixture } from './map-fixture';
 import { MockRelay } from './share-relay-mock';
 
@@ -316,4 +316,39 @@ test('reports a broken map', async ({ page }) => {
   await page.locator('[data-map=hill]').click();
   await expect(page.locator('main[data-state=error]')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('t2bk');
+});
+
+test('agent opens a map, finds a building, looks at it and takes a picture', async ({ page }) => {
+  // The tools are called directly, so the relay's page has nothing to do.
+  await page.route('**/webmcp-local-relay@*/**', (route) => route.fulfill({
+    body: '<html><head></head></html>', contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': '*' },
+  }));
+  await openFolder(page);
+  await page.getByRole('button', { name: 'Agent', exact: true }).click();
+  await page.getByRole('button', { name: 'Allow access' }).click();
+  await expect(page.locator('iframe[title="Agent relay"]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+
+  expect(await callTool(page, 'list_maps')).toEqual({ maps: ['hill'], openMap: null });
+  expect(await callTool(page, 'screenshot')).toMatchObject({ isError: true, content: [{ text: 'No map is open.' }] });
+  await callTool(page, 'open_map', { name: 'hill' });
+  const { buildings } = await callTool(page, 'find_buildings', { query: 'tower' });
+  expect(buildings).toMatchObject([{ id: 2, path: expect.stringMatching(/^litmodels\/hill\/.*tower/) }]);
+
+  await callTool(page, 'show_building', { id: 2 });
+  await expect(page.getByTestId('map-selection')).toHaveAttribute('data-export-id', '2');
+  expect((await callTool(page, 'list_maps')).openMap.selectedBuilding).toEqual(buildings[0]);
+
+  const [x, y, z] = buildings[0].position;
+  const { camera } = await callTool(page, 'set_camera', { eye: [x, y + 40, z - 60], target: [x, y, z] });
+  expect(camera.eye).toEqual([x, y + 40, z - 60].map((v) => expect.closeTo(v, 0)));
+  const { content } = await callTool(page, 'screenshot');
+  // Only the picture: nothing was left to load.
+  expect(content).toEqual([{ type: 'image', mimeType: 'image/webp', data: expect.any(String) }]);
+  await expect(page.locator('[data-settled]')).toBeVisible();
+
+  // The access goes on when the user returns to the list of maps.
+  await page.getByRole('link', { name: 'Maps' }).last().click();
+  await expect(page.locator('[data-map=hill]')).toBeVisible();
+  expect(await callTool(page, 'list_maps')).toEqual({ maps: ['hill'], openMap: null });
 });

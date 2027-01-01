@@ -28,21 +28,23 @@
   background: var(--accent-hover);
 }
 
-.share {
+.actions {
   position: absolute;
+  display: flex;
+  gap: 8px;
   top: 46px;
   right: 16px;
   z-index: 3;
 }
 
 /* Beside the search of the open map. */
-.share[data-over-map] {
+.actions[data-over-map] {
   top: 57px;
   right: 264px;
 }
 
 @media (max-width: 600px) {
-  .share[data-over-map] { top: 100px; right: 12px; }
+  .actions[data-over-map] { top: 100px; right: 12px; }
 }
 
 .error {

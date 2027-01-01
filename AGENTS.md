@@ -117,7 +117,7 @@ To join a share session, open the demo on `https://smertig.github.io` (the relay
 
 ### WebMCP tools for agents (demos)
 
-The **Agent** button registers the tools of `demos/src/pck/agent-tools.ts` through `document.modelContext` (native or the polyfill) and loads the relay of `demos/src/shared/agent/connect.ts`. [`demos/public/llms.txt`](demos/public/llms.txt), published with the demos, tells agents how to connect and what the tools do: update it when they or the relay version change.
+The **Agent** button registers the tools of `demos/src/pck/agent-tools.ts` or `demos/src/maps/agent-tools.ts` through `document.modelContext` (native or the polyfill) and loads the relay of `demos/src/shared/agent/connect.ts`. [`demos/public/llms.txt`](demos/public/llms.txt), published with the demos, tells agents how to connect and what the tools do: update it when they or the relay version change.
 
 ### Three.js + GFX runtime invariants (demos)
 

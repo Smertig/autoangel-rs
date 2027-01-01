@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import type { PackageView } from '@shared/package';
 import { formatSize } from '@shared/util/files';
 import { basename } from '@shared/util/path';
+import type { ShownMap } from '../agent-tools';
 import type { CallWorker } from '../App';
 import { resolveCDN } from '../../cdn';
 import { initWasm } from '../../wasm';
 import type { MapFiles } from '../client-files';
-import { flipZ, formatLocation, type MapLocation } from '../location';
+import { buildingPath, flipZ, formatLocation, type MapLocation } from '../location';
 import type { CameraView } from '../map-camera';
 import { MapWorld } from '../map-world';
 import type { Previews } from '../previews';
@@ -52,9 +53,16 @@ interface MapViewProps {
   call: CallWorker;
   /** The host of shared maps is not reachable now. */
   connectionError: string | null;
+  ref: Ref<MapViewHandle>;
 }
 
-export function MapView({ location, files, archives, previews, call, connectionError }: MapViewProps) {
+/** What tools for agents need from the view. */
+export interface MapViewHandle {
+  /** Null while the map is opening; throws when it cannot be opened. */
+  getShownMap(): ShownMap | null;
+}
+
+export function MapView({ location, files, archives, previews, call, connectionError, ref }: MapViewProps) {
   const name = location.map;
   const theme = useTheme();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -77,6 +85,8 @@ export function MapView({ location, files, archives, previews, call, connectionE
   const [loadedBytes, setLoadedBytes] = useState(0);
   const mapBytesRef = useRef(0);
   const [buildingsShown, setBuildingsShown] = useState(false);
+  const buildingsShownRef = useRef(buildingsShown);
+  buildingsShownRef.current = buildingsShown;
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [clean, setClean] = useState(false);
@@ -223,6 +233,30 @@ export function MapView({ location, files, archives, previews, call, connectionE
     }
   }
 
+  function show(id: number) {
+    select(id);
+    world!.frame(id);
+  }
+
+  useImperativeHandle(ref, () => ({
+    getShownMap() {
+      if (!map || !world) {
+        if (error) throw new Error(error);
+        return null;
+      }
+      return {
+        buildings: map.buildings,
+        selectedId,
+        getView: () => world.camera.view,
+        setView: (view) => world.camera.setView(view),
+        showBuilding: show,
+        isBusy: () =>
+          !buildingsShownRef.current || world.camera.active || Object.values(world.pending).some((count) => count > 0),
+        container: canvasRef.current!,
+      };
+    },
+  }));
+
   const handleKey = (e: KeyboardEvent) => {
     if (!world || (e.target as HTMLElement).matches('input, textarea, select')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -307,7 +341,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
           <BuildingSearch
             inputRef={searchRef}
             buildings={map.buildings}
-            onSelect={(id) => { select(id); world.frame(id); }}
+            onSelect={show}
           />
           <Plan
             ref={planRef}
@@ -364,7 +398,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
       {selected && world && (
         <BuildingCard
           name={basename(selected.path.replace(/\\/g, '/'))}
-          path={`litmodels/${name}/${selected.path.replace(/\\/g, '/')}`}
+          path={buildingPath(name, selected.path)}
           building={selected}
           onFrame={() => world.frame(selected.id)}
           onClose={() => select(null)}

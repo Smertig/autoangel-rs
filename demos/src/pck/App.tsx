@@ -83,6 +83,8 @@ const FilePreview = lazy(() =>
 
 const cdn = resolveCDN();
 
+const AGENT_ABILITIES = 'find, open and download files and take screenshots';
+
 interface SelectedFile {
   pkgId: number;
   path: string;
@@ -772,7 +774,7 @@ function LocalPckApp() {
           sharedItemsTitle="Shared packages"
         />
 
-        <AgentButton tools={agentTools} onError={setError} />
+        <AgentButton tools={agentTools} abilities={AGENT_ABILITIES} onError={setError} />
 
         <SourceLink
           href="https://github.com/Smertig/autoangel-rs/tree/master/demos/pck"
@@ -997,7 +999,7 @@ function RemotePckApp({
           Leave
         </button>
 
-        <AgentButton tools={agentTools} onError={setWasmError} />
+        <AgentButton tools={agentTools} abilities={AGENT_ABILITIES} onError={setWasmError} />
 
         <SourceLink
           href="https://github.com/Smertig/autoangel-rs/tree/master/demos/pck"

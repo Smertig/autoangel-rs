@@ -15,6 +15,11 @@ export function flipZ([x, y, z]: Vec3): Vec3 {
   return [x, y, 0 - z];
 }
 
+/** Path of a building's model in the archives. */
+export function buildingPath(map: string, path: string): string {
+  return `litmodels/${map}/${path.replace(/\\/g, '/')}`;
+}
+
 function parsePoint(text: string | null): Vec3 | null {
   const point = text?.split(',').map(Number);
   return point?.length === 3 && point.every(Number.isFinite) ? flipZ(point as Vec3) : null;

@@ -33,7 +33,7 @@
 .wrap[data-state='waiting'] .button {
   color: var(--text);
   border-color: #f08c00;
-  background: #f08c001f;
+  background: linear-gradient(#f08c001f, #f08c001f), var(--surface);
 }
 
 .wrap[data-state='waiting'] .button .dot {
@@ -43,7 +43,7 @@
 .wrap[data-state='connected'] .button {
   color: var(--text);
   border-color: #2f9e44;
-  background: #2f9e441f;
+  background: linear-gradient(#2f9e441f, #2f9e441f), var(--surface);
 }
 
 .wrap[data-state='connected'] .button .dot {
