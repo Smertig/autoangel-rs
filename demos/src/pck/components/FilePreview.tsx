@@ -1,6 +1,7 @@
-import { Suspense, useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import type { AutoangelModule } from '../../types/autoangel';
+import { LazyBoundary } from '@shared/components/LazyBoundary';
 import { findFormat, lazyFormatComponent, type FormatLoader } from '@shared/formats/registry';
 import { getExtension } from '@shared/util/files';
 import { downloadFile } from '@shared/util/download';
@@ -134,7 +135,7 @@ export function FilePreview({
       </div>
       {report && <MissingFilesPanel report={report} pkg={pkg} onClose={() => setDownload(null)} />}
       <div className={styles.previewContent}>
-        <Suspense fallback={<div>Loading…</div>}>
+        <LazyBoundary key={loader.name} fallback={<div>Loading…</div>}>
           <Viewer
             path={path}
             ext={ext}
@@ -143,7 +144,7 @@ export function FilePreview({
             onNavigateToFile={onNavigateToFile}
             state={state}
           />
-        </Suspense>
+        </LazyBoundary>
       </div>
     </div>
   );

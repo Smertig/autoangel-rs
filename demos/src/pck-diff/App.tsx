@@ -1,5 +1,4 @@
 import React, {
-  Suspense,
   lazy,
   useCallback,
   useDeferredValue,
@@ -16,6 +15,8 @@ import { useDividerDrag } from '@shared/hooks/useDividerDrag';
 import { useWorkerInit } from '@shared/hooks/useWorkerInit';
 import { NavBar } from '@shared/components/NavBar';
 import { ErrorBanner } from '@shared/components/ErrorBanner';
+import { LazyBoundary } from '@shared/components/LazyBoundary';
+import { loadPart } from '@shared/util/load-part';
 import { classifyFiles, formatSize } from '@shared/util/files';
 import { normalizePath } from '@shared/util/path';
 import { bytesEqual } from '@shared/util/bytes';
@@ -39,7 +40,7 @@ import { ContentHeader } from './components/ContentHeader';
 import styles from './App.module.css';
 
 const DiffPreview = lazy(() =>
-  import('./components/DiffPreview').then((m) => ({ default: m.DiffPreview })),
+  loadPart(import('./components/DiffPreview')).then((m) => ({ default: m.DiffPreview })),
 );
 
 const CDN = resolveCDN();
@@ -841,7 +842,7 @@ export function App() {
               />
               <div className={styles.previewArea}>
                 {wasm && (
-                  <Suspense fallback={<div className={styles.placeholder}>Loading&hellip;</div>}>
+                  <LazyBoundary fallback={<div className={styles.placeholder}>Loading&hellip;</div>}>
                     <DiffPreview
                       path={selectedPath}
                       status={selectedStatus}
@@ -850,7 +851,7 @@ export function App() {
                       wasm={wasm}
                       onResolveStatus={handleResolveStatus}
                     />
-                  </Suspense>
+                  </LazyBoundary>
                 )}
               </div>
             </section>

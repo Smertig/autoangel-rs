@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-reload-after-update',
+    date: '2027-01-01',
+    scope: 'shared',
+    title: 'No blank page after an update of the site',
+    body: 'A tab opened before the update offers to reload the page when it cannot show a file.',
+  },
+  {
     id: '2027-01-01-pck-edit',
     date: '2027-01-01',
     scope: 'pck',

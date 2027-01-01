@@ -1,14 +1,16 @@
 import {
   type ComponentType, type LazyExoticComponent, type ReactNode,
   type FocusEvent, type MouseEvent,
-  Suspense, lazy, useEffect, useMemo, useRef, useState,
+  lazy, useEffect, useMemo, useRef, useState,
 } from 'react';
 import type { AutoangelModule } from '../../../types/autoangel';
+import { LazyBoundary } from '@shared/components/LazyBoundary';
 import { findFormat, type FormatLoader } from '@shared/formats/registry';
 import type { HoverContext } from '@shared/formats/types';
 import type { PackageView } from '@shared/package';
 import { createPackageView } from '@shared/package';
 import { getExtension } from '@shared/util/files';
+import { loadPart } from '@shared/util/load-part';
 import { HoverPopover } from './HoverPopover';
 import {
   getCachedFetch, registerActive, isActive, subscribeActive,
@@ -119,12 +121,12 @@ export function FileHoverTarget({ path, pkg, wasm, children }: FileHoverTargetPr
   } else if (state.phase === 'loaded') {
     const loader = findFormat(ext);
     body = (
-      <Suspense fallback={<MutedNote>Loading…</MutedNote>}>
+      <LazyBoundary fallback={<MutedNote>Loading…</MutedNote>}>
         <HoverPreviewSlot
           loader={loader} path={path} ext={ext}
           data={state.data} pkg={cachedPkg} wasm={wasm}
         />
-      </Suspense>
+      </LazyBoundary>
     );
   }
 
@@ -165,7 +167,7 @@ function getHoverPreviewLazy(loader: FormatLoader): LazyExoticComponent<Componen
   const cached = hoverPreviewCache.get(loader);
   if (cached) return cached;
   const Comp = lazy<ComponentType<HoverContext>>(async () => {
-    const f = await loader.load();
+    const f = await loadPart(loader.load());
     if (!f.HoverPreview) {
       const NoPreview: ComponentType<HoverContext> = () => <MutedNote>No preview</MutedNote>;
       return { default: NoPreview };
