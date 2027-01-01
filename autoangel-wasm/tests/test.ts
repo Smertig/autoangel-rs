@@ -11,6 +11,8 @@ import {
   GroundLightMaps,
   GroundMasks,
   PackageConfig,
+  Patch,
+  PatchBuilder,
   PckBuilder,
   PckPackage,
   Skin,
@@ -545,6 +547,48 @@ describe("PckBuilder", () => {
     assert.equal(builder.removeFile(originalFiles[0]), true);
     assert.equal(builder.removeFile(originalFiles[0]), false);
     assert.equal(builder.fileCount, originalFiles.length - 1);
+  });
+});
+
+// --- Patches ---
+
+describe("Patch", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+
+  it("is built from pieces, applied and reverted", () => {
+    const files: [string, Uint8Array | undefined, Uint8Array | undefined][] = [
+      ["gfx\\a.gfx", bytes("1\n2\n"), bytes("1\n3\n")],
+      ["models\\a.ski", new Uint8Array(100), new Uint8Array(200)],
+      ["models\\new.ski", undefined, new Uint8Array(10)],
+      ["models\\empty.txt", undefined, new Uint8Array()],
+      ["models\\old.ski", new Uint8Array(10), undefined],
+    ];
+    using builder = new PatchBuilder();
+    const parts = files.map(([path, old, now]) => builder.addFile(path, old, now));
+    assert.equal(builder.addFile("gfx\\same.gfx", bytes("1"), bytes("1")).length, 0);
+
+    using patch = Patch.parse(Buffer.concat([bytes(builder.header("New sword")), ...parts]));
+    assert.equal(patch.version, "1.0");
+    assert.match(patch.description, /^New sword\n/);
+    assert.deepEqual(
+      patch.files().map((f) => [f.path, !f.old_hash, !f.new_hash, f.binary]),
+      [
+        ["gfx/a.gfx", false, false, false],
+        ["models/a.ski", false, false, true],
+        ["models/new.ski", true, false, true],
+        ["models/empty.txt", true, false, false],
+        ["models/old.ski", false, true, true],
+      ],
+    );
+    files.forEach(([, old, now], i) => {
+      const { path } = patch.files()[i];
+      assert.equal(patch.state(path, old), "old");
+      assert.equal(patch.state(path, now), "new");
+      assert.deepEqual(patch.apply(path, old), now);
+      assert.deepEqual(patch.revert(path, now), old);
+    });
+    assert.equal(patch.state("gfx/a.gfx", bytes("4")), "other");
+    assert.throws(() => patch.apply("gfx/a.gfx", bytes("4")), /different in the file/);
   });
 });
 
