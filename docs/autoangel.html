@@ -338,6 +338,27 @@
 
                         </li>
                         <li>
+                                <a class="class" href="#ElementBody.EcModel">ElementBody.EcModel</a>
+                                        <ul class="memberlist">
+                                    <li>
+                                            <a class="variable" href="#ElementBody.EcModel.act_name">act_name</a>
+                                    </li>
+                                    <li>
+                                            <a class="variable" href="#ElementBody.EcModel.ecm_path">ecm_path</a>
+                                    </li>
+                                    <li>
+                                            <a class="variable" href="#ElementBody.EcModel.loader_type">loader_type</a>
+                                    </li>
+                                    <li>
+                                            <a class="variable" href="#ElementBody.EcModel.use_caster_skin">use_caster_skin</a>
+                                    </li>
+                                    <li>
+                                            <a class="variable" href="#ElementBody.EcModel.user_cmd">user_cmd</a>
+                                    </li>
+                            </ul>
+
+                        </li>
+                        <li>
                                 <a class="class" href="#ElementBody.GridDecal3D">ElementBody.GridDecal3D</a>
                                         <ul class="memberlist">
                                     <li>
@@ -3254,6 +3275,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Container.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Container.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Container.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Container.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Container.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Container.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -3422,6 +3444,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Decal.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Decal.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Decal.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Decal.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Decal.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Decal.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -3433,6 +3456,104 @@ base. Narrow with <code>isinstance()</code>.</p>
                 <dd id="ElementBody.Decal.Sound" class="class"><a href="#ElementBody.Sound">Sound</a></dd>
                 <dd id="ElementBody.Decal.Trail" class="class"><a href="#ElementBody.Trail">Trail</a></dd>
                 <dd id="ElementBody.Decal.Unknown" class="class"><a href="#ElementBody.Unknown">Unknown</a></dd>
+
+            </div>
+                                </dl>
+                            </div>
+                </section>
+                <section id="ElementBody.EcModel">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">ElementBody.EcModel</span><wbr>(<span class="base"><a href="#ElementBody">ElementBody</a></span>):
+
+        
+    </div>
+    <a class="headerlink" href="#ElementBody.EcModel"></a>
+    
+            <div class="docstring"><p>Body of an EcModel element (type 230): an <code>.ecm</code> with its actions and effects.</p>
+</div>
+
+
+                            <div id="ElementBody.EcModel.act_name" class="classattr">
+                                <div class="attr variable">
+            <span class="name">act_name</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#ElementBody.EcModel.act_name"></a>
+    
+    
+
+                            </div>
+                            <div id="ElementBody.EcModel.ecm_path" class="classattr">
+                                <div class="attr variable">
+            <span class="name">ecm_path</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#ElementBody.EcModel.ecm_path"></a>
+    
+    
+
+                            </div>
+                            <div id="ElementBody.EcModel.loader_type" class="classattr">
+                                <div class="attr variable">
+            <span class="name">loader_type</span><span class="annotation">: int | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#ElementBody.EcModel.loader_type"></a>
+    
+            <div class="docstring"><p>0 = <code><a href="#ElementBody.EcModel.ecm_path">ecm_path</a></code> as is, 1 = with the skins of the caster, 2 = the game chooses the model (v>=85).</p>
+</div>
+
+
+                            </div>
+                            <div id="ElementBody.EcModel.use_caster_skin" class="classattr">
+                                <div class="attr variable">
+            <span class="name">use_caster_skin</span><span class="annotation">: bool | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#ElementBody.EcModel.use_caster_skin"></a>
+    
+            <div class="docstring"><p>The model wears the skins of the caster (v&lt;=84).</p>
+</div>
+
+
+                            </div>
+                            <div id="ElementBody.EcModel.user_cmd" class="classattr">
+                                <div class="attr variable">
+            <span class="name">user_cmd</span><span class="annotation">: str | None</span>
+
+        
+    </div>
+    <a class="headerlink" href="#ElementBody.EcModel.user_cmd"></a>
+    
+            <div class="docstring"><p>Data for the loader (v>=85).</p>
+</div>
+
+
+                            </div>
+                            <div class="inherited">
+                                <h5>Inherited Members</h5>
+                                <dl>
+                                    <div><dt><a href="#ElementBody">ElementBody</a></dt>
+                                <dd id="ElementBody.EcModel.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
+                <dd id="ElementBody.EcModel.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.EcModel.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
+                <dd id="ElementBody.EcModel.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
+                <dd id="ElementBody.EcModel.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
+                <dd id="ElementBody.EcModel.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
+                <dd id="ElementBody.EcModel.LightningEx" class="class"><a href="#ElementBody.LightningEx">LightningEx</a></dd>
+                <dd id="ElementBody.EcModel.LtnBolt" class="class"><a href="#ElementBody.LtnBolt">LtnBolt</a></dd>
+                <dd id="ElementBody.EcModel.Model" class="class"><a href="#ElementBody.Model">Model</a></dd>
+                <dd id="ElementBody.EcModel.Particle" class="class"><a href="#ElementBody.Particle">Particle</a></dd>
+                <dd id="ElementBody.EcModel.Ring" class="class"><a href="#ElementBody.Ring">Ring</a></dd>
+                <dd id="ElementBody.EcModel.Sound" class="class"><a href="#ElementBody.Sound">Sound</a></dd>
+                <dd id="ElementBody.EcModel.Trail" class="class"><a href="#ElementBody.Trail">Trail</a></dd>
+                <dd id="ElementBody.EcModel.Unknown" class="class"><a href="#ElementBody.Unknown">Unknown</a></dd>
 
             </div>
                                 </dl>
@@ -3568,6 +3689,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.GridDecal3D.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.GridDecal3D.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.GridDecal3D.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.GridDecal3D.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.GridDecal3D.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.GridDecal3D.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -3758,6 +3880,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Light.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Light.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Light.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Light.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Light.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Light.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -3805,6 +3928,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Lightning.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Lightning.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Lightning.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Lightning.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Lightning.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Lightning.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -3907,6 +4031,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.LightningEx.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.LightningEx.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.LightningEx.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.LightningEx.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.LightningEx.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.LightningEx.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -4086,6 +4211,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.LtnBolt.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.LtnBolt.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.LtnBolt.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.LtnBolt.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.LtnBolt.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.LtnBolt.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -4199,6 +4325,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Model.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Model.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Model.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Model.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Model.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Model.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -4389,6 +4516,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Particle.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Particle.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Particle.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Particle.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Particle.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Particle.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -4502,6 +4630,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Ring.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Ring.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Ring.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Ring.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Ring.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Ring.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -4571,6 +4700,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Sound.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Sound.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Sound.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Sound.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Sound.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Sound.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -4739,6 +4869,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Trail.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Trail.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Trail.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Trail.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Trail.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Trail.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>
@@ -4786,6 +4917,7 @@ base. Narrow with <code>isinstance()</code>.</p>
                                     <div><dt><a href="#ElementBody">ElementBody</a></dt>
                                 <dd id="ElementBody.Unknown.Container" class="class"><a href="#ElementBody.Container">Container</a></dd>
                 <dd id="ElementBody.Unknown.Decal" class="class"><a href="#ElementBody.Decal">Decal</a></dd>
+                <dd id="ElementBody.Unknown.EcModel" class="class"><a href="#ElementBody.EcModel">EcModel</a></dd>
                 <dd id="ElementBody.Unknown.GridDecal3D" class="class"><a href="#ElementBody.GridDecal3D">GridDecal3D</a></dd>
                 <dd id="ElementBody.Unknown.Light" class="class"><a href="#ElementBody.Light">Light</a></dd>
                 <dd id="ElementBody.Unknown.Lightning" class="class"><a href="#ElementBody.Lightning">Lightning</a></dd>

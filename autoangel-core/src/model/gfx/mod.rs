@@ -265,6 +265,18 @@ pub enum ElementBody {
         /// Engine emits a shortened key `DummyUseGScale:` for this field.
         dummy_use_g_scale: Option<bool>,
     },
+    /// Model with its actions and effects, an `.ecm` (type 230).
+    EcModel {
+        ecm_path: String,
+        act_name: String,
+        /// The model wears the skins of the caster (v<=84).
+        use_caster_skin: Option<bool>,
+        /// 0 = `ecm_path` as is, 1 = with the skins of the caster, 2 = the game
+        /// chooses the model (v>=85).
+        loader_type: Option<i32>,
+        /// Data for the loader (v>=85).
+        user_cmd: Option<String>,
+    },
     /// Particle system (types 120 / 121 / 122 / 123 / 124 / 125).
     Particle {
         quota: i32,
@@ -737,6 +749,10 @@ fn parse_body(
         GfxContainer => {
             skip_to_body_start(r, &["GfxPath"])?;
             parse_container_body(r, version)
+        }
+        EcModel => {
+            skip_to_body_start(r, &["ECMPath"])?;
+            parse_ec_model_body(r, version)
         }
         ParticlePoint | ParticleBox | ParticleMultiplane | ParticleEllipsoid | ParticleCylinder
         | ParticleCurve => {
@@ -1382,6 +1398,16 @@ fn parse_container_body(r: &mut Lines<'_>, version: u32) -> Result<ElementBody> 
     })
 }
 
+fn parse_ec_model_body(r: &mut Lines<'_>, version: u32) -> Result<ElementBody> {
+    Ok(ElementBody::EcModel {
+        ecm_path: r.read("ECMPath")?,
+        act_name: r.read("ECMActName")?,
+        use_caster_skin: r.read_if(version <= 84, "UseCasterSki")?,
+        loader_type: r.read_if(version >= 85, "LDType")?,
+        user_cmd: r.read_if(version >= 85, "UsrCmd")?,
+    })
+}
+
 fn parse_trail_body(r: &mut Lines<'_>, version: u32) -> Result<ElementBody> {
     let org_pos1 = r.read::<[f32; 3]>("OrgPos1")?;
     let org_pos2 = r.read::<[f32; 3]>("OrgPos2")?;
@@ -1695,11 +1721,11 @@ mod tests {
 
     #[test]
     fn parse_gfx_with_one_element() {
-        // Type 230 (EcModel) has no typed parser — fake body text survives
+        // Type 180 (LtnTrail) has no typed parser — fake body text survives
         // as `ElementBody::Unknown` raw lines.
         let mut input = make_gfx_v58_header(1);
         input.push_str(&make_element_v58(
-            230,
+            180,
             "fire_particle",
             "EmitSpeed: 3.0\r\n",
         ));
@@ -1710,7 +1736,7 @@ mod tests {
         assert_eq!(effect.elements.len(), 1);
 
         let elem = &effect.elements[0];
-        assert_eq!(elem.type_id, 230);
+        assert_eq!(elem.type_id, 180);
         assert_eq!(elem.name, "fire_particle");
         assert_eq!(elem.src_blend, 5);
         assert_eq!(elem.dest_blend, 6);
@@ -1726,7 +1752,7 @@ mod tests {
         assert_eq!(elem.warp, 0);
         assert_eq!(elem.priority, 0);
         let ElementBody::Unknown { lines } = &elem.body else {
-            panic!("expected unknown body for type 230");
+            panic!("expected unknown body for type 180");
         };
         assert_eq!(lines, &vec!["EmitSpeed: 3.0".to_string()]);
     }
@@ -1735,7 +1761,7 @@ mod tests {
     fn parse_element_binding_and_layer() {
         let mut input = make_gfx_v58_header(1);
         input.push_str(
-            &make_element_v58(230, "glow", "")
+            &make_element_v58(180, "glow", "")
                 .replace("BindEle: ", "BindEle: core")
                 .replace("RenderLayer: 0", "RenderLayer: 3"),
         );
@@ -1754,11 +1780,11 @@ mod tests {
             "shaderFile: a.hlsl\r\nsamplerCount: 0\r\n",
             "AnimationTrack version: 1\r\nanimatableCount: 0\r\n",
             "AnimationTrack version: 1\r\nanimatableCount: 0\r\n",
-            "ECMPath: a.ecm\r\n",
+            "Width: 0.5\r\n",
         );
         let mut input = make_gfx_v58_header(2);
-        input.push_str(&make_element_v58(230, "with", shader));
-        input.push_str(&make_element_v58(230, "without", "ECMPath: a.ecm\r\n"));
+        input.push_str(&make_element_v58(180, "with", shader));
+        input.push_str(&make_element_v58(180, "without", "Width: 0.5\r\n"));
 
         let effect = GfxEffect::parse(input.as_bytes()).unwrap();
         let path = |i: usize| effect.elements[i].hlsl_shader.as_ref().map(|s| &s.path[..]);
@@ -1767,14 +1793,14 @@ mod tests {
             let ElementBody::Unknown { lines } = &element.body else {
                 panic!("expected an unknown body");
             };
-            assert_eq!(lines, &["ECMPath: a.ecm"]);
+            assert_eq!(lines, &["Width: 0.5"]);
         }
     }
 
     #[test]
     fn parse_z_enable_ignored_before_v76() {
         let mut input = make_gfx_v58_header(1);
-        input.push_str(&make_element_v58(230, "glow", "").replace("ZEnable: 1", "ZEnable: 0"));
+        input.push_str(&make_element_v58(180, "glow", "").replace("ZEnable: 1", "ZEnable: 0"));
 
         let effect = GfxEffect::parse(input.as_bytes()).unwrap();
 
@@ -1783,12 +1809,12 @@ mod tests {
 
     #[test]
     fn parse_gfx_multiple_elements() {
-        // Use types with Unknown dispatch (230 EcModel, 180 LtnTrail) so
+        // Use types with Unknown dispatch (190 Paraboloid, 180 LtnTrail) so
         // fake body text flows through as raw lines.
         let mut input = make_gfx_v58_header(2);
         input.push_str(&make_element_v58(
-            230,
-            "ec_a",
+            190,
+            "paraboloid_a",
             "EmitSpeed: 1.0\r\nLifeTime: 2.0\r\n",
         ));
         input.push_str(&make_element_v58(180, "ltn_trail_b", "Width: 0.5\r\n"));
@@ -1798,10 +1824,10 @@ mod tests {
         assert_eq!(effect.elements.len(), 2);
 
         let e0 = &effect.elements[0];
-        assert_eq!(e0.type_id, 230);
-        assert_eq!(e0.name, "ec_a");
+        assert_eq!(e0.type_id, 190);
+        assert_eq!(e0.name, "paraboloid_a");
         let ElementBody::Unknown { lines } = &e0.body else {
-            panic!("expected unknown body for type 230");
+            panic!("expected unknown body for type 190");
         };
         assert_eq!(
             lines,
@@ -1912,7 +1938,7 @@ mod tests {
         for type_id in [210, 211] {
             let mut input = make_gfx_v58_header(2);
             input.push_str(&make_element_v58(type_id, "grid", grid));
-            input.push_str(&make_element_v58(230, "next", ""));
+            input.push_str(&make_element_v58(180, "next", ""));
 
             let effect = GfxEffect::parse(input.as_bytes()).unwrap();
 
@@ -1935,7 +1961,7 @@ mod tests {
     fn texture_transform_and_dummy_name_are_kept() {
         let mut input = make_gfx_v58_header(1);
         input.push_str(
-            &make_element_v58(230, "emitter", "EmitSpeed: 3.0\r\n")
+            &make_element_v58(180, "emitter", "EmitSpeed: 3.0\r\n")
                 .replace("DummyEle: ", "DummyEle: halo 1")
                 .replace("TileMode: 0", "TileMode: 1")
                 .replacen("TexSpeed: 0.000000", "TexSpeed: 0.500000", 1)
@@ -1964,7 +1990,7 @@ mod tests {
         );
         let mut input = make_gfx_v58_header(2);
         input.push_str(
-            &make_element_v58(230, "warp_model", "EmitSpeed: 3.0\r\n")
+            &make_element_v58(180, "warp_element", "EmitSpeed: 3.0\r\n")
                 .replace("Warp: 0", "Warp: 1"),
         );
         input.push_str(
@@ -2026,6 +2052,39 @@ mod tests {
         assert_eq!(*seg_life, 300);
         assert_eq!(*bind, Some(true));
         assert_eq!(*spline, None);
+    }
+
+    #[test]
+    fn parse_ec_model_body_by_version() {
+        for (version, lines, expected) in [
+            (84, "UseCasterSki: 1\r\n", (Some(true), None, None)),
+            (
+                85,
+                "LDType: 2\r\nUsrCmd: cmd\r\n",
+                (None, Some(2), Some("cmd")),
+            ),
+        ] {
+            let text =
+                format!("ECMPath: fox\\fox.ecm\r\nECMActName: run\r\n{lines}StartTime: 0\r\n");
+            let mut r = Lines::new(&text);
+            let body = parse_body(&mut r, version, &GfxElementType::EcModel).unwrap();
+            let ElementBody::EcModel {
+                ecm_path,
+                act_name,
+                use_caster_skin,
+                loader_type,
+                user_cmd,
+            } = body
+            else {
+                panic!("expected an EcModel body");
+            };
+            assert_eq!((&ecm_path[..], &act_name[..]), ("fox\\fox.ecm", "run"));
+            assert_eq!(
+                (use_caster_skin, loader_type, user_cmd.as_deref()),
+                expected
+            );
+            assert_eq!(r.peek_key(), Some("StartTime"));
+        }
     }
 
     #[test]

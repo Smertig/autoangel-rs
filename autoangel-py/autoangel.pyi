@@ -1306,6 +1306,18 @@ class ElementBody:
         dummy_use_g_scale: Optional[bool]
 
     @final
+    class EcModel:
+        """Body of an EcModel element (type 230): an ``.ecm`` with its actions and effects."""
+        ecm_path: str
+        act_name: str
+        use_caster_skin: Optional[bool]
+        """The model wears the skins of the caster (v<=84)."""
+        loader_type: Optional[int]
+        """0 = ``ecm_path`` as is, 1 = with the skins of the caster, 2 = the game chooses the model (v>=85)."""
+        user_cmd: Optional[str]
+        """Data for the loader (v>=85)."""
+
+    @final
     class Particle:
         """Body of a Particle element (types 120 / 121 / 122 / 123 / 124 / 125)."""
         quota: int
