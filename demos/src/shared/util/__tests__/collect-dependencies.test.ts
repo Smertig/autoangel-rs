@@ -3,17 +3,18 @@ import { createPackageView } from '@shared/package';
 import { normalizePath } from '../path';
 import { collectDependencies } from '../collect-dependencies';
 
-const gfx = (...names: string[]) => names.map((fx_file_path) => ({ event_type: 100, fx_file_path }));
-const sound = (name: string) => ({ event_type: 101, fx_file_path: name });
+const gfx = (...names: string[]) => names.map((fx_file_path) => ({ event_type: 100, fx_file_path, other_fx_file_paths: [] as string[] }));
+const sound = (name: string, ...others: string[]) => ({ event_type: 101, fx_file_path: name, other_fx_file_paths: others });
 
 /** Parsers that take the parsed value from the file itself, stored as JSON. */
 const parse = (data: Uint8Array) => JSON.parse(new TextDecoder().decode(data));
 const wasm = {
   EcmModel: {
     parse: (data: Uint8Array) => {
-      const { smd = '', skins = [], children = [], events = [], coGfx = [] } = parse(data);
+      const { smd = '', skins = [], children = [], events = [], coGfx = [], physics } = parse(data);
       return {
         skinModelPath: smd,
+        physFileName: physics,
         additionalSkins: skins,
         childCount: children.length,
         getChild: (i: number) => ({ path: children[i] }),
@@ -37,7 +38,8 @@ async function collect(contents: Record<string, unknown>, model = 'models/a/a.ec
     getData: async (p) => new TextEncoder().encode(
       typeof files.get(p) === 'string' ? files.get(p) as string : JSON.stringify(files.get(p)),
     ),
-    resolve: (p) => (files.has(normalizePath(p)) ? normalizePath(p) : null),
+    // Archives keep the case of their paths.
+    resolve: (p) => [...files.keys()].find((f) => normalizePath(f) === normalizePath(p)) ?? null,
     list: (prefix) => [...files.keys()].filter((p) => p.startsWith(normalizePath(prefix))),
   }));
   return { ...report, paths: [...report.files.keys()].sort() };
@@ -79,25 +81,44 @@ describe('collectDependencies', () => {
 
   it('follows effects to textures, nested effects, models and sounds', async () => {
     const contents = {
-      'models/a/a.ecm': { smd: 'a.smd', coGfx: gfx('glow.gfx'), events: [...gfx('hit.gfx'), sound('hit.wav')] },
+      'models/a/a.ecm': { smd: 'a.smd', coGfx: gfx('glow.gfx'), events: [...gfx('hit.gfx'), sound('hit.wav', 'hit2.wav')] },
       'models/a/a.smd': {},
       'gfx/glow.gfx': [{ tex_file: 'glow.dds', body: {} }],
       'gfx/textures/glow.dds': '',
       'gfx/hit.gfx': [
         { body: { kind: 'container', gfx_path: 'sub\\ring.gfx' } },
         { body: { kind: 'model', model_path: 'rock\\rock.smd' } },
+        { body: { kind: 'ec_model', ecm_path: 'GFX\\Models\\fox\\fox.ecm' } },
         { body: { kind: 'sound', paths: ['one.wav', 'two.wav'] } },
       ],
+      'gfx/models/fox/fox.ecm': {},
       'gfx/sub/ring.gfx': [{ body: { kind: 'container', gfx_path: 'hit.gfx' } }],
       'gfx/models/rock/rock.smd': { skin_paths: ['rock.ski'] },
       'gfx/models/rock/rock.ski': { textures: ['rock.dds'] },
       'gfx/models/rock/tex_rock/rock.dds': '',
       'sfx/hit.wav': '',
+      'sfx/hit2.wav': '',
       'sfx/one.wav': '',
       'sfx/two.wav': '',
     };
     const { paths, missing } = await collect(contents);
     expect(paths).toEqual(Object.keys(contents).sort());
+    expect(missing).toEqual([]);
+  });
+
+  it('takes files of physics without reporting missing ones', async () => {
+    const model = {
+      'Models/A/a.ECM': { physics: 'Body.mphy', skins: ['a.ski'], events: gfx('wind.gfx') },
+      'Models/A/a.SKI': { textures: [] },
+      'gfx/Wind.GFX': [],
+    };
+    const physics = { 'Models/A/body.mphy': '', 'Models/A/a.sphy': '', 'gfx/Wind.gphy': '' };
+
+    const full = await collect({ ...model, ...physics });
+    expect(full.paths).toEqual(Object.keys({ ...model, ...physics }).sort());
+
+    const { paths, missing } = await collect(model);
+    expect(paths).toEqual(Object.keys(model).sort());
     expect(missing).toEqual([]);
   });
 

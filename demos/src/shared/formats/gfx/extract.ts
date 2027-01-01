@@ -10,6 +10,7 @@ import { normalizePath } from '../../util/path';
  *    engine textures dir, HLSL ones by full path
  *  - container body's `gfx_path` — engine gfx dir
  *  - model body's `model_path` — engine models dir
+ *  - body of a model with actions: `ecm_path`, a full path
  *  - sound body's `paths` — engine sound dir
  *
  *  Engine-prefix knowledge stays in this extractor (resolves at
@@ -17,7 +18,7 @@ import { normalizePath } from '../../util/path';
 export const gfxExtractor: RefExtractor = {
   name: 'gfx',
   ext: '.gfx',
-  version: 2,
+  version: 3,
   extract(data, _sourcePath, wasm: AutoangelModule): RawRef[] {
     const gfx = wasm.parseGfx(data);
     const refs: RawRef[] = [];
@@ -48,6 +49,8 @@ export const gfxExtractor: RefExtractor = {
           raw: body.model_path,
           candidates: withEnginePrefixes(body.model_path, ENGINE_PATH_PREFIXES.models),
         });
+      } else if (body.kind === 'ec_model' && body.ecm_path) {
+        refs.push({ kind: 'model', raw: body.ecm_path, candidates: [normalizePath(body.ecm_path)] });
       } else if (body.kind === 'sound') {
         for (const sp of body.paths ?? []) {
           if (!sp) continue;

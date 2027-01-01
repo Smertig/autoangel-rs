@@ -2,7 +2,7 @@ import { ecmExtractor } from '../formats/ecm/extract';
 import { gfxExtractor } from '../formats/gfx/extract';
 import { skiExtractor } from '../formats/ski/extract';
 import { smdExtractor } from '../formats/smd/extract';
-import { discoverStckPaths, tryFallbackSkiPath } from './model-dependencies';
+import { discoverStckPaths, resolveRelative, tryFallbackSkiPath } from './model-dependencies';
 import { walkGraph } from './walk-graph';
 import type { AutoangelModule } from '../../types/autoangel';
 import type { RawRef } from '../../pck/index/types';
@@ -45,8 +45,23 @@ async function impliedBySmd(path: string, refs: RawRef[], pkg: PackageView): Pro
 }
 
 /**
+ * File with the physics of a model, skin or effect. Older clients ignore these
+ * files and newer ones work without them, so a missing one is not reported.
+ */
+function physicsPath(path: string, data: Uint8Array, wasm: AutoangelModule): string | null {
+  if (/\.ecm$/i.test(path)) {
+    using ecm = wasm.EcmModel.parse(data);
+    return ecm.physFileName ? resolveRelative(path, ecm.physFileName) : null;
+  }
+  if (/\.ski$/i.test(path)) return path.replace(/ski$/i, 'sphy');
+  if (/\.gfx$/i.test(path)) return path.replace(/gfx$/i, 'gphy');
+  return null;
+}
+
+/**
  * Collect a model with everything it refers to, directly or through other
- * files: skeletons, skins, animations, textures, child models, effects, sounds.
+ * files: skeletons, skins, animations, textures, child models, effects, sounds,
+ * physics.
  */
 export async function collectDependencies(
   wasm: AutoangelModule,
@@ -65,8 +80,10 @@ export async function collectDependencies(
     const extractor = EXTRACTORS.find((x) => path.toLowerCase().endsWith(x.ext));
     if (!extractor) return [];
     let refs: RawRef[];
+    let physics: string | null;
     try {
       refs = extractor.extract(data, path, wasm);
+      physics = physicsPath(path, data, wasm);
     } catch (e) {
       console.warn('[collect-dependencies] parse failed:', path, e);
       unparsed.push(path);
@@ -74,6 +91,8 @@ export async function collectDependencies(
     }
 
     const found = extractor === smdExtractor ? await impliedBySmd(path, refs, pkg) : [];
+    const physicsFile = physics && pkg.resolve(physics);
+    if (physicsFile) found.push(physicsFile);
     for (const ref of refs) {
       if (ref.dirCandidates) {
         found.push(...listDirectory(ref, pkg));

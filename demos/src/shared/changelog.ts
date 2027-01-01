@@ -23,6 +23,20 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-pck-newer-ecm-skins',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Additional skins of newer ECM models',
+    body: 'They were not drawn for files of version 25 and later.',
+  },
+  {
+    id: '2027-01-01-pck-model-download-rest',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Models inside effects in model downloads',
+    body: 'Also files of physics, every variant of random effects and sounds, and child models of newer ECM files.',
+  },
+  {
     id: '2027-01-01-keys-popover',
     date: '2027-01-01',
     scope: 'shared',

@@ -7,6 +7,7 @@ export const BASE_LABELS: Record<ElementBodyKind, string> = {
   light: 'LIGHT',
   ring: 'RING',
   model: 'MODEL',
+  ec_model: 'ECM MODEL',
   container: 'CONTAINER',
   grid_decal_3d: 'GRID DECAL 3D',
   lightning: 'LIGHTNING',
