@@ -1,5 +1,7 @@
 use crate::model::bindable;
-use crate::model::common::{detect_moxb_offset, read_astring, read_count, read_matrix};
+use crate::model::common::{
+    detect_moxb_offset, read_astring, read_binary_version, read_count, read_matrix,
+};
 use crate::model::stck;
 use crate::util::data_source::{DataReader, DataSource};
 use eyre::Result;
@@ -37,6 +39,12 @@ pub struct Hook {
     pub hook_type: u32,
     pub bone_index: i32,
     pub transform: [f32; 16],
+}
+
+/// Read only the frame rate of animations.
+pub(crate) async fn read_anim_fps<R: DataReader>(data: &DataSource<R>) -> Result<i32> {
+    let (moxb, _) = read_binary_version(data, MAGIC).await?;
+    data.get(moxb + 28..moxb + 32)?.as_le::<i32>().await
 }
 
 impl Skeleton {
