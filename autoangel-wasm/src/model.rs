@@ -10,7 +10,7 @@ pub fn parse_gfx(data: &[u8]) -> Result<autoangel_core::model::gfx::GfxEffect, J
     autoangel_core::model::gfx::GfxEffect::parse(data).map_err(|e| crate::format_error(&e))
 }
 
-/// A file converted to an older version by `downgradeEcm()`.
+/// A file converted to an older version by `downgradeEcm()` or `downgradeGfx()`.
 #[wasm_bindgen]
 pub struct Downgraded {
     inner: autoangel_core::model::text_writer::Downgraded,
@@ -36,6 +36,14 @@ impl Downgraded {
 #[wasm_bindgen(js_name = "downgradeEcm")]
 pub fn downgrade_ecm(data: &[u8], version: u32) -> Result<Downgraded, JsError> {
     let inner = autoangel_core::model::ecm::downgrade(data, version)
+        .map_err(|e| crate::format_error(&e))?;
+    Ok(Downgraded { inner })
+}
+
+/// Convert a GFX file to an older version, 58 or newer, like `downgradeEcm()`.
+#[wasm_bindgen(js_name = "downgradeGfx")]
+pub fn downgrade_gfx(data: &[u8], version: u32) -> Result<Downgraded, JsError> {
+    let inner = autoangel_core::model::gfx::downgrade(data, version)
         .map_err(|e| crate::format_error(&e))?;
     Ok(Downgraded { inner })
 }

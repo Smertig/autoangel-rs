@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   EcmModel,
   downgradeEcm,
+  downgradeGfx,
   ElementsConfig,
   ElementsData,
   GrassAreas,
@@ -1359,6 +1360,17 @@ function normalizeUndefined(v: unknown): unknown {
   }
   return v;
 }
+
+describe("downgradeGfx", () => {
+  it("converts to an older version and tells what is lost", () => {
+    const source = readFileSync(resolve(root, "test_data/gfx/lightning_ex.gfx"));
+    using file = downgradeGfx(source, 101);
+    const gfx = parseGfx(file.data);
+    assert.equal(gfx.version, 101);
+    assert.deepEqual(gfx.elements.map((e) => e.type_id), parseGfx(source).elements.map((e) => e.type_id));
+    assert.deepEqual(file.lost, []);
+  });
+});
 
 describe("parseGfx (gold)", () => {
   const gfxDir = resolve(root, "test_data/gfx");
