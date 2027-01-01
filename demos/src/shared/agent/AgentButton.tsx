@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CopyButton } from '@shared/components/CopyButton';
+import { useDismiss } from '@shared/hooks/useDismiss';
 import { connectAgent, type AgentTool, type ConnectedRelay } from './connect';
 import styles from './AgentButton.module.css';
 
@@ -7,12 +9,15 @@ interface AgentButtonProps {
   onError: (message: string) => void;
 }
 
-/** Gives AI agents on this computer access to the page's tools, only while it is pressed. */
+/** Lets the user give AI agents on this computer access to the page's tools. */
 export function AgentButton({ tools, onError }: AgentButtonProps) {
+  const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [relay, setRelay] = useState<ConnectedRelay | null>(null);
-  const tooltipId = useId();
+  const wrapRef = useRef<HTMLDivElement>(null);
   const accessRef = useRef<AbortController | null>(null);
+
+  useDismiss(wrapRef, open, () => setOpen(false));
 
   useEffect(() => () => accessRef.current?.abort(), []);
 
@@ -37,29 +42,55 @@ export function AgentButton({ tools, onError }: AgentButtonProps) {
   }
 
   let state = 'off';
-  let tooltip = 'Let AI agents on this computer\nuse this tab';
+  let status = 'Let AI agents on this computer use this tab';
   if (relay) {
     state = 'connected';
-    tooltip = `${relay.label ?? 'An agent'} is connected to this tab.\nClick to disconnect.`;
+    status = `${relay.label ?? 'An agent'} is connected to this tab`;
   } else if (enabled) {
     state = 'waiting';
-    tooltip = 'Waiting for an agent on this computer.\nClick to stop.';
+    status = 'Waiting for an agent on this computer';
   }
+  // Every demo is one level below the file.
+  const guideUrl = new URL('../llms.txt', location.href).href;
 
   return (
-    <span className={styles.wrap}>
+    <div className={styles.wrap} ref={wrapRef} data-state={state}>
       <button
         type="button"
         className={styles.button}
-        aria-pressed={enabled}
-        aria-describedby={tooltipId}
-        onClick={enabled ? disable : () => void enable()}
-        data-state={state}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
       >
         <span className={styles.dot} />
         Agent
       </button>
-      <span id={tooltipId} role="tooltip" className={styles.tooltip}>{tooltip}</span>
-    </span>
+      {open && (
+        <div className={styles.popover} role="dialog" aria-label="Agent access">
+          <div className={styles.statusRow}>
+            <span className={styles.status}>{status}</span>
+            {enabled ? (
+              <button type="button" className={styles.stop} onClick={disable}>Stop</button>
+            ) : (
+              <button type="button" className={styles.allow} onClick={() => void enable()}>Allow access</button>
+            )}
+          </div>
+          <p className={styles.hint}>
+            {'Agents can find, open and download files and take screenshots. '
+              + 'Give yours this link: it tells how to connect.'}
+          </p>
+          <div className={styles.linkRow}>
+            <input
+              type="text"
+              readOnly
+              value={guideUrl}
+              className={styles.link}
+              aria-label="Link for the agent"
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <CopyButton text={guideUrl} title="Copy link" />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -11,11 +11,13 @@ export interface ToolResult {
 
 export type AgentTool = WebMCP.ModelContextTool;
 
+/** Agents are told to run the same version in `public/llms.txt`. */
+export const RELAY_PACKAGE = '@mcp-b/webmcp-local-relay@7.1.2';
 /**
  * A page that finds the relay, which the agent runs on this computer, and passes calls between it
- * and the tools of the parent page. Keep the version in step with the command in `demos/README.md`.
+ * and the tools of the parent page.
  */
-const RELAY_WIDGET_URL = 'https://cdn.jsdelivr.net/npm/@mcp-b/webmcp-local-relay@7.1.2/dist/browser/widget.html';
+const RELAY_WIDGET_URL = `https://cdn.jsdelivr.net/npm/${RELAY_PACKAGE}/dist/browser/widget.html`;
 
 /** A relay connected to the page, which runs as long as its agent does. */
 export interface ConnectedRelay {

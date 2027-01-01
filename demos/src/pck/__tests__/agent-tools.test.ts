@@ -1,4 +1,6 @@
+import guide from '../../../public/llms.txt?raw';
 import { describe, expect, it, vi } from 'vitest';
+import { RELAY_PACKAGE } from '@shared/agent/connect';
 import { buildTree } from '@shared/components/FileTree';
 import { createPckAgentTools } from '../agent-tools';
 import type { PackageSlot } from '../usePackageSlots';
@@ -31,7 +33,7 @@ function setup() {
   });
   const call = async (name: string, input: Record<string, unknown>) =>
     tools.find((tool) => tool.name === name)!.execute(input, { signal: new AbortController().signal });
-  return { call, openFile };
+  return { tools, call, openFile };
 }
 
 describe('createPckAgentTools', () => {
@@ -54,5 +56,12 @@ describe('createPckAgentTools', () => {
     expect(openFile).toHaveBeenCalledWith({ pkgId: 7, path: files[0] });
     await expect(call('open_file', { pkgId: 7, path: 'missing.ecm' })).rejects.toThrow(/File not found/);
     expect(openFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('is described in llms.txt with the relay of the page', () => {
+    const described = [...guide.matchAll(/^- `(\w+)`: /gm)].map(([, name]) => name);
+    expect(described.sort()).toEqual(setup().tools.map((tool) => tool.name).sort());
+    const relays = guide.match(/@mcp-b\/webmcp-local-relay@[\d.]+/g)!;
+    expect(new Set(relays)).toEqual(new Set([RELAY_PACKAGE]));
   });
 });
