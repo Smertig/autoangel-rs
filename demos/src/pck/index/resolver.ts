@@ -1,4 +1,5 @@
 import { normalizePath } from '@shared/util/path';
+import type { Edge, RawRef } from './types';
 
 /** Walks `candidates` against the path index. Returns the canonical
  *  (originally-stored) path of the first candidate whose normalized key
@@ -36,4 +37,34 @@ export function expandDirRef(
     if (out.length > 0) return out.sort((a, b) => a.localeCompare(b));
   }
   return [];
+}
+
+/** Turns what an extractor found in one file into edges, not resolved yet.
+ *
+ *  Dir-style refs (e.g. SMD tcksDir → many .stck) expand against
+ *  `getPathIndex()`, so consumers see only flat edges. If no dir candidate
+ *  has matches, one dangling edge remains so the panel can show "missing
+ *  animations" via `raw`. */
+export function refsToEdges(
+  refs: readonly RawRef[],
+  from: { pkgId: number; path: string; name: string },
+  getPathIndex: () => Map<string, string>,
+): Edge[] {
+  return refs.flatMap((r) => {
+    const edge = (raw: string, candidates: string[]): Edge => ({
+      fromPkgId: from.pkgId,
+      fromPath: from.path,
+      fromName: from.name,
+      kind: r.kind,
+      raw,
+      candidates,
+      resolved: null,
+    });
+    if (r.dirCandidates && r.dirCandidates.length > 0 && r.dirExt) {
+      const matches = expandDirRef(r.dirCandidates, r.dirExt, getPathIndex());
+      if (matches.length === 0) return [edge(r.raw, r.dirCandidates.slice())];
+      return matches.map((m) => edge(m, [m]));
+    }
+    return [edge(r.raw, r.candidates.slice())];
+  });
 }

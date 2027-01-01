@@ -2,7 +2,7 @@
 
 import { getExtension } from '@shared/util/files';
 import { EXTRACTOR_LOADERS, type RefExtractor } from './extractors';
-import { expandDirRef } from './resolver';
+import { refsToEdges } from './resolver';
 import { SCHEMA_VERSION, type CachedSlotIndex, type Edge } from './types';
 import type { MainToWorker, WorkerToMain } from './worker-protocol';
 
@@ -213,64 +213,17 @@ async function processSlot(pkgId: number): Promise<void> {
       // `path` already canonical — `job.fileList` was normalized at the
       // WASM boundary in `usePackageSlots`.
       const path = files[i];
-      const fromPath = path;
       try {
         const data = await pkg.getFile(path);
         if (!data) throw new Error('decompression failed');
         const refs = ex.extract(data, path, wasm);
-        for (const r of refs) {
-          // Dir-style refs (e.g. SMD tcksDir → many .stck) expand
-          // against the slot's own fileList here; the main thread
-          // sees only flat Edges. If no dir candidate has matches,
-          // emit one dangling edge so the panel can show "missing
-          // animations" via `raw`.
-          if (r.dirCandidates && r.dirCandidates.length > 0 && r.dirExt) {
-            const matches = expandDirRef(
-              r.dirCandidates,
-              r.dirExt,
-              getOrBuildPathIndex(job),
-            );
-            if (matches.length === 0) {
-              const edge: Edge = {
-                fromPkgId: pkgId,
-                fromPath,
-                fromName: ex.name,
-                kind: r.kind,
-                raw: r.raw,
-                candidates: r.dirCandidates.slice(),
-                resolved: null,
-              };
-              job.edges.push(edge);
-              pendingBatch.push(edge);
-            } else {
-              for (const m of matches) {
-                const edge: Edge = {
-                  fromPkgId: pkgId,
-                  fromPath,
-                  fromName: ex.name,
-                  kind: r.kind,
-                  raw: m,
-                  candidates: [m],
-                  resolved: null,
-                };
-                job.edges.push(edge);
-                pendingBatch.push(edge);
-              }
-            }
-          } else {
-            const edge: Edge = {
-              fromPkgId: pkgId,
-              fromPath,
-              fromName: ex.name,
-              kind: r.kind,
-              raw: r.raw,
-              candidates: r.candidates.slice(),
-              resolved: null,
-            };
-            job.edges.push(edge);
-            pendingBatch.push(edge);
-          }
-        }
+        const edges = refsToEdges(
+          refs,
+          { pkgId, path, name: ex.name },
+          () => getOrBuildPathIndex(job),
+        );
+        job.edges.push(...edges);
+        pendingBatch.push(...edges);
       } catch (err) {
         post({
           type: 'error',
