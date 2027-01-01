@@ -10,7 +10,7 @@ pub fn parse_gfx(data: &[u8]) -> Result<autoangel_core::model::gfx::GfxEffect, J
     autoangel_core::model::gfx::GfxEffect::parse(data).map_err(|e| crate::format_error(&e))
 }
 
-/// A file converted to an older version by `downgradeEcm()` or `downgradeGfx()`.
+/// A file converted to an older version by `downgradeEcm()` and other functions like it.
 #[wasm_bindgen]
 pub struct Downgraded {
     inner: autoangel_core::model::writer::Downgraded,
@@ -44,6 +44,47 @@ pub fn downgrade_ecm(data: &[u8], version: u32) -> Result<Downgraded, JsError> {
 #[wasm_bindgen(js_name = "downgradeGfx")]
 pub fn downgrade_gfx(data: &[u8], version: u32) -> Result<Downgraded, JsError> {
     let inner = autoangel_core::model::gfx::downgrade(data, version)
+        .map_err(|e| crate::format_error(&e))?;
+    Ok(Downgraded { inner })
+}
+
+/// Convert a SKI file to version 9, if it is newer than `version`, like `downgradeEcm()`. Tangents
+/// of the meshes, which normal maps need, are lost.
+#[wasm_bindgen(js_name = "downgradeSki")]
+pub fn downgrade_ski(data: &[u8], version: u32) -> Result<Downgraded, JsError> {
+    let ds = DataSource::from_bytes(data.to_vec());
+    let inner = pollster::block_on(autoangel_core::model::ski::downgrade(&ds, version))
+        .map_err(|e| crate::format_error(&e))?;
+    Ok(Downgraded { inner })
+}
+
+/// Convert an SMD file to an older version, 8 or newer, like `downgradeEcm()`.
+///
+/// Actions of old versions have no frame rate of their own, so with `skeleton`, the BON file of
+/// the model, their frames are counted at its rate. Without it the rates are lost.
+#[wasm_bindgen(js_name = "downgradeSmd")]
+pub fn downgrade_smd(
+    data: &[u8],
+    version: u32,
+    skeleton: Option<Vec<u8>>,
+) -> Result<Downgraded, JsError> {
+    let ds = DataSource::from_bytes(data.to_vec());
+    let skeleton = skeleton.map(DataSource::from_bytes);
+    let inner = pollster::block_on(autoangel_core::model::smd::downgrade(
+        &ds,
+        version,
+        skeleton.as_ref(),
+    ))
+    .map_err(|e| crate::format_error(&e))?;
+    Ok(Downgraded { inner })
+}
+
+/// Convert a STCK file to an older version, like `downgradeEcm()`. Nothing is lost, but the file
+/// gets bigger.
+#[wasm_bindgen(js_name = "downgradeStck")]
+pub fn downgrade_stck(data: &[u8], version: u32) -> Result<Downgraded, JsError> {
+    let ds = DataSource::from_bytes(data.to_vec());
+    let inner = pollster::block_on(autoangel_core::model::stck::downgrade(&ds, version))
         .map_err(|e| crate::format_error(&e))?;
     Ok(Downgraded { inner })
 }
