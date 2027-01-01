@@ -164,6 +164,31 @@ Objects that are not freed will leak memory until the page is reloaded.
 | `.save(onChunk, config?)` | Write the package in chunks, without assembling it in memory; `onChunk(part, chunk)` may return a promise |
 | `.toBytes(config?)` | Serialize to a single `Uint8Array` |
 
+### `PatchBuilder`
+
+Creates a patch in the format of `git diff --binary`; `git apply` understands it too.
+
+| | |
+|---|---|
+| `new PatchBuilder()` | Start a patch |
+| `.addFile(path, old?, new?)` | Part of the patch for one file; omit `old` for an added file, `new` for a removed one |
+| `.header(description?)` | Beginning of the patch, with the list of files; call it after all `addFile` |
+
+```js
+const parts = files.map(f => builder.addFile(f.path, f.old, f.new));
+const patch = new Blob([builder.header('New sword'), ...parts]);
+```
+
+### `Patch`
+
+| | |
+|---|---|
+| `Patch.parse(bytes)` | Parse a patch of `PatchBuilder` or `git diff --binary` |
+| `.version`, `.description` | Format version and the text before the changes |
+| `.files()` | `{ path, old_hash, new_hash, binary }` of every file; no old hash for an added one, no new hash for a removed one |
+| `.state(path, content?)` | `'old'`, `'new'` or `'other'`: whether the patch can be applied or already is |
+| `.apply(path, content?)`, `.revert(path, content?)` | The other version of the file |
+
 Full TypeScript definitions are included in the package (`autoangel.d.ts`).
 
 ## Live Demo

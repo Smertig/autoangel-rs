@@ -3,6 +3,7 @@ pub mod file_reader;
 pub mod image;
 pub mod map;
 pub mod model;
+pub mod patch;
 pub mod pck;
 
 use wasm_bindgen::JsError;
