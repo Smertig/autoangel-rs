@@ -12,6 +12,7 @@ interface PckAgentToolsOptions {
   openFile: ReturnType<PckAgentPage['getOpenFile']>;
   onOpenFile: PckAgentPage['openFile'];
   viewFrom: (pkgId: number) => PackageView;
+  getReadIdleTime: PckAgentPage['getReadIdleTime'];
   wasmRef: RefObject<AutoangelModule | null>;
   previewRef: RefObject<HTMLElement | null>;
 }
@@ -32,8 +33,9 @@ export function usePckAgentTools(options: PckAgentToolsOptions): AgentTool[] {
         const { downloadModel, packZip } = await import('@shared/util/download-model');
         return downloadModel({ path, pkg: viewFrom(pkgId), wasm }, '.zip', packZip);
       },
+      getReadIdleTime: options.getReadIdleTime,
       getPreview: () => optionsRef.current.previewRef.current,
     }),
-    [options.handle],
+    [options.handle, options.getReadIdleTime],
   );
 }

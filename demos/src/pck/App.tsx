@@ -320,7 +320,7 @@ function LocalPckApp() {
     clearHoverCache();
   }, [selectedPkgId]);
 
-  const { mergedTree, slotLookup, pathIndex, pkg, viewFrom } = usePackageView(slots, selectedPkgId, getFile);
+  const { mergedTree, slotLookup, pathIndex, pkg, viewFrom, getReadIdleTime } = usePackageView(slots, selectedPkgId, getFile);
   const debugHandle = usePckDebugHandle('local', slots, getFile);
 
   // HTTP relay share host
@@ -471,7 +471,7 @@ function LocalPckApp() {
 
   const previewRef = useRef<HTMLDivElement>(null);
   const agentTools = usePckAgentTools({
-    handle: debugHandle, slots, openFile: selectedFile, onOpenFile: openFile, viewFrom, wasmRef, previewRef,
+    handle: debugHandle, slots, openFile: selectedFile, onOpenFile: openFile, viewFrom, getReadIdleTime, wasmRef, previewRef,
   });
 
   const handleSelectRecent = useCallback(
@@ -766,7 +766,7 @@ function RemotePckApp({
     clearHoverCache();
   }, [selectedPkgId]);
 
-  const { mergedTree, slotLookup, pathIndex, pkg, viewFrom } = usePackageView(slots, selectedPkgId, getFile);
+  const { mergedTree, slotLookup, pathIndex, pkg, viewFrom, getReadIdleTime } = usePackageView(slots, selectedPkgId, getFile);
   const debugHandle = usePckDebugHandle('remote', slots, getFile);
   const {
     toasts,
@@ -781,7 +781,7 @@ function RemotePckApp({
 
   const previewRef = useRef<HTMLDivElement>(null);
   const agentTools = usePckAgentTools({
-    handle: debugHandle, slots, openFile: selectedFile, onOpenFile: setSelectedFile, viewFrom, wasmRef, previewRef,
+    handle: debugHandle, slots, openFile: selectedFile, onOpenFile: setSelectedFile, viewFrom, getReadIdleTime, wasmRef, previewRef,
   });
 
   const handleNavigateToFile = useCallback(

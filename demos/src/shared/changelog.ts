@@ -55,7 +55,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2027-01-01',
     scope: 'pck',
     title: 'Connect an AI agent to the PCK viewer',
-    body: 'Click Agent and give yours the link: it can find, open and download files and take screenshots.',
+    body: 'Click Agent and give yours the link: it can find and open files, download them or whole models, and take screenshots.',
   },
   {
     id: '2027-01-01-pck-model-download-effects',
