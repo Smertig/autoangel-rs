@@ -2,6 +2,20 @@
 
 Browser demos built on the `autoangel` WASM package. How to run and test them is described in [`AGENTS.md`](../AGENTS.md#local-demo-testing).
 
+## AI agents in the PCK viewer
+
+The PCK viewer gives [WebMCP](https://webmachinelearning.github.io/webmcp/) tools to AI agents: `list_packages`, `find_files`, `open_file`, `download_file` and `screenshot`. Agents outside the browser reach them through [`webmcp-local-relay`](https://www.npmjs.com/package/@mcp-b/webmcp-local-relay), an MCP server on your computer. It sees only the tabs you connect:
+
+1. Add the server to the agent, for example to Claude Code:
+
+   ```bash
+   claude mcp add webmcp -- npx -y @mcp-b/webmcp-local-relay@7.1.2 --widget-origin https://smertig.github.io
+   ```
+
+2. Start the agent, then click **Connect agent** in the viewer. The browser may ask to allow access to the local network.
+
+Access ends when you click the button again, reload or close the tab. `screenshot` needs the tab to be visible. For a local dev server, pass its origin to `--widget-origin`.
+
 ## GFX support in the PCK viewer
 
 What the viewer draws from `.gfx` files, compared with the engine. The GFX viewer and the model viewer share the same code, so the tables apply to both. The hover preview of a `.gfx` file is simpler: it skips nested GFX and effects carried by particles, and elements don't follow each other.

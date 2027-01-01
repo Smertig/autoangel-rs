@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from 'vitest';
+import { buildTree } from '@shared/components/FileTree';
+import { createPckAgentTools } from '../agent-tools';
+import type { PackageSlot } from '../usePackageSlots';
+import { createPckDebugHandle } from '../usePckDebugHandle';
+
+const files = ['models/lion/a.ecm', 'models/lion/b.ski', 'models/lion/c.dds'];
+const slot: PackageSlot = {
+  pkgId: 7,
+  stem: 'models',
+  colorIndex: 0,
+  color: '#4dabf7',
+  fileList: files,
+  tree: buildTree(files),
+  version: 0x20002,
+  fileCount: files.length,
+  pckName: 'models.pck',
+  pckSize: 1024,
+  fileId: 'models.pck|1024|0',
+};
+
+function setup() {
+  const openFile = vi.fn();
+  const getSlots = () => [slot];
+  const tools = createPckAgentTools({
+    handle: createPckDebugHandle('local', getSlots, async () => new Uint8Array()),
+    getSlots,
+    getOpenFile: () => null,
+    openFile,
+    getPreview: () => null,
+  });
+  const call = async (name: string, input: Record<string, unknown>) =>
+    tools.find((tool) => tool.name === name)!.execute(input, { signal: new AbortController().signal });
+  return { call, openFile };
+}
+
+describe('createPckAgentTools', () => {
+  it('reads search results page by page', async () => {
+    const { call } = setup();
+    const page = async (offset: number) => {
+      const { files: found, hasMore } = await call('find_files', { query: 'LION', offset, limit: 2 }) as {
+        files: Array<{ path: string }>; hasMore: boolean;
+      };
+      return [found.map((f) => f.path), hasMore];
+    };
+    expect(await page(0)).toEqual([files.slice(0, 2), true]);
+    expect(await page(1)).toEqual([files.slice(1), false]);
+    expect(await page(3)).toEqual([[], false]);
+  });
+
+  it('opens only files that exist, by any spelling of the path', async () => {
+    const { call, openFile } = setup();
+    await call('open_file', { pkgId: 7, path: 'Models\\Lion\\A.ecm' });
+    expect(openFile).toHaveBeenCalledWith({ pkgId: 7, path: files[0] });
+    await expect(call('open_file', { pkgId: 7, path: 'missing.ecm' })).rejects.toThrow(/File not found/);
+    expect(openFile).toHaveBeenCalledTimes(1);
+  });
+});
