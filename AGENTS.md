@@ -111,6 +111,10 @@ Both local and remote (`#share=<code>`) PCK viewer modes expose a read-only `win
 
 To join a share session, open the demo on `https://smertig.github.io` (the relay rejects other origins) with `#share=<code>&name=<name>`. The host sees the name, so make it your agent and current task, up to 40 characters: `Claude Code: GFX rings`. Never commit or publish access codes.
 
+### Edits in the PCK viewer (demos)
+
+`demos/src/pck/edits/` keeps the edits of each set of open packages in IndexedDB as steps over the original archives. In `LocalPckApp`, `slots` and `getFile` already have the edits applied, so new features that read files must use them, and not `originalSlots` and `getOriginalFile`. The reference index reads the archives themselves; `index/useEditedIndex.ts` puts the references of changed files over it.
+
 ### WebMCP tools for agents (demos)
 
 The **Agent** button registers the tools of `demos/src/pck/agent-tools.ts` through `document.modelContext` (native or the polyfill) and loads the relay of `demos/src/shared/agent/connect.ts`. [`demos/public/llms.txt`](demos/public/llms.txt), published with the demos, tells agents how to connect and what the tools do: update it when they or the relay version change.

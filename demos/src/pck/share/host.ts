@@ -19,11 +19,13 @@ export type PckShareIndex = Pick<FileIndexApi, 'getOutgoing' | 'getIncoming'>;
 
 /**
  * @param getIndex Returns the host's file index, or `null` while indexing is off.
+ * @param getRevision Changes with the contents of the files, see `PckManifest.revision`.
  */
 export function createPckRelayHandler(
   getSlots: () => PackageSlot[],
   getFile: (pkgId: number, path: string) => Promise<Uint8Array>,
   getIndex: () => PckShareIndex | null,
+  getRevision: () => number,
 ): ShareHostHandler {
   const fileSetCache = new WeakMap<PackageSlot, Set<string>>();
 
@@ -39,7 +41,9 @@ export function createPckRelayHandler(
   return async (op, query) => {
     if (op === PCK_OP_MANIFEST) {
       const withLists = query.lists !== MANIFEST_WITHOUT_LISTS.lists;
-      const json = JSON.stringify(buildPckManifest(getSlots(), getIndex() !== null, withLists));
+      const json = JSON.stringify(
+        buildPckManifest(getSlots(), getIndex() !== null, withLists, getRevision()),
+      );
       return {
         status: 200,
         contentType: 'application/json',

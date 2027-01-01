@@ -2,11 +2,14 @@ import { memo } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { formatSize } from '@shared/util/files';
 import { relativeTime } from '@shared/util/time';
+import { countLabel } from '../edits/EditToggle';
 import type { Session } from '../history/types';
 import styles from './SessionCard.module.css';
 
 interface SessionCardProps {
   session: Session;
+  /** Number of edited files. */
+  changed: number;
   onOpen: (session: Session) => void;
   onRemove: (id: string) => void;
 }
@@ -29,7 +32,9 @@ function exploredHint(session: Session): string {
   return `${base}\n\nRecent:\n${top.map((e) => `\u2022 ${e.path}`).join('\n')}`;
 }
 
-export const SessionCard = memo(function SessionCard({ session, onOpen, onRemove }: SessionCardProps) {
+export const SessionCard = memo(function SessionCard({
+  session, changed, onOpen, onRemove,
+}: SessionCardProps) {
   const now = Date.now();
   const count = session.files.length;
   const namesLine = session.files.map((f) => f.pckName).join(' \u00b7 ');
@@ -76,6 +81,9 @@ export const SessionCard = memo(function SessionCard({ session, onOpen, onRemove
           <span title={new Date(session.lastUsedAt).toLocaleString()}>
             {relativeTime(session.lastUsedAt, now)}
           </span>
+          {changed > 0 && (
+            <span className={styles.changed}>{` \u00b7 \u270e ${countLabel(changed)}`}</span>
+          )}
         </span>
         <span className={styles.explored} title={exploredHint(session)}>
           <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true">

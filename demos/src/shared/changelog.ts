@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-01-pck-edit',
+    date: '2027-01-01',
+    scope: 'pck',
+    title: 'Edit package files and download a patch',
+    body: 'Replace, add and delete files, undo any step and get a .diff that git applies; the archives stay as they are.',
+  },
+  {
     id: '2027-01-01-tree-reveal',
     date: '2027-01-01',
     scope: 'pck',

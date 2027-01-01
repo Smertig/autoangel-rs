@@ -78,6 +78,8 @@ export interface UseRemotePackageSlotsResult {
   manifestReceived: boolean;
   /** Whether the host has reference indexing on, so {@link UseRemotePackageSlotsResult.getRefs} works. */
   indexingEnabled: boolean;
+  /** Changes when the host edits files. */
+  revision: number;
   connectionState: RemoteConnectionState;
   /** Meaningful until the first of `slots` arrives. */
   join: JoinState;
@@ -110,6 +112,7 @@ export function useRemotePackageSlots(
   }, []);
   const [manifestReceived, setManifestReceived] = useState(false);
   const [indexingEnabled, setIndexingEnabled] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [connectionState, setConnectionState] = useState<RemoteConnectionState>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState<RemoteRetryState | null>(null);
@@ -325,6 +328,7 @@ export function useRemotePackageSlots(
         setRetry(null);
         setManifestReceived(true);
         setIndexingEnabled(raw.indexingEnabled ?? false);
+        setRevision(raw.revision ?? 0);
         setConnectionState('connected');
         setError(null);
         applyPackages(raw.slots);
@@ -440,6 +444,7 @@ export function useRemotePackageSlots(
     loadingEntries,
     manifestReceived,
     indexingEnabled,
+    revision,
     connectionState,
     join,
     error,

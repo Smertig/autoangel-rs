@@ -156,6 +156,19 @@
   height: 100%;
 }
 
+/* A deleted file: actions as above a preview, but nothing to show */
+.deletedFile {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.deletedFileActions {
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
 /* Duplicate-path badge in file tree — shows which package this entry belongs to */
 .dupSuffix {
   font-size: 11px;

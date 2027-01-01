@@ -52,6 +52,17 @@ import {
   IndexerProgressStrip,
   IndexerStatus,
 } from './components/IndexerStatus';
+import { useEditedIndex } from './index/useEditedIndex';
+import { EditToggle } from './edits/EditToggle';
+import { FileEditActions } from './edits/FileEditActions';
+import { HistoryPanel } from './edits/HistoryPanel';
+import { PanelTabs } from './edits/PanelTabs';
+import { createPatch } from './edits/patch';
+import { NO_CHANGES, currentChanges, type Changes } from './edits/types';
+import { useEditedPackages } from './edits/useEditedPackages';
+import { useEdits } from './edits/useEdits';
+import { DiffBadge } from '@shared/components/DiffBadge';
+import { downloadBlob } from '@shared/util/download';
 import { normalizePath } from '@shared/util/path';
 import { useSessions } from './history/useSessions';
 import {
@@ -99,6 +110,12 @@ function useMainWasm() {
   return { wasmRef, status, error, setError };
 }
 
+const CHANGE_MARK = {
+  added: { letter: 'A', color: 'var(--added-text)' },
+  modified: { letter: 'M', color: 'var(--modified-text)' },
+  deleted: { letter: 'D', color: 'var(--removed-text)' },
+} as const;
+
 interface PckWorkspaceProps {
   slots: PackageSlot[];
   loadingCount: number;
@@ -112,6 +129,12 @@ interface PckWorkspaceProps {
   onResetSelection: () => void;
   previewRef: RefObject<HTMLDivElement | null>;
   viewerStatePorts?: StatePorts;
+  /** Files to mark as changed. */
+  changes?: Changes;
+  /** The preview starts anew when it changes. */
+  contentRevision?: number;
+  /** Shown above the preview, next to the download button. */
+  fileActions?: ReactNode;
   sidebarFooter?: ReactNode;
   rightPanel?: ReactNode;
   footerExtra?: ReactNode;
@@ -132,6 +155,9 @@ function PckWorkspace({
   onResetSelection,
   previewRef,
   viewerStatePorts,
+  changes = NO_CHANGES,
+  contentRevision,
+  fileActions,
   sidebarFooter,
   rightPanel,
   footerExtra,
@@ -173,25 +199,44 @@ function PckWorkspace({
     [slotLookup, selectedFile],
   );
 
+  const getChange = useCallback(
+    (pkgId: number, path: string) => {
+      const slot = slotLookup.get(pkgId);
+      return slot && changes.get(slot.fileId)?.get(path);
+    },
+    [slotLookup, changes],
+  );
+
   const fileRowStyle = useCallback(
     (file: TreeFile): CSSProperties | undefined => {
-      if (slots.length < 2) return undefined;
       const pkgIndex = (file as TaggedTreeFile).pkgIndex;
       const slot = slotLookup.get(pkgIndex);
-      return slot ? { borderLeft: `2px solid ${slot.color}` } : undefined;
+      const change = getChange(pkgIndex, file.fullPath);
+      return {
+        borderLeft: slots.length > 1 && slot ? `2px solid ${slot.color}` : undefined,
+        color: change && CHANGE_MARK[change.status].color,
+      };
     },
-    [slots.length, slotLookup],
+    [slots.length, slotLookup, getChange],
   );
 
   const renderFileBadge = useCallback(
     (file: TreeFile) => {
       const tagged = file as TaggedTreeFile;
-      if (!tagged.duplicate) return null;
       const slot = slotLookup.get(tagged.pkgIndex);
-      if (!slot) return null;
-      return <span className={styles.dupSuffix}>{slot.stem}.pck</span>;
+      const change = getChange(tagged.pkgIndex, file.fullPath);
+      return (
+        <>
+          {tagged.duplicate && slot && (
+            <span className={styles.dupSuffix}>{slot.stem}.pck</span>
+          )}
+          {change && (
+            <DiffBadge status={change.status}>{CHANGE_MARK[change.status].letter}</DiffBadge>
+          )}
+        </>
+      );
     },
-    [slotLookup],
+    [slotLookup, getChange],
   );
 
   const totalFiles = useMemo(() => slots.reduce((n, s) => n + s.fileCount, 0), [slots]);
@@ -200,6 +245,10 @@ function PckWorkspace({
     const first = slots[0].version;
     return slots.every((s) => s.version === first) ? first : null;
   }, [slots]);
+
+  const isDeleted =
+    selectedFile !== null
+    && getChange(selectedFile.pkgId, selectedFile.path)?.status === 'deleted';
 
   const previewPane = (
     <>
@@ -210,14 +259,21 @@ function PckWorkspace({
         packageColor={selectedSlot?.color}
       />
       <div ref={previewRef} className={styles.previewArea}>
-        {selectedFile && wasm ? (
+        {isDeleted ? (
+          <div className={styles.deletedFile}>
+            <div className={styles.deletedFileActions}>{fileActions}</div>
+            <div className={styles.placeholder}>This file is deleted</div>
+          </div>
+        ) : selectedFile && wasm ? (
           <Suspense fallback={<div className={styles.placeholder}>Loading preview&hellip;</div>}>
             <FilePreview
+              key={contentRevision}
               path={selectedFile.path}
               pkg={pkg}
               wasm={wasm}
               onNavigateToFile={onNavigateToFile}
               state={viewerStatePorts}
+              actions={fileActions}
             />
           </Suspense>
         ) : (
@@ -302,9 +358,17 @@ function LocalPckApp() {
   const [pendingSelection, setPendingSelection] = useState<RecentEntry | null>(null);
 
   const {
-    slots, loadingEntries, loadPackages, removeSlot, replaceSlot, getFile,
-    getSlotInputs,
+    slots: originalSlots, loadingEntries, loadPackages, removeSlot, replaceSlot,
+    getFile: getOriginalFile, getSlotInputs,
   } = usePackageSlots(cdn);
+  const isStable = loadingEntries.length === 0;
+
+  const fileIds = useMemo(() => originalSlots.map((s) => s.fileId), [originalSlots]);
+  const edits = useEdits(fileIds, isStable, setError);
+  // Everything below sees the edited packages, except for the index, which reads the archives.
+  const {
+    editedSlots: slots, sharedSlots, getEditedFile: getFile,
+  } = useEditedPackages(originalSlots, getOriginalFile, edits.changes);
 
   const sessionsApi = useSessions();
 
@@ -318,18 +382,37 @@ function LocalPckApp() {
   const selectedPkgId = selectedFile?.pkgId ?? null;
   useEffect(() => {
     clearHoverCache();
-  }, [selectedPkgId]);
+  }, [selectedPkgId, edits.revision]);
 
   const { mergedTree, slotLookup, pathIndex, pkg, viewFrom, getReadIdleTime } = usePackageView(slots, selectedPkgId, getFile);
+
+  // An added file is gone when its step is undone or the original files are shown.
+  useEffect(() => {
+    const slot = selectedFile && slotLookup.get(selectedFile.pkgId);
+    if (!slot) return;
+    const path = normalizePath(selectedFile.path);
+    const exists = pathIndex.get(path)?.some((e) => e.pkgId === slot.pkgId)
+      || edits.changes.get(slot.fileId)?.has(path);
+    if (!exists) setSelectedFile(null);
+  }, [selectedFile, slotLookup, pathIndex, edits.changes]);
+
   const debugHandle = usePckDebugHandle('local', slots, getFile);
 
   // HTTP relay share host
-  const slotsRef = useRef(slots);
-  slotsRef.current = slots;
+  const slotsRef = useRef(sharedSlots);
+  slotsRef.current = sharedSlots;
+  const revisionRef = useRef(edits.revision);
+  revisionRef.current = edits.revision;
   // Filled in once the file index exists below; `null` while indexing is off.
   const shareIndexRef = useRef<PckShareIndex | null>(null);
   const shareHandler = useMemo(
-    () => createPckRelayHandler(() => slotsRef.current, getFile, () => shareIndexRef.current),
+    () =>
+      createPckRelayHandler(
+        () => slotsRef.current,
+        getFile,
+        () => shareIndexRef.current,
+        () => revisionRef.current,
+      ),
     [getFile],
   );
 
@@ -405,7 +488,6 @@ function LocalPckApp() {
     () => slots.map(({ fileId, pckName, pckSize }) => ({ fileId, pckName, pckSize })),
     [slots],
   );
-  const isStable = loadingEntries.length === 0;
   useEffect(() => {
     if (!isStable) return;
     upsertCurrent(currentSessionFiles);
@@ -527,7 +609,7 @@ function LocalPckApp() {
   // Cross-reference indexer
   const indexedSlots = useMemo<IndexedSlot[]>(() => {
     const out: IndexedSlot[] = [];
-    for (const s of slots) {
+    for (const s of originalSlots) {
       const inputs = getSlotInputs(s.pkgId);
       if (!inputs) continue;
       out.push({
@@ -539,7 +621,7 @@ function LocalPckApp() {
       });
     }
     return out;
-  }, [slots, getSlotInputs]);
+  }, [originalSlots, getSlotInputs]);
 
   const indexerPathMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -556,12 +638,19 @@ function LocalPckApp() {
     mergedPathIndex: indexerPathMap,
     enabled: indexingEnabled,
   });
-  shareIndexRef.current = indexingEnabled ? fileIndex : null;
+  const { getOutgoing, getIncoming } = useEditedIndex(
+    fileIndex,
+    edits.changes,
+    originalSlots,
+    indexerPathMap,
+    indexingEnabled ? wasmRef.current : null,
+  );
+  shareIndexRef.current = indexingEnabled ? { getOutgoing, getIncoming } : null;
 
   useEffect(() => {
     if (share.status !== 'active') return;
     share.notifyManifestChanged();
-  }, [share.status, share.notifyManifestChanged, slots, indexingEnabled]);
+  }, [share.status, share.notifyManifestChanged, slots, edits.revision, indexingEnabled]);
 
   const handleEnableIndexing = useCallback(() => {
     if (!currentSessionId) return;
@@ -582,12 +671,12 @@ function LocalPckApp() {
 
   const selectedKey = selectedFile ? normalizePath(selectedFile.path) : null;
   const outgoingRefs = useMemo(
-    () => (selectedKey ? fileIndex.getOutgoing(selectedKey) : []),
-    [fileIndex, selectedKey],
+    () => (selectedKey ? getOutgoing(selectedKey) : []),
+    [getOutgoing, selectedKey],
   );
   const incomingRefs = useMemo(
-    () => (selectedKey ? fileIndex.getIncoming(selectedKey) : []),
-    [fileIndex, selectedKey],
+    () => (selectedKey ? getIncoming(selectedKey) : []),
+    [getIncoming, selectedKey],
   );
 
   const viewerStatePorts = useMemo<StatePorts | undefined>(() => {
@@ -611,6 +700,36 @@ function LocalPckApp() {
     selectedFile, selectedPckName, selectedFormatName,
   ]);
 
+  const handleDownloadPatch = async () => {
+    try {
+      const changes = currentChanges(edits.history);
+      const patch = await createPatch(wasmRef.current!, edits.history, (fileId, path) =>
+        getOriginalFile(originalSlots.find((s) => s.fileId === fileId)!.pkgId, path));
+      const stems = originalSlots.filter((s) => changes.has(s.fileId)).map((s) => s.stem);
+      downloadBlob(patch, `${stems.join('-')}.diff`);
+    } catch (e) {
+      setError(`Failed to create the patch: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const refsPanel = indexingEnabled && (
+    <RefsPanel
+      outgoing={outgoingRefs}
+      incoming={incomingRefs}
+      onNavigate={handleNavigateToFile}
+      selectedPath={selectedFile?.path ?? null}
+      pkg={pkg}
+      wasm={wasmRef.current ?? undefined}
+    />
+  );
+  const historyPanel = edits.editing && (
+    <HistoryPanel
+      history={edits.history}
+      onGoTo={(position) => void edits.goTo(position)}
+      onDownload={handleDownloadPatch}
+    />
+  );
+
   return (
     <div className={styles.appContainer}>
       <NavBar active="pck" />
@@ -624,6 +743,14 @@ function LocalPckApp() {
         />
 
         {status !== null && <span className={styles.status}>{status}</span>}
+
+        {slots.length > 0 && (
+          <EditToggle
+            editing={edits.editing}
+            onChange={edits.setEditing}
+            changed={edits.counts.get(currentSessionId) ?? 0}
+          />
+        )}
 
         <KeysPanel onKeysChange={setCustomKeys} />
 
@@ -655,8 +782,15 @@ function LocalPckApp() {
           loading={sessionsApi.loading}
           onDrop={handleDrop}
           onOpenSession={handleOpenSession}
-          onRemoveSession={sessionsApi.removeOne}
-          onClearAll={sessionsApi.clearAll}
+          changeCounts={edits.counts}
+          onRemoveSession={(id) => {
+            void sessionsApi.removeOne(id);
+            void edits.remove(id);
+          }}
+          onClearAll={() => {
+            void sessionsApi.clearAll();
+            void edits.clear();
+          }}
         />
       )}
 
@@ -674,6 +808,22 @@ function LocalPckApp() {
           onResetSelection={handleReset}
           previewRef={previewRef}
           viewerStatePorts={viewerStatePorts}
+          changes={edits.changes}
+          contentRevision={edits.revision}
+          fileActions={
+            edits.editing && selectedFile && selectedSlot ? (
+              <FileEditActions
+                key={`${selectedFile.pkgId}:${selectedFile.path}`}
+                slot={selectedSlot}
+                path={selectedFile.path}
+                changes={edits.changes.get(selectedSlot.fileId)}
+                referrers={new Set(incomingRefs.map((e) => e.fromPath)).size}
+                addStep={edits.addStep}
+                onAdded={(path) => openFile({ pkgId: selectedFile.pkgId, path })}
+                onError={setError}
+              />
+            ) : undefined
+          }
           sidebarFooter={
             <RecentEntries
               entries={currentRecentEntries}
@@ -684,16 +834,9 @@ function LocalPckApp() {
             />
           }
           rightPanel={
-            indexingEnabled ? (
-              <RefsPanel
-                outgoing={outgoingRefs}
-                incoming={incomingRefs}
-                onNavigate={handleNavigateToFile}
-                selectedPath={selectedFile?.path ?? null}
-                pkg={pkg}
-                wasm={wasmRef.current ?? undefined}
-              />
-            ) : undefined
+            historyPanel && refsPanel
+              ? <PanelTabs tabs={{ History: historyPanel, References: refsPanel }} />
+              : historyPanel || refsPanel || undefined
           }
           footerProgress={<IndexerProgressStrip status={fileIndex.status} />}
           footerExtra={
@@ -749,7 +892,7 @@ function RemotePckApp({
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null);
 
   const {
-    packages, slots, loadingEntries, manifestReceived, indexingEnabled, connectionState, join,
+    packages, slots, loadingEntries, manifestReceived, indexingEnabled, revision, connectionState, join,
     error: connError, retry, transfers, getFile, getRefs, reconnect,
   } = useRemotePackageSlots(roomCode, RELAY_BASE_URL, guestName);
   const refs = useRemoteRefs(getRefs, selectedFile, indexingEnabled, packages);
@@ -764,7 +907,7 @@ function RemotePckApp({
   const selectedPkgId = selectedFile?.pkgId ?? null;
   useEffect(() => {
     clearHoverCache();
-  }, [selectedPkgId]);
+  }, [selectedPkgId, revision]);
 
   const { mergedTree, slotLookup, pathIndex, pkg, viewFrom, getReadIdleTime } = usePackageView(slots, selectedPkgId, getFile);
   const debugHandle = usePckDebugHandle('remote', slots, getFile);
@@ -875,6 +1018,7 @@ function RemotePckApp({
           onNavigateToFile={handleNavigateToFile}
           onResetSelection={handleReset}
           previewRef={previewRef}
+          contentRevision={revision}
           footerLeftExtra=" · Read-only (remote)"
           rightPanel={
             indexingEnabled ? (

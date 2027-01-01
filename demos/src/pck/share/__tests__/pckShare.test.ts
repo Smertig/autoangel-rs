@@ -29,7 +29,7 @@ describe('createPckRelayHandler', () => {
     const getFile = vi.fn(async (_pkgId: number, path: string) =>
       path === 'models\\sword.ecm' ? new Uint8Array([1, 2, 3]) : new Uint8Array([4]),
     );
-    const handler = createPckRelayHandler(() => slots, getFile, () => null);
+    const handler = createPckRelayHandler(() => slots, getFile, () => null, () => 0);
     const signal = new AbortController().signal;
 
     const manifestRes = await handler('manifest', {}, signal);
@@ -65,7 +65,7 @@ describe('createPckRelayHandler', () => {
 
 describe('createPckRelayHandler file lists', () => {
   const signal = new AbortController().signal;
-  const handler = createPckRelayHandler(() => [makeSlot()], async () => new Uint8Array(), () => null);
+  const handler = createPckRelayHandler(() => [makeSlot()], async () => new Uint8Array(), () => null, () => 0);
 
   it('leaves lists out of the manifest only for guests that ask for them separately', async () => {
     const slotsFor = async (query: Record<string, string>) => {
@@ -115,7 +115,7 @@ describe('createPckRelayHandler refs', () => {
   }
 
   it('answers with the index edges of the canonical path while indexing is on', async () => {
-    const handler = createPckRelayHandler(() => [makeSlot()], getFile, () => index);
+    const handler = createPckRelayHandler(() => [makeSlot()], getFile, () => index, () => 0);
     expect(await manifestIndexing(handler)).toBe(true);
 
     const res = await handler('refs', { path: 'Models\\Sword.ecm' }, signal);
@@ -129,7 +129,7 @@ describe('createPckRelayHandler refs', () => {
   });
 
   it('refuses refs and reports indexing off in the manifest while indexing is off', async () => {
-    const handler = createPckRelayHandler(() => [makeSlot()], getFile, () => null);
+    const handler = createPckRelayHandler(() => [makeSlot()], getFile, () => null, () => 0);
     expect(await manifestIndexing(handler)).toBe(false);
     expect((await handler('refs', { path: 'models\\sword.ecm' }, signal)).status).toBe(404);
   });
