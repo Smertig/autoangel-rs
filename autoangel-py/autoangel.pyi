@@ -438,6 +438,8 @@ class PckPackage:
 
         This method saves the package to a file at the specified path.
         The saved package will be identical to the original when loaded back.
+        If it is too big for one file, it continues in ``.pkx``, ``.pkx1``, ... next to it, like in the game.
+        Existing files are replaced only after everything is written.
 
         :param path: Path where to save the package.
         :param config: Custom package configuration. Defaults to None.
@@ -503,6 +505,9 @@ class PackageBuilder:
     ) -> None:
         """
         Save the package to a file.
+
+        If it is too big for one file, it continues in ``.pkx``, ``.pkx1``, ... next to it, like in the game.
+        Existing files are replaced only after everything is written.
 
         :param path: Output file path.
         :param version: Package format version (default: source version or 0x20002).
