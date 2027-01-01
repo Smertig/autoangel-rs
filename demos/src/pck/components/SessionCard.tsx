@@ -2,7 +2,7 @@ import { memo } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { formatSize } from '@shared/util/files';
 import { relativeTime } from '@shared/util/time';
-import { countLabel } from '../edits/EditToggle';
+import { countLabel } from '@shared/edits/EditToggle';
 import type { Session } from '../history/types';
 import styles from './SessionCard.module.css';
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { groupModels } from '../model-kinds';
 
 const model = (model_path: string, action: string, x: number): AnimatedModel => ({
-  model_path, action, pos: [x, 2, 3], dir: [0, 0, 1], up: [0, 1, 0], scale: x,
+  export_id: x, model_path, action, pos: [x, 2, 3], dir: [0, 0, 1], up: [0, 1, 0], scale: x,
 });
 
 describe('groupModels', () => {

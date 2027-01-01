@@ -1,9 +1,10 @@
+import { addStep } from '@shared/edits/history';
 import type { AgentTool } from '@shared/agent/connect';
 import { captureWhenLoaded } from '@shared/agent/screenshot';
 import type { downloadModel } from '@shared/util/download-model';
 import { basename } from '@shared/util/path';
 import { describeChange, planChanges, readContents, type AgentChange, type Originals } from './edits/agentChanges';
-import { addStep, countChanges, currentChanges, type StepFile } from './edits/types';
+import { countChanges, currentChanges, type StepFile } from './edits/types';
 import type { EditsApi } from './edits/useEdits';
 import type { PackageSlot } from './usePackageSlots';
 import { resolveFile, type PckDebugHandle } from './usePckDebugHandle';

@@ -1,3 +1,4 @@
+import { addStep } from '@shared/edits/history';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isStrictSubset, sessionIdFromFileIds } from '../history/types';
 import {
@@ -12,7 +13,7 @@ import {
 import {
   NO_CHANGES,
   NO_HISTORY,
-  addStep,
+  
   currentChanges,
   type Changes,
   type EditHistory,
