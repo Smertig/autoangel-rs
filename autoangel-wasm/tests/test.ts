@@ -7,6 +7,9 @@ import {
   EcmModel,
   downgradeEcm,
   downgradeGfx,
+  downgradeSki,
+  downgradeSmd,
+  downgradeStck,
   ElementsConfig,
   ElementsData,
   GrassAreas,
@@ -1369,6 +1372,53 @@ describe("downgradeGfx", () => {
     assert.equal(gfx.version, 101);
     assert.deepEqual(gfx.elements.map((e) => e.type_id), parseGfx(source).elements.map((e) => e.type_id));
     assert.deepEqual(file.lost, []);
+  });
+});
+
+describe("downgrade of binary files", () => {
+  const model = (name: string) => readFileSync(resolve(root, "test_data/models", name));
+  const i32 = (...values: number[]) => Buffer.from(new Int32Array(values).buffer);
+  const f32 = (...values: number[]) => Buffer.from(new Float32Array(values).buffer);
+  const text = (value: string) => Buffer.concat([i32(value.length), Buffer.from(value)]);
+
+  it("converts animations without losses", () => {
+    const source = model("stck_v2_animated.stck");
+    using file = downgradeStck(source, 1);
+    assert.deepEqual(file.lost, []);
+    const [before, after] = [parseAnimation(source), parseAnimation(file.data)];
+    assert.equal(after.bone_tracks.length, before.bone_tracks.length);
+    for (const [i, track] of after.bone_tracks.entries()) {
+      const keys = before.bone_tracks[i].rotation.keys;
+      assert.deepEqual(track.rotation.keys.slice(0, 4), keys.slice(0, 4));
+      assert.deepEqual(track.rotation.keys.slice(-4), keys.slice(-4));
+    }
+  });
+
+  it("counts frames of actions at the rate of the skeleton", () => {
+    const smd = Buffer.concat([
+      Buffer.from("MOXBDMSA"), i32(9, 0, 1, 0, 0), Buffer.alloc(60),
+      text("a.bon"), text(""), text("tcks_a"),
+      text("run"), f32(0, 60), i32(30), text("run.stck"),
+    ]);
+    using file = downgradeSmd(smd, 8, model("fallen_general/兵殇将军.bon"));
+    assert.deepEqual(file.lost, []);
+    const converted = parseSmd(file.data);
+    assert.equal(converted.version, 8);
+    assert.equal(converted.actions[0].end_frame, 30);
+
+    using alone = downgradeSmd(smd, 8);
+    assert.deepEqual(alone.lost, [{ field: "actions[0].frame_rate", value: "30" }]);
+  });
+
+  it("drops tangents of meshes", () => {
+    const vertices = 2;
+    const mesh = Buffer.concat([text("m"), i32(0, 0, vertices, 0), Buffer.alloc(48 * vertices)]);
+    const header = (version: number) =>
+      Buffer.concat([Buffer.from("MOXBIKSA"), i32(version, 1), Buffer.alloc(92)]);
+    const source = Buffer.concat([header(101), mesh, Buffer.alloc(16 * vertices, 1)]);
+    using file = downgradeSki(source, 9);
+    assert.deepEqual(Buffer.from(file.data), Buffer.concat([header(9), mesh]));
+    assert.deepEqual(file.lost, [{ field: "skin_meshes[0].tangents", value: "2" }]);
   });
 });
 
