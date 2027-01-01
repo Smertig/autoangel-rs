@@ -1,8 +1,7 @@
 //! Changes of objects on a map. Everything else in the file stays as it is, byte for byte.
 
 use super::scene::{
-    AnimatedModel, BlockLayout, DATA_REF_SIZE, SCENE_HEADER_SIZE, read_animated_model, read_effect,
-    read_scene_version, read_sound,
+    AnimatedModel, BlockLayout, DATA_REF_SIZE, SCENE_HEADER_SIZE, read_scene_version,
 };
 use super::{read_u32, read_vec3};
 use crate::model::common::read_count;
@@ -64,26 +63,20 @@ pub async fn replace_animated_models<R: DataReader>(
     let mut placed = Vec::new();
     for index in 0..grid.num_blocks {
         let layout = BlockLayout::read(ecwld, index as u64, version).await?;
-        max_id = max_id.max(max_ref_id(ecwld, layout.waters, layout.effects).await?);
-        let mut offset = layout.effects;
-        for _ in 0..layout.num_effects {
-            max_id = max_id.max(read_u32(ecwld, offset).await?);
-            offset += read_effect(ecwld, offset, version).await?.1;
-        }
+        let tail = layout.read_tail(ecwld, version).await?;
+        max_id = max_id
+            .max(max_ref_id(ecwld, layout.waters.start..layout.grasses.end).await?)
+            .max(max_ref_id(ecwld, tail.critters.start..tail.routes.end).await?)
+            .max(tail.inline_ids().max().unwrap_or(0));
 
-        let models_start = offset;
         let mut block = BlockRecords {
             block: layout.start,
-            range: 0..0,
+            range: tail.model_bytes,
             records: Vec::new(),
             count: 0,
             changed: false,
         };
-        for _ in 0..layout.num_models {
-            let (stored, size) = read_animated_model(ecwld, offset, version).await?;
-            let record = offset as usize..(offset + size) as usize;
-            offset += size;
-            max_id = max_id.max(stored.export_id);
+        for (record, stored) in tail.models {
             match wanted.remove(&stored.export_id) {
                 Some(model) if *model == stored => block.add(&bytes[record]),
                 Some(model) => {
@@ -97,22 +90,11 @@ pub async fn replace_animated_models<R: DataReader>(
                 None => block.changed = true,
             }
         }
-        let models_end = offset;
-
-        let refs_end = offset + (layout.num_critters + layout.num_routes) * DATA_REF_SIZE;
-        max_id = max_id.max(max_ref_id(ecwld, offset, refs_end).await?);
-        offset = refs_end;
-        for _ in 0..layout.num_sounds {
-            max_id = max_id.max(read_u32(ecwld, offset).await?);
-            offset += read_sound(ecwld, offset, version).await?.1;
-        }
-        // Sizes come from counts, so nothing may have been read up to the end yet.
-        if offset > bytes.len() as u64 {
+        if tail.end > bytes.len() as u64 {
             bail!("ecwld: block {index} goes past the end of the file");
         }
-        block.range = models_start as usize..models_end as usize;
         blocks.push(block);
-        extents.push((layout.start, offset));
+        extents.push((layout.start, tail.end));
     }
     check_extents(ecwld, extents).await?;
     if let Some(id) = wanted.keys().min() {
@@ -215,9 +197,9 @@ fn put_at(bytes: &mut [u8], offset: usize, value: u32) {
 }
 
 /// The maximum ID of the references between two offsets, or 0 if there are none.
-async fn max_ref_id<R: DataReader>(ecwld: &DataSource<R>, start: u64, end: u64) -> Result<u32> {
+async fn max_ref_id<R: DataReader>(ecwld: &DataSource<R>, refs: Range<u64>) -> Result<u32> {
     let mut max_id = 0;
-    for reference in (start..end).step_by(DATA_REF_SIZE as usize) {
+    for reference in refs.step_by(DATA_REF_SIZE as usize) {
         max_id = max_id.max(read_u32(ecwld, reference).await?);
     }
     Ok(max_id)

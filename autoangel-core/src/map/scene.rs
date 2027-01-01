@@ -9,6 +9,7 @@ use eyre::{Result, WrapErr, bail, eyre};
 use macro_rules_attribute::apply;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 pub(super) const SCENE_HEADER_SIZE: u64 = 116;
 /// `ECBSDFILEORNAMENT`: 3 × vec3 + 2 bools, padded to 4 bytes.
@@ -203,7 +204,7 @@ impl MapScene {
 
             if shared_version >= 7 {
                 for (id, offset) in
-                    read_new_refs(ecwld, block.waters, block.num_waters, &mut water_ids).await?
+                    read_new_refs(ecwld, block.waters.clone(), &mut water_ids).await?
                 {
                     let water = read_water_ref(ecbsd, offset, &data_files)
                         .await
@@ -213,17 +214,20 @@ impl MapScene {
             }
 
             let mut block_buildings = Vec::new();
-            for j in 0..block.num_buildings {
-                let reference = block.buildings + j * DATA_REF_SIZE;
-                let export_id = read_u32(ecwld, reference).await?;
+            for at in block.buildings.clone().step_by(DATA_REF_SIZE as usize) {
+                let (export_id, offset) = read_data_ref(ecwld, at).await?;
                 let index = match index_by_id.get(&export_id) {
                     Some(&index) => index,
                     None => {
-                        let offset = read_u32(ecwld, reference + 4).await? as u64;
-                        let (building, _) =
-                            read_building(ecbsd, offset, export_id, made_by_editor, shared_version)
-                                .await
-                                .wrap_err_with(|| format!("Building {export_id}"))?;
+                        let (building, _) = read_building(
+                            ecbsd,
+                            offset.into(),
+                            export_id,
+                            made_by_editor,
+                            shared_version,
+                        )
+                        .await
+                        .wrap_err_with(|| format!("Building {export_id}"))?;
                         buildings.push(building);
                         index_by_id.insert(export_id, buildings.len() - 1);
                         buildings.len() - 1
@@ -232,18 +236,14 @@ impl MapScene {
                 block_buildings.push(index);
             }
 
-            for (id, offset) in
-                read_new_refs(ecwld, block.zones, block.num_zones, &mut zone_ids).await?
-            {
+            for (id, offset) in read_new_refs(ecwld, block.zones.clone(), &mut zone_ids).await? {
                 let zone = read_zone(ecbsd, offset, shared_version)
                     .await
                     .wrap_err_with(|| format!("Zone {id}"))?;
                 zones.push(zone);
             }
 
-            for (id, offset) in
-                read_new_refs(ecwld, block.grasses, block.num_grasses, &mut grass_ids).await?
-            {
+            for (id, offset) in read_new_refs(ecwld, block.grasses.clone(), &mut grass_ids).await? {
                 let grass = read_grass_area(ecbsd, offset, shared_version, &data_files)
                     .await
                     .wrap_err_with(|| format!("Grass {id}"))?;
@@ -253,38 +253,18 @@ impl MapScene {
                 grasses.push(grass);
             }
 
-            let mut effect = block.effects;
-            for _ in 0..block.num_effects {
-                let (parsed, size) = read_effect(ecwld, effect, version)
-                    .await
-                    .wrap_err_with(|| format!("Effect at {effect}"))?;
-                effects.push(parsed);
-                effect += size;
-            }
+            let tail = block.read_tail(ecwld, version).await?;
+            effects.extend(tail.effects.into_iter().map(|(_, effect)| effect));
+            animated_models.extend(tail.models.into_iter().map(|(_, model)| model));
 
-            let mut model = effect;
-            for _ in 0..block.num_models {
-                let (parsed, size) = read_animated_model(ecwld, model, version)
-                    .await
-                    .wrap_err_with(|| format!("Animated model at {model}"))?;
-                animated_models.push(parsed);
-                model += size;
-            }
-
-            let critter_refs = model;
-            for (id, offset) in
-                read_new_refs(ecwld, critter_refs, block.num_critters, &mut critter_ids).await?
-            {
+            for (id, offset) in read_new_refs(ecwld, tail.critters, &mut critter_ids).await? {
                 let critter = read_critter_group(ecbsd, offset, shared_version)
                     .await
                     .wrap_err_with(|| format!("Critters {id}"))?;
                 critters.push(critter);
             }
 
-            let route_refs = critter_refs + block.num_critters * DATA_REF_SIZE;
-            for (id, offset) in
-                read_new_refs(ecwld, route_refs, block.num_routes, &mut route_ids).await?
-            {
+            for (id, offset) in read_new_refs(ecwld, tail.routes, &mut route_ids).await? {
                 let route = read_route(ecbsd, offset)
                     .await
                     .wrap_err_with(|| format!("Route {id}"))?;
@@ -292,18 +272,11 @@ impl MapScene {
                 routes.push(route);
             }
 
-            let mut sound = route_refs + block.num_routes * DATA_REF_SIZE;
-            for _ in 0..block.num_sounds {
-                let (parsed, size) = read_sound(ecwld, sound, version)
-                    .await
-                    .wrap_err_with(|| format!("Sound at {sound}"))?;
-                sounds.push(parsed);
-                sound += size;
-            }
+            sounds.extend(tail.sounds.into_iter().map(|(_, sound)| sound));
 
             blocks.push(SceneBlock {
-                row: read_u16(ecwld, block.start).await?,
-                col: read_u16(ecwld, block.start + 2).await?,
+                row: block.row,
+                col: block.col,
                 buildings: block_buildings,
             });
         }
@@ -375,18 +348,18 @@ pub async fn read_buildings<R: DataReader, S: DataReader>(
     let mut buildings = Vec::new();
     for i in 0..read_count(ecwld, 24).await? as u64 {
         let block = BlockLayout::read(ecwld, i, version).await?;
-        for reference in (block.buildings..block.zones).step_by(DATA_REF_SIZE as usize) {
-            let id = read_u32(ecwld, reference).await?;
-            let offset = read_u32(ecwld, reference + 4).await? as u64;
+        for at in block.buildings.step_by(DATA_REF_SIZE as usize) {
+            let (id, offset) = read_data_ref(ecwld, at).await?;
             if let Some(old) = offsets.insert(id, offset) {
                 if offset != old {
                     bail!("Building {id} has conflicting offsets");
                 }
                 continue;
             }
-            let (building, _) = read_building(ecbsd, offset, id, made_by_editor, shared_version)
-                .await
-                .wrap_err_with(|| format!("Building {id}"))?;
+            let (building, _) =
+                read_building(ecbsd, offset.into(), id, made_by_editor, shared_version)
+                    .await
+                    .wrap_err_with(|| format!("Building {id}"))?;
             buildings.push(building);
         }
     }
@@ -397,22 +370,20 @@ pub async fn read_buildings<R: DataReader, S: DataReader>(
 /// follow each other, and only reading them tells where the next ones start.
 pub(super) struct BlockLayout {
     pub start: u64,
+    pub row: u16,
+    pub col: u16,
     pub num_trees: u64,
-    pub num_waters: u64,
-    pub num_grasses: u64,
-    pub num_buildings: u64,
-    pub num_zones: u64,
-    pub num_effects: u64,
+    num_effects: u64,
     pub num_models: u64,
-    pub num_critters: u64,
-    pub num_routes: u64,
-    pub num_sounds: u64,
+    num_critters: u64,
+    num_routes: u64,
+    num_sounds: u64,
     pub trees: u64,
-    pub waters: u64,
-    pub buildings: u64,
-    pub zones: u64,
-    pub grasses: u64,
-    pub effects: u64,
+    pub waters: Range<u64>,
+    pub buildings: Range<u64>,
+    pub zones: Range<u64>,
+    pub grasses: Range<u64>,
+    effects: u64,
 }
 
 impl BlockLayout {
@@ -440,25 +411,93 @@ impl BlockLayout {
         let buildings = waters + num_waters * DATA_REF_SIZE;
         let zones = buildings + num_buildings * DATA_REF_SIZE;
         let grasses = zones + num_zones * DATA_REF_SIZE;
+        let effects = grasses + num_grasses * DATA_REF_SIZE;
         Ok(Self {
             start,
+            row: read_u16(ecwld, start).await?,
+            col: read_u16(ecwld, start + 2).await?,
             num_trees,
-            num_waters,
-            num_grasses,
-            num_buildings,
-            num_zones,
             num_effects: count(24).await?,
             num_models: count(28).await?,
             num_critters: count(32).await?,
             num_routes: if version < 7 { 0 } else { count(36).await? },
             num_sounds: if version < 9 { 0 } else { count(40).await? },
             trees,
-            waters,
-            buildings,
-            zones,
-            grasses,
-            effects: grasses + num_grasses * DATA_REF_SIZE,
+            waters: waters..buildings,
+            buildings: buildings..zones,
+            zones: zones..grasses,
+            grasses: grasses..effects,
+            effects,
         })
+    }
+
+    /// Decode the inline objects and locate the references between them.
+    pub async fn read_tail<R: DataReader>(
+        &self,
+        ecwld: &DataSource<R>,
+        version: u32,
+    ) -> Result<BlockTail> {
+        let mut at = self.effects;
+        let mut effects = Vec::new();
+        for _ in 0..self.num_effects {
+            let (effect, size) = read_effect(ecwld, at, version)
+                .await
+                .wrap_err_with(|| format!("Effect at {at}"))?;
+            effects.push((read_u32(ecwld, at).await?, effect));
+            at += size;
+        }
+
+        let models_start = at;
+        let mut models = Vec::new();
+        for _ in 0..self.num_models {
+            let (model, size) = read_animated_model(ecwld, at, version)
+                .await
+                .wrap_err_with(|| format!("Animated model at {at}"))?;
+            models.push((at as usize..(at + size) as usize, model));
+            at += size;
+        }
+
+        let model_bytes = models_start as usize..at as usize;
+        let critters = at..at + self.num_critters * DATA_REF_SIZE;
+        let routes = critters.end..critters.end + self.num_routes * DATA_REF_SIZE;
+        at = routes.end;
+        let mut sounds = Vec::new();
+        for _ in 0..self.num_sounds {
+            let (sound, size) = read_sound(ecwld, at, version)
+                .await
+                .wrap_err_with(|| format!("Sound at {at}"))?;
+            sounds.push((read_u32(ecwld, at).await?, sound));
+            at += size;
+        }
+        Ok(BlockTail {
+            effects,
+            models,
+            model_bytes,
+            critters,
+            routes,
+            sounds,
+            end: at,
+        })
+    }
+}
+
+pub(super) struct BlockTail {
+    pub effects: Vec<(u32, Effect)>,
+    pub models: Vec<(Range<usize>, AnimatedModel)>,
+    pub model_bytes: Range<usize>,
+    pub critters: Range<u64>,
+    pub routes: Range<u64>,
+    pub sounds: Vec<(u32, Sound)>,
+    pub end: u64,
+}
+
+impl BlockTail {
+    pub fn inline_ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.effects
+            .iter()
+            .map(|(id, _)| *id)
+            .chain(self.models.iter().map(|(_, model)| model.export_id))
+            .chain(self.sounds.iter().map(|(id, _)| *id))
     }
 }
 
@@ -466,20 +505,26 @@ fn tree_size(version: u32) -> u64 {
     if version < 5 { 12 } else { 16 }
 }
 
-/// Read `count` references to objects in the `.ecbsd`: several blocks may refer to the same
-/// one. Returns export IDs and offsets of those that are not in `seen` yet.
+/// Read an export ID and its offset in the shared file.
+pub(super) async fn read_data_ref<R: DataReader>(
+    ecwld: &DataSource<R>,
+    at: u64,
+) -> Result<(u32, u32)> {
+    let fields = ecwld.get_at(at, DATA_REF_SIZE)?.as_le::<u64>().await?;
+    Ok((fields as u32, (fields >> 32) as u32))
+}
+
+/// Several blocks may refer to a shared object. Return each one once.
 async fn read_new_refs<R: DataReader>(
     ecwld: &DataSource<R>,
-    offset: u64,
-    count: u64,
+    range: Range<u64>,
     seen: &mut HashSet<u32>,
 ) -> Result<Vec<(u32, u64)>> {
     let mut refs = Vec::new();
-    for i in 0..count {
-        let reference = offset + i * DATA_REF_SIZE;
-        let id = read_u32(ecwld, reference).await?;
+    for at in range.step_by(DATA_REF_SIZE as usize) {
+        let (id, offset) = read_data_ref(ecwld, at).await?;
         if seen.insert(id) {
-            refs.push((id, read_u32(ecwld, reference + 4).await? as u64));
+            refs.push((id, offset.into()));
         }
     }
     Ok(refs)
@@ -600,7 +645,7 @@ pub(super) async fn read_building<R: DataReader>(
 }
 
 /// Read an effect. Returns it and its size in the file.
-pub(super) async fn read_effect<R: DataReader>(
+async fn read_effect<R: DataReader>(
     ecwld: &DataSource<R>,
     offset: u64,
     version: u32,
@@ -636,7 +681,7 @@ pub(super) async fn read_effect<R: DataReader>(
 }
 
 /// Read an animated model. Returns it and its size in the file.
-pub(super) async fn read_animated_model<R: DataReader>(
+async fn read_animated_model<R: DataReader>(
     ecwld: &DataSource<R>,
     offset: u64,
     version: u32,
@@ -662,7 +707,7 @@ pub(super) async fn read_animated_model<R: DataReader>(
 }
 
 /// Read a sound. Returns it and its size in the file.
-pub(super) async fn read_sound<R: DataReader>(
+async fn read_sound<R: DataReader>(
     ecwld: &DataSource<R>,
     offset: u64,
     version: u32,
