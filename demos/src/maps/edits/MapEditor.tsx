@@ -13,6 +13,8 @@ import { ModelPicker } from './ModelPicker';
 import { placeAt, SurfaceDrag } from './placing';
 import { countChanges, createModel, currentModels, modelName, newId, type MapHistory } from './types';
 import type { MapEditsApi } from './useMapEdits';
+import { usePreview } from './usePreview';
+import { useSurfaceDrag } from './useSurfaceDrag';
 import styles from './edits.module.css';
 
 export interface MapEditorHandle {
@@ -51,8 +53,7 @@ export function MapEditor({
   /** Path of the model that the next click adds. */
   const [placing, setPlacing] = useState<string | null>(null);
   /** The selected model while it is being changed. */
-  const [preview, setPreview] = useState<AnimatedModel | null>(null);
-  const previewRef = useRef(preview);
+  const { preview, show, startSaving } = usePreview<AnimatedModel>();
   const [saving, setSaving] = useState(false);
   /** Aborted when the editor is closed. */
   const closedRef = useRef<AbortSignal>(AbortSignal.abort());
@@ -72,21 +73,11 @@ export function MapEditor({
     return () => closing.abort();
   }, []);
 
-  function show(model: AnimatedModel | null) {
-    previewRef.current = model;
-    setPreview(model);
-  }
-
-  /** Stop showing `preview`, unless the user is already changing something further. */
-  function endPreview(preview: AnimatedModel | null) {
-    if (previewRef.current === preview) show(null);
-  }
-
   /** `edit` gets the model as it is after the steps before this one. */
   async function change(title: string, id: number, edit: (model: AnimatedModel) => AnimatedModel | null) {
-    const shownNow = previewRef.current;
+    const stop = startSaving();
     await save(title, id, edit);
-    endPreview(shownNow);
+    stop();
   }
 
   function save(title: string, id: number, edit: (model: AnimatedModel) => AnimatedModel | null) {
@@ -130,51 +121,15 @@ export function MapEditor({
     },
   }));
 
-  const grab = (e: PointerEvent) => {
-    if (e.button !== 0 || !e.isPrimary || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (!selected || placing !== null || world.pickModel(e.clientX, e.clientY) !== selected.export_id) return;
-    // The camera stays where it is.
-    e.stopPropagation();
-    world.camera.interrupt();
-    const container = containerRef.current!;
-    const drag = new SurfaceDrag(world, flipZ(selected.pos), e.clientX, e.clientY);
-    let dragging = false;
-    const listeners = new AbortController();
-    const options = { signal: AbortSignal.any([listeners.signal, closedRef.current]) };
-    container.setPointerCapture(e.pointerId);
-    container.addEventListener('pointermove', (move) => {
-      if (move.pointerId !== e.pointerId) return;
-      dragging ||= Math.hypot(move.clientX - e.clientX, move.clientY - e.clientY) > clickDistance;
-      if (!dragging) return;
-      const at = drag.move(move.clientX, move.clientY);
-      show(at && { ...selected, pos: flipZ(at) });
-    }, options);
-    const drop = async () => {
-      const at = await drag.drop();
-      if (at) await save(`Moved ${modelName(selected)}`, selected.export_id, (model) => ({ ...model, pos: flipZ(at) }));
+  useSurfaceDrag({ world, containerRef, clickDistance, onError }, (e) => {
+    if (!selected || placing !== null || world.pickModel(e.clientX, e.clientY) !== selected.export_id) return null;
+    return {
+      drag: new SurfaceDrag(world, flipZ(selected.pos), e.clientX, e.clientY),
+      show: (at) => show(at && { ...selected, pos: flipZ(at) }),
+      save: (at) => save(`Moved ${modelName(selected)}`, selected.export_id, (model) => ({ ...model, pos: flipZ(at) })),
+      startSaving,
     };
-    container.addEventListener('pointerup', (up) => {
-      if (up.pointerId !== e.pointerId) return;
-      listeners.abort();
-      const dropped = previewRef.current;
-      drop().catch((error) => onError(String(error))).finally(() => endPreview(dropped));
-    }, options);
-    // Without `pointerup` before it, the browser has taken the pointer away.
-    container.addEventListener('lostpointercapture', (lost) => {
-      if (lost.pointerId !== e.pointerId) return;
-      listeners.abort();
-      show(null);
-    }, options);
-  };
-  const grabRef = useRef(grab);
-  grabRef.current = grab;
-  useEffect(() => {
-    const container = containerRef.current!;
-    const down = (e: PointerEvent) => grabRef.current(e);
-    // Before the canvas, where the camera starts to move.
-    container.addEventListener('pointerdown', down, true);
-    return () => container.removeEventListener('pointerdown', down, true);
-  }, [containerRef]);
+  });
 
   useEffect(() => {
     const container = containerRef.current!;
