@@ -1,4 +1,4 @@
-import { copyFileSync, truncateSync, utimesSync } from 'fs';
+import { copyFileSync, readFileSync, truncateSync, utimesSync } from 'fs';
 import { join } from 'path';
 import { expect, test, type Page } from '@playwright/test';
 import { FONT_CSS, SHOT, callTool, gotoPath } from './helpers';
@@ -516,6 +516,49 @@ test('agent adds and moves a model once allowed', async ({ page }) => {
   expect(await callTool(page, 'undo_change')).toEqual({ undone: 'Move it' });
   await page.getByRole('button', { name: 'Original', exact: true }).click();
   expect((await callTool(page, 'list_maps')).openMap.edits)
-    .toEqual({ editing: false, changesAllowed: true, changedModels: 1, lastStep: { title: 'Put a guard', byAgent: true } });
+    .toEqual({ editing: false, changesAllowed: true, changedModels: 1, changedBuildings: 0, lastStep: { title: 'Put a guard', byAgent: true } });
   expect((await callTool(page, 'find_models')).models).toHaveLength(1);
+});
+
+test('agent adds and moves buildings, and the patch has them', async ({ page }) => {
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
+  await page.route('**/webmcp-local-relay@*/**', (route) => route.fulfill({
+    body: '<html><head></head></html>', contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': '*' },
+  }));
+  await page.goto(gotoPath('/maps/') + '#map=hill&eye=20,75,40&target=20,57,20');
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Agent', exact: true }).click();
+  await page.getByRole('button', { name: 'Allow access' }).click();
+  await page.getByLabel('Let agents change files').check();
+  await page.keyboard.press('Escape');
+
+  const { files: [path] } = await callTool(page, 'find_building_files', { query: 'valley' });
+  const { height } = await callTool(page, 'get_ground_height', { x: 30, z: 30 });
+  const { buildings: [hut, tower] } = await callTool(page, 'change_buildings', { title: 'Build a hut', changes: [
+    { action: 'add', path, x: 30, z: 30, turn: 90 },
+    { action: 'change', id: 2, x: 40, z: -70 },
+  ] });
+  expect(hut).toMatchObject({ id: -1, path, position: [30, expect.closeTo(height, 1), 30], turn: 90 });
+  expect(tower).toMatchObject({ id: 2, position: [40, expect.any(Number), -70] });
+  // They are drawn where the tool says.
+  const bounds = async (id: number) => (await callTool(page, 'find_buildings', { query: String(id) })).buildings[0].bounds;
+  await expect.poll(() => bounds(-1)).toEqual(hut.bounds);
+  await expect.poll(() => bounds(2)).toEqual(tower.bounds);
+  await callTool(page, 'show_building', { id: -1 });
+  await expect(page.getByTestId('map-selection')).toContainText('hut.bmd');
+
+  const [file] = await Promise.all([
+    page.waitForEvent('download'), page.getByRole('button', { name: 'Download hill.patch' }).click(),
+  ]);
+  const patch = readFileSync(await file.path(), 'latin1');
+  for (const changed of ['maps/hill/hill.ecwld', 'maps/hill/hill.ecbsd', 'litmodels/hill/hut_1.bmd', 'litmodels/hill/tower.bmd']) {
+    expect(patch).toContain(`diff --git a/${changed} b/${changed}`);
+  }
+
+  // The original map has them in their old places; in the fixture, the model is not where the map says.
+  await page.getByRole('button', { name: 'Original', exact: true }).click();
+  await expect(page.getByTestId('map-selection')).toBeHidden();
+  await expect.poll(async () => (await bounds(2))?.min[2] ?? NaN).toBeCloseTo(145.7, 0);
+  expect((await callTool(page, 'undo_change'))).toEqual({ undone: 'Build a hut' });
 });

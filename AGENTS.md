@@ -117,7 +117,7 @@ To join a share session, open the demo on `https://smertig.github.io` (the relay
 
 ### Edits on the maps (demos)
 
-`demos/src/maps/edits/` keeps the edits of each `.ecwld` in IndexedDB as steps that hold whole animated models after the change; new models have negative `export_id`s until the library gives them real ones on download. `MapWorld.setModels` shows the result and keeps the models that stay playing. Models are in the game's coordinates, while `MapWorld` takes and returns points of the scene, whose Z has the opposite sign (`flipZ`). The steps, their list and the Edit button in `demos/src/shared/edits/` are shared with the PCK viewer.
+`demos/src/maps/edits/` keeps the edits of each `.ecwld` in IndexedDB as steps that hold whole animated models and buildings after the change; new ones have negative IDs until the library gives them real ones on download. `MapWorld.setModels` and `setBuildings` show the result; models that stay go on playing, and only blocks with changed buildings load again. The pose of a building is also in its `.bmd`, so `write.ts` makes a patch of the map's files and of `litmodels`, and copies models that several buildings share. Models are in the game's coordinates, while `MapWorld` takes and returns points of the scene, whose Z has the opposite sign (`flipZ`). The steps, their list and the Edit button in `demos/src/shared/edits/` are shared with the PCK viewer.
 
 ### WebMCP tools for agents (demos)
 

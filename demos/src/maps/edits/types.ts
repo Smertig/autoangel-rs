@@ -2,7 +2,7 @@ import type { AnimatedModel } from 'autoangel';
 import type { History, Step } from '@shared/edits/history';
 import { basename, normalizePath } from '@shared/util/path';
 import { flipZ } from '../location';
-import type { Vec3 } from '../worker-protocol';
+import type { BuildingInfo, BuildingPose, EditedBuilding, Vec3 } from '../worker-protocol';
 
 export interface ModelChange {
   /** `export_id` of the model; negative for models that the map did not have. */
@@ -11,8 +11,16 @@ export interface ModelChange {
   model: AnimatedModel | null;
 }
 
+export interface BuildingChange {
+  /** The same for a building. */
+  id: number;
+  building: EditedBuilding | null;
+}
+
 export interface MapStep extends Step {
+  /** Of animated models. */
   changes: ModelChange[];
+  buildings?: BuildingChange[];
 }
 
 export type MapHistory = History<MapStep>;
@@ -32,16 +40,47 @@ export function currentModels(
   return [...models.values()];
 }
 
+/** What the steps in effect do to buildings: as they are after them, or null if deleted. */
+export function buildingChanges({ steps, position }: MapHistory): Map<number, EditedBuilding | null> {
+  const changed = new Map<number, EditedBuilding | null>();
+  for (const { id, building } of steps.slice(0, position).flatMap((step) => step.buildings ?? [])) {
+    if (building === null && id < 0) changed.delete(id);
+    else changed.set(id, building);
+  }
+  return changed;
+}
+
+/** Buildings of the map with the steps in effect. Those that did not change are the same objects. */
+export function currentBuildings(original: readonly BuildingInfo[], history: MapHistory): readonly BuildingInfo[] {
+  const changed = buildingChanges(history);
+  if (changed.size === 0) return original;
+  const edit = (info: Pick<BuildingInfo, 'id' | 'path'>, edited: EditedBuilding): BuildingInfo =>
+    ({ ...info, pos: flipZ(edited.pos), reflect: edited.reflect, refract: edited.refract, edited });
+  const kept = original.flatMap((info) => {
+    const edited = changed.get(info.id);
+    if (edited === undefined) return [info];
+    return edited ? [edit(info, edited)] : [];
+  });
+  const added = [...changed].flatMap(([id, edited]) => (id < 0 && edited ? [edit({ id, path: edited.file }, edited)] : []));
+  return [...kept, ...added];
+}
+
 /** Number of models that are added, changed or deleted by the steps in effect. */
-export function countChanges({ steps, position }: MapHistory): number {
+export function countModelChanges({ steps, position }: MapHistory): number {
   const changed = new Map<number, AnimatedModel | null>();
   for (const { id, model } of steps.slice(0, position).flatMap((step) => step.changes)) changed.set(id, model);
   return [...changed].filter(([id, model]) => id >= 0 || model !== null).length;
 }
 
-/** For a model to add after the steps in effect. */
-export function newModelId({ steps, position }: MapHistory): number {
-  return Math.min(0, ...steps.slice(0, position).flatMap((step) => step.changes.map(({ id }) => id))) - 1;
+/** The same for models and buildings. */
+export function countChanges(history: MapHistory): number {
+  return countModelChanges(history) + buildingChanges(history).size;
+}
+
+/** For a model or a building to add after the steps in effect. */
+export function newId({ steps, position }: MapHistory): number {
+  const ids = steps.slice(0, position).flatMap(({ changes, buildings = [] }) => [...changes, ...buildings].map(({ id }) => id));
+  return Math.min(0, ...ids) - 1;
 }
 
 /** As the library takes them: it chooses IDs of new models itself. */
@@ -70,14 +109,14 @@ export function createModel(id: number, path: string, action: string, at: Vec3, 
 }
 
 /** Where a model looks, in whole degrees clockwise from north, seen from above. */
-export function heading({ dir, up }: AnimatedModel): number {
+export function heading({ dir, up }: Omit<BuildingPose, 'pos'>): number {
   // A model that looks straight up or down still turns.
   const [x, , z] = Math.hypot(dir[0], dir[2]) > 1e-3 ? dir : up;
   return (Math.round((Math.atan2(x, z) * 180) / Math.PI) + 360) % 360;
 }
 
 /** Turn a model around the vertical axis. */
-export function turnTo(model: AnimatedModel, degrees: number): AnimatedModel {
+export function turnTo<T extends Omit<BuildingPose, 'pos'>>(model: T, degrees: number): T {
   const angle = ((degrees - heading(model)) * Math.PI) / 180;
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
   const turn = ([x, y, z]: Vec3): Vec3 => [x * cos + z * sin, y, z * cos - x * sin];

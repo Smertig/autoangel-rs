@@ -18,7 +18,7 @@ import { groupModels } from './model-kinds';
 import { Models } from './models';
 import { heightRange, PALETTES, type Theme } from './relief';
 import { GroundMaterials } from './ground-materials';
-import { flipZ } from './location';
+import { buildingPath, flipZ } from './location';
 import { createTerrainMaterial, setTerrainTheme } from './terrain-material';
 import { Sky } from './sky';
 import { TextureLoader } from './texture-loader';
@@ -106,7 +106,8 @@ interface TerrainMesh {
 interface BuildingBlock {
   meshes: ThreeModule.Mesh[];
   textures: string[];
-  ids: number[];
+  /** Bounds of its buildings. */
+  boxes: Map<number, ThreeModule.Box3>;
 }
 
 /** The point to look at first: the building nearest to the middle of the densest quarter. */
@@ -150,7 +151,9 @@ export class MapWorld {
   private readonly start: CameraView;
   private started = false;
   private readonly terrain: BlockStreamer<TerrainMesh>;
-  private readonly buildingsById: Map<number, BuildingInfo>;
+  private buildingsById: Map<number, BuildingInfo>;
+  /** The buildings by the number of their block. */
+  private buildingsByBlock: Map<number, BuildingInfo[]>;
   private readonly boxes = new Map<number, ThreeModule.Box3>();
   private readonly buildingMeshes = new Set<ThreeModule.Object3D>();
   private buildings: BlockStreamer<BuildingBlock> | null = null;
@@ -178,6 +181,7 @@ export class MapWorld {
     const { container, map, source, theme } = options;
     this.placedModels = map.models;
     this.buildingsById = new Map(map.buildings.map((b) => [b.id, b]));
+    this.buildingsByBlock = this.groupByBlock(map.buildings);
 
     const v = getViewer(container, { stencil: true });
     this.viewer = v;
@@ -368,31 +372,20 @@ export class MapWorld {
       kinds: groupModels(this.placedModels), wasm, pkg,
       onChange: () => v.requestRender(),
     });
-    const byBlock = new Map<number, BuildingInfo[]>();
-    const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(value)));
-    for (const building of map.buildings) {
-      const row = clamp((building.pos[2] + map.length / 2) / map.blockSize, map.blockRows);
-      const col = clamp((building.pos[0] + map.width / 2) / map.blockSize, map.blockCols);
-      const key = row * map.blockCols + col;
-      const block = byBlock.get(key);
-      if (block) block.push(building);
-      else byBlock.set(key, [building]);
-    }
-
     this.buildings = new BlockStreamer<BuildingBlock>({
       grid: { rows: map.blockRows, cols: map.blockCols, blockSize: map.blockSize },
       radius: OBJECT_RADIUS,
       concurrency: 4,
       load: async (row, col) => {
-        const infos = byBlock.get(row * map.blockCols + col) ?? [];
-        if (infos.length === 0) return { meshes: [], textures: [], ids: [] };
+        const infos = this.buildingsByBlock.get(row * map.blockCols + col) ?? [];
+        if (infos.length === 0) return { meshes: [], textures: [], boxes: new Map() };
         const models = await Promise.all(
-          infos.map(async ({ id, path }) => ({ id, data: await pkg.read(`litmodels/${name}/${path}`) })),
+          infos.map(async (info) => ({ id: info.id, data: await pkg.read(buildingPath(name, info)), pose: info.edited })),
         );
         const missing = models.filter((m) => m.data === null).length;
         if (missing > 0) console.warn(`[maps] ${missing} of ${models.length} building models are missing`);
         const merged = await source.mergeBuildings(
-          models.filter((m): m is BuildingModel => m.data !== null),
+          models.filter((m): m is typeof m & BuildingModel => m.data !== null),
         );
         for (const error of merged.errors) console.warn('[maps] Building failed:', error);
         return this.createBuildingBlock(merged, materials);
@@ -402,6 +395,7 @@ export class MapWorld {
           this.scene.add(mesh);
           this.buildingMeshes.add(mesh);
         }
+        block.boxes.forEach((box, id) => this.boxes.set(id, box));
         v.requestRender();
       },
       dispose: (block) => {
@@ -411,7 +405,8 @@ export class MapWorld {
           mesh.geometry.dispose();
         }
         block.textures.forEach((path) => materials.release(path));
-        block.ids.forEach((id) => this.boxes.delete(id));
+        // A moved building may already be in another block.
+        block.boxes.forEach((box, id) => { if (this.boxes.get(id) === box) this.boxes.delete(id); });
         v.requestRender();
       },
       onError: (e) => { console.warn('[maps] Buildings of a block failed:', e); v.requestRender(); },
@@ -464,6 +459,36 @@ export class MapWorld {
     }
     const size = box.getSize(new this.THREE.Vector3()).length();
     this.camera.flyTo(this.camera.viewOf(box.getCenter(new this.THREE.Vector3()).toArray(), Math.max(12, size * 1.5)));
+  }
+
+  /** Show other buildings instead of those of the map. Only blocks where something differs load again. */
+  setBuildings(buildings: readonly BuildingInfo[]): void {
+    if (this.disposed) return;
+    const before = this.buildingsByBlock;
+    this.buildingsById = new Map(buildings.map((b) => [b.id, b]));
+    this.buildingsByBlock = this.groupByBlock(buildings);
+    const { blockCols } = this.options.map;
+    for (const key of new Set([...before.keys(), ...this.buildingsByBlock.keys()])) {
+      const [old, now] = [before.get(key) ?? [], this.buildingsByBlock.get(key) ?? []];
+      const same = old.length === now.length && old.every((b, i) => b.id === now[i].id && b.edited === now[i].edited);
+      if (!same) this.buildings?.refresh(Math.floor(key / blockCols), key % blockCols);
+    }
+    this.viewer.requestRender();
+  }
+
+  private groupByBlock(buildings: readonly BuildingInfo[]): Map<number, BuildingInfo[]> {
+    const { map } = this.options;
+    const byBlock = new Map<number, BuildingInfo[]>();
+    const clamp = (value: number, count: number) => Math.min(count - 1, Math.max(0, Math.floor(value)));
+    for (const building of buildings) {
+      const row = clamp((building.pos[2] + map.length / 2) / map.blockSize, map.blockRows);
+      const col = clamp((building.pos[0] + map.width / 2) / map.blockSize, map.blockCols);
+      const key = row * map.blockCols + col;
+      const block = byBlock.get(key);
+      if (block) block.push(building);
+      else byBlock.set(key, [building]);
+    }
+    return byBlock;
   }
 
   /** Show other animated models instead of those of the map. */
@@ -756,13 +781,11 @@ export class MapWorld {
       mesh.userData.owners = part.owners;
       return mesh;
     });
-    for (const { id, min, max } of merged.boxes) {
-      this.boxes.set(id, new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)));
-    }
     return {
       meshes,
       textures: merged.parts.map((part) => part.texture),
-      ids: merged.boxes.map((box) => box.id),
+      boxes: new Map(merged.boxes.map(({ id, min, max }) =>
+        [id, new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max))])),
     };
   }
 }

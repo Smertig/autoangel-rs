@@ -1,21 +1,24 @@
-import type { AnimatedModel } from 'autoangel';
+import type { AnimatedModel, BmdModel } from 'autoangel';
 import { CHANGE_TIMEOUT_MS, checkAllowed, createUndoTool, describeLastStep, toStepTitle } from '@shared/agent/changes';
 import type { AgentTool } from '@shared/agent/connect';
 import { captureWhenLoaded } from '@shared/agent/screenshot';
 import { addStep } from '@shared/edits/history';
 import { normalizePath } from '@shared/util/path';
+import { measure, planBuildingChanges, type AgentBuildingChange } from './edits/agentBuildings';
 import { planModelChanges, type AgentModelChange } from './edits/agentChanges';
 import { searchModels } from './edits/ModelPicker';
-import { countChanges, heading, type MapStep } from './edits/types';
+import { buildingChanges, countModelChanges, heading, type MapHistory, type MapStep } from './edits/types';
 import type { MapEditsApi } from './edits/useMapEdits';
+import type { MapToWrite } from './edits/write';
 import { buildingPath, flipZ } from './location';
 import type { CameraView } from './map-camera';
 import { playedAction } from './model-actions';
-import type { BuildingInfo, Vec3 } from './worker-protocol';
+import type { BuildingInfo, EditedBuilding, Vec3 } from './worker-protocol';
 
 /** The map shown in the page, once its ground is there. */
 export interface ShownMap {
-  buildings: BuildingInfo[];
+  /** As they are shown. */
+  buildings: readonly BuildingInfo[];
   selectedId: number | null;
   getView(): CameraView;
   setView(view: CameraView): void;
@@ -33,11 +36,16 @@ export interface ShownMap {
   /** Null when the map cannot be edited or its edits are still loading. */
   edits: {
     api: Pick<MapEditsApi, 'editing' | 'history' | 'change'>;
-    original: readonly AnimatedModel[];
+    original: Pick<MapToWrite, 'name' | 'models' | 'buildings'>;
     /** Empty until the archives have loaded. */
     modelFiles: readonly string[];
     /** Names of the actions of an `.ecm` file. */
     readActions: (path: string) => Promise<string[]>;
+    /** The same for buildings. */
+    buildingFiles: readonly string[];
+    readBuilding: (path: string) => Promise<BmdModel>;
+    /** Fails if the map cannot be written with these edits. */
+    check: (history: MapHistory) => Promise<void>;
   } | null;
   /** Whether the surroundings of the camera are loading, or it still moves. */
   isBusy(): boolean;
@@ -136,8 +144,8 @@ const describeModel = (model: AnimatedModel) => ({
 
 /** What an agent can do with the maps. */
 export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
-  const describe = ({ id, path, pos }: BuildingInfo) =>
-    ({ id, path: buildingPath(page.getOpenMap()!, path), position: gamePoint(pos) });
+  const describe = (building: BuildingInfo) =>
+    ({ id: building.id, path: buildingPath(page.getOpenMap()!, building), position: gamePoint(building.pos) });
 
   /** Gives the shown map while it stays the one that was open when a tool was called. */
   function followMap(): () => ShownMap | null {
@@ -167,8 +175,8 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
       name: 'list_maps',
       description: 'List the maps of the Perfect World client open in this tab, and what the tab shows now: '
         + 'the map, the camera and what is selected. Coordinates are in meters as in the game: [x, y, z], y is up. '
-        + 'While edits.editing is false, the page and the other tools show the original map; change_models switches '
-        + 'to editing by itself.',
+        + 'While edits.editing is false, the page and the other tools show the original map; change_models and '
+        + 'change_buildings switch to editing by themselves.',
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       execute() {
         const name = page.getOpenMap();
@@ -188,7 +196,8 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
               edits: {
                 editing: edits.api.editing,
                 changesAllowed: page.mayEdit(),
-                changedModels: countChanges(edits.api.history),
+                changedModels: countModelChanges(edits.api.history),
+                changedBuildings: buildingChanges(edits.api.history).size,
                 lastStep: describeLastStep(edits.api.history),
               },
             }),
@@ -338,33 +347,72 @@ function createEditTools(
     return { ...edits, getGroundHeight, getMap };
   }
 
-  return [
-    {
-      name: 'find_model_files',
-      description: 'Find .ecm files of animated models in the client, which change_models can add to a map, by '
-        + 'case-insensitive parts of the path. Most names are in Chinese.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          query: { type: 'string', description: 'Parts of the path in any order, separated by spaces, e.g. "骑宠 狮子"' },
-          offset: { type: 'integer', minimum: 0, description: 'Number of files to skip, to read on when hasMore is true' },
-          limit: { type: 'integer', minimum: 1, description: `Maximum number of files, ${DEFAULT_LIMIT} by default` },
-        },
-        required: ['query'],
+  type Edits = Awaited<ReturnType<typeof waitForEdits>>;
+
+  const findFiles = (
+    name: string, description: string, example: string, archive: string, getFiles: (edits: Edits) => readonly string[],
+  ): AgentTool => ({
+    name,
+    description,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: `Parts of the path in any order, separated by spaces, e.g. "${example}"` },
+        offset: { type: 'integer', minimum: 0, description: 'Number of files to skip, to read on when hasMore is true' },
+        limit: { type: 'integer', minimum: 1, description: `Maximum number of files, ${DEFAULT_LIMIT} by default` },
       },
-      annotations: { readOnlyHint: true, untrustedContentHint: true },
-      async execute(input) {
-        const { query, offset = 0, limit = DEFAULT_LIMIT } = input as { query: string; offset?: number; limit?: number };
-        const { modelFiles } = await waitForEdits();
-        if (modelFiles.length === 0) throw new Error('models.pck of the client is missing or still loading.');
-        const found = searchModels(modelFiles, query);
-        return { files: found.slice(offset, offset + limit), hasMore: found.length > offset + limit };
-      },
+      required: ['query'],
     },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    async execute(input) {
+      const { query, offset = 0, limit = DEFAULT_LIMIT } = input as { query: string; offset?: number; limit?: number };
+      const files = getFiles(await waitForEdits());
+      if (files.length === 0) throw new Error(`${archive} of the client is missing or still loading.`);
+      const found = searchModels(files, query);
+      return { files: found.slice(offset, offset + limit), hasMore: found.length > offset + limit };
+    },
+  });
+
+  /** Adds a step with what `plan` returns to the edits of the open map, if the user allows it. */
+  async function addAgentStep(
+    title: string, plan: (history: MapHistory, edits: Edits) => Promise<Pick<MapStep, 'changes' | 'buildings'>>,
+  ): Promise<Edits> {
+    checkAllowed(mayEdit());
+    const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
+    const edits = await waitForEdits();
+    await edits.api.change(async (history) => {
+      const planned = await plan(history, edits);
+      const next = addStep(history, { at: Date.now(), title: toStepTitle(title), ...planned, byAgent: true });
+      if (planned.buildings) await edits.check(next);
+      // All of this took time, in which the user may have taken the permission back or left the map.
+      checkAllowed(mayEdit());
+      if (edits.getMap()?.edits?.original.models !== edits.original.models) {
+        throw new Error('The map was closed before the change was made.');
+      }
+      signal.throwIfAborted();
+      return next;
+    });
+    return edits;
+  }
+
+  return [
+    findFiles(
+      'find_model_files',
+      'Find .ecm files of animated models in the client, which change_models can add to a map, by '
+        + 'case-insensitive parts of the path. Most names are in Chinese.',
+      '骑宠 狮子', 'models.pck', ({ modelFiles }) => modelFiles,
+    ),
+    findFiles(
+      'find_building_files',
+      'Find .bmd files of buildings of all maps of the client, which change_buildings can add to the open map, by '
+        + 'case-insensitive parts of the path. The folder is the name of the map that a building is from. Most names '
+        + 'are only numbers.',
+      'a33 litmodel_54', 'litmodels.pck', ({ buildingFiles }) => buildingFiles,
+    ),
     {
       name: 'change_models',
       description: 'Add, change or delete animated models of the open map, all as one step of the edit history, or '
-        + 'none of them if any change is not possible. Buildings and trees cannot be changed. The files on the disk '
+        + 'none of them if any change is not possible. Buildings are changed by change_buildings. The files on the disk '
         + 'stay as they are: the user downloads the changed map. Undone steps, which the user could redo, are dropped. '
         + 'Returns the added and changed models, with IDs of the added ones, the animations they have and the one '
         + 'they play, null if they stand still.',
@@ -408,17 +456,10 @@ function createEditTools(
       annotations: { untrustedContentHint: true },
       async execute(input) {
         const { title, changes } = input as unknown as { title: string; changes: AgentModelChange[] };
-        checkAllowed(mayEdit());
-        const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
-        const { api, original, modelFiles, readActions, getGroundHeight, getMap } = await waitForEdits();
         let planned: MapStep['changes'] = [];
-        await api.change(async (history) => {
-          planned = await planModelChanges(changes, history, { original, modelFiles, readActions, getGroundHeight });
-          // All of this took time, in which the user may have taken the permission back or left the map.
-          checkAllowed(mayEdit());
-          if (getMap()?.edits?.original !== original) throw new Error('The map was closed before the change was made.');
-          signal.throwIfAborted();
-          return addStep(history, { at: Date.now(), title: toStepTitle(title), changes: planned, byAgent: true });
+        const { readActions } = await addAgentStep(title, async (history, { original, ...options }) => {
+          planned = await planModelChanges(changes, history, { original: original.models, ...options });
+          return { changes: planned };
         });
         const models = planned.flatMap(({ model }) => model ?? []);
         return {
@@ -427,6 +468,70 @@ function createEditTools(
             return { ...describeModel(model), animation: playedAction(animations, model.action), animations };
           })),
         };
+      },
+    },
+    {
+      name: 'change_buildings',
+      description: 'Add, change or delete buildings of the open map, all as one step of the edit history, or none of '
+        + 'them if any change is not possible. An added building is a copy of a model of this or another map. Light '
+        + 'and shadows are painted on buildings and do not change when they move or turn. The files on the disk stay '
+        + 'as they are: the user downloads a patch. Undone steps, which the user could redo, are dropped. Returns the '
+        + 'added and changed buildings with their bounds and turns, and IDs of the added ones.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'What is done, for the history, e.g. "Move the tower to the gate"' },
+          changes: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'object',
+              properties: {
+                action: { type: 'string', enum: ['add', 'change', 'delete'] },
+                id: { type: 'integer', description: 'For "change" and "delete": building ID from find_buildings' },
+                path: { type: 'string', description: 'For "add": path from find_building_files or find_buildings' },
+                x: {
+                  type: 'number',
+                  description: 'Of the origin of the model, which may be away from its middle: see the returned '
+                    + 'bounds. Needed for "add"; stays as it is in "change" if absent.',
+                },
+                y: {
+                  type: 'number',
+                  description: 'Height of the origin. If absent, a building of this map stays as high above the '
+                    + 'ground as it was, and its copy the same; the lowest point of one from another map is put on the '
+                    + 'ground.',
+                },
+                z: { type: 'number', description: 'The same as x' },
+                turn: {
+                  type: 'number',
+                  description: 'Direction of the model, in degrees: 0 is +z, 90 is +x. Stays as it is if absent; '
+                    + 'then the result tells what it is, and "add" copies it.',
+                },
+              },
+              required: ['action'],
+            },
+          },
+        },
+        required: ['title', 'changes'],
+      },
+      annotations: { untrustedContentHint: true },
+      async execute(input) {
+        const { title, changes } = input as unknown as { title: string; changes: AgentBuildingChange[] };
+        let result: object[] = [];
+        await addAgentStep(title, async (history, { original, buildingFiles: files, readBuilding: readModel, getGroundHeight }) => {
+          const buildings = await planBuildingChanges(changes, history, {
+            map: original.name, original: original.buildings, files, readModel, getGroundHeight,
+          });
+          const describe = async (id: number, edited: EditedBuilding) => withBounds({
+            id,
+            path: normalizePath(edited.file),
+            position: edited.pos.map((v) => Number(v.toFixed(2))),
+            turn: heading(edited),
+          }, measure(await readModel(edited.file), edited));
+          result = await Promise.all(buildings.flatMap(({ id, building }) => (building ? [describe(id, building)] : [])));
+          return { changes: [], buildings };
+        });
+        return { buildings: result };
       },
     },
     createUndoTool<MapStep>(mayEdit, async (make) => (await waitForEdits()).api.change(make)),

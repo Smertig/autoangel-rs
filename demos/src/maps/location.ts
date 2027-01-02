@@ -1,6 +1,6 @@
 import { parseShareCodeFromHash } from '@shared/share/hash';
 import type { CameraView } from './map-camera';
-import type { Vec3 } from './worker-protocol';
+import type { BuildingInfo, Vec3 } from './worker-protocol';
 
 /** What the page shows, as written in the URL hash. */
 export interface MapLocation {
@@ -16,8 +16,8 @@ export function flipZ([x, y, z]: Vec3): Vec3 {
 }
 
 /** Path of a building's model in the archives. */
-export function buildingPath(map: string, path: string): string {
-  return `litmodels/${map}/${path.replace(/\\/g, '/')}`;
+export function buildingPath(map: string, { path, edited }: BuildingInfo): string {
+  return edited?.file ?? `litmodels/${map}/${path.replace(/\\/g, '/')}`;
 }
 
 function parsePoint(text: string | null): Vec3 | null {

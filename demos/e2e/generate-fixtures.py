@@ -253,6 +253,13 @@ for name in npc.file_list():
     placed.add_file(name, data)
 placed.save(str(FIXTURES_DIR / "placed_npc.pck"))
 
+# --- Buildings of a map (maps.spec.ts) ---
+building = (REPO / "test_data" / "models" / "bmd" / "v4_litmodel_268.bmd").read_bytes()
+litmodels = autoangel.PackageBuilder()
+for name in ["hill\\gate", "hill\\tower", "valley\\hut"]:
+    litmodels.add_file(f"litmodels\\{name}.bmd", building)
+litmodels.save(str(FIXTURES_DIR / "litmodels.pck"))
+
 # --- Model with broken links (pck-model-download.spec.ts) ---
 # Two models refer to the same sound of an archive that isn't there; a skin is
 # missing from `models\\` and the effect can't be parsed. Paths are ASCII, as

@@ -7,12 +7,12 @@ const MAX_RESULTS = 30;
 
 interface BuildingSearchProps {
   inputRef: RefObject<HTMLInputElement | null>;
-  buildings: BuildingInfo[];
+  buildings: readonly BuildingInfo[];
   onSelect: (id: number) => void;
 }
 
 /** Buildings whose ID or model path contains the text; the exact ID goes first. */
-export function searchBuildings(buildings: BuildingInfo[], text: string): BuildingInfo[] {
+export function searchBuildings(buildings: readonly BuildingInfo[], text: string): BuildingInfo[] {
   const query = text.trim().toLowerCase().replace(/\\/g, '/');
   if (!query) return [];
   const found: BuildingInfo[] = [];

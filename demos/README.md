@@ -8,13 +8,13 @@ The PCK viewer and the maps give [WebMCP](https://webmachinelearning.github.io/w
 
 To connect an agent, click **Agent** in one of them, allow access and give the agent the link shown there. It leads to [`llms.txt`](public/llms.txt), which tells how to connect and what the tools do. Access ends when you stop it, reload or close the tab.
 
-In the PCK viewer, agents can also change files if you tick **Let agents change files** there. Their changes are steps of the edit history, which you can undo; agents cannot save packages. On the maps, the same permission lets them add, move and delete animated models.
+In the PCK viewer, agents can also change files if you tick **Let agents change files** there. Their changes are steps of the edit history, which you can undo; agents cannot save packages. On the maps, the same permission lets them add, move and delete animated models and buildings.
 
 With several agents, the button shows the name of the one started first.
 
 ## Editing maps
 
-Click **Edit** on an open map to add animated models from `models.pck`, and to move, turn, raise and delete those that are already there or choose their animation. Buildings and trees cannot be changed yet. The steps stay in the browser; **Download** gives the changed `.ecwld`, which replaces the one in the folder of the map.
+Click **Edit** on an open map to add animated models from `models.pck`, and to move, turn, raise and delete those that are already there or choose their animation. Buildings can be changed only by an agent yet, and trees not at all. The steps stay in the browser; **Download** gives the changed `.ecwld`, which replaces the one in the folder of the map. If buildings are changed, it gives a patch instead, as their models in `litmodels.pck` change too: run `git apply --include='maps/*' <map>.patch` in the `element` folder, then apply the same patch to `litmodels.pck` in the PCK viewer, which skips the files of the map.
 
 ## GFX support in the PCK viewer
 

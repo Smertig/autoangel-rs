@@ -109,6 +109,8 @@ class MapReader {
       id: b.export_id,
       path: b.model_path,
       pos: [b.pos[0], b.pos[1], -b.pos[2]] as [number, number, number],
+      reflect: b.reflect,
+      refract: b.refract,
     }));
     return new MapReader(
       wasm, files, wasm.parseTerrain(trn2), buildings, groupTrees(scene), groupEffects(scene),

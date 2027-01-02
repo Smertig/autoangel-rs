@@ -17,9 +17,9 @@ function setup() {
   let view: CameraView = { eye: [0, 50, 100], target: [0, 0, 0] };
   const shown: ShownMap = {
     buildings: [
-      { id: 12, path: '城门\\Gate.bmd', pos: [0, 5, -100] },
-      { id: 2, path: '塔\\Tower.bmd', pos: [30, 5, -100] },
-      { id: 7, path: '塔\\gate tower.bmd', pos: [4, 5, -103] },
+      { id: 12, path: '城门\\Gate.bmd', pos: [0, 5, -100], reflect: false, refract: false },
+      { id: 2, path: '塔\\Tower.bmd', pos: [30, 5, -100], reflect: true, refract: false },
+      { id: 7, path: '塔\\gate tower.bmd', pos: [4, 5, -103], reflect: false, refract: false },
     ],
     selectedId: 2,
     getView: () => view,
@@ -171,9 +171,12 @@ function setupEdits() {
       get history() { return history; },
       change: async (make: (history: MapHistory) => Promise<MapHistory>) => { history = await make(history); },
     },
-    original: [HORSE],
+    original: { name: 'hill', models: [HORSE], buildings: shown.buildings },
     modelFiles: ['models/npc/狮子/lion.ecm', 'models/npc/cat.ecm'],
     readActions: async (path: string) => (path.includes('lion') ? ['跳', '站立'] : path.includes('cat') ? [] : ['rest', 'run']),
+    buildingFiles: [],
+    readBuilding: async () => { throw new Error('No buildings'); },
+    check: async () => {},
   };
   shown.edits = edits;
   shown.getGroundHeight = async (x, z) => (Math.abs(x) <= 50 && Math.abs(z) <= 50 ? x : null);
