@@ -11,9 +11,6 @@ import { createServer, type Server, type ServerResponse } from 'http';
 import type { AddressInfo } from 'net';
 import type { BrowserContext, Route, WebSocketRoute } from '@playwright/test';
 
-/** Same-origin relay URL; the demo's Vite server never serves `/room/...` itself. */
-export const MOCK_RELAY_URL = 'http://localhost:9854';
-
 export class MockRelay {
   private host: WebSocketRoute | null = null;
   private nextReqId = 1;
