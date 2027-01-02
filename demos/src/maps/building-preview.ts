@@ -9,6 +9,17 @@ export function poseChange(THREE: typeof ThreeModule, from: BuildingPose, to: Bu
   return mirror.clone().multiply(placeMatrix(THREE, to)).multiply(placeMatrix(THREE, from).invert()).multiply(mirror);
 }
 
+/** The parts of a mesh's index that draw a building. */
+export function buildingRanges({ geometry, userData }: ThreeModule.Mesh, id: number): Array<{ start: number; count: number }> {
+  const owners = userData.owners as MergedPart['owners'];
+  return owners.flatMap((owner, i) => {
+    if (owner.id !== id) return [];
+    const start = owner.firstTriangle * 3;
+    const end = i + 1 < owners.length ? owners[i + 1].firstTriangle * 3 : geometry.index!.count;
+    return [{ start, count: end - start }];
+  });
+}
+
 /** Takes a building out of the merged meshes of its block, so that it can be moved on its own. */
 export class BuildingPreview {
   readonly meshes: ThreeModule.Mesh[] = [];
@@ -21,13 +32,11 @@ export class BuildingPreview {
     id: number,
     block: readonly ThreeModule.Mesh[],
   ) {
-    for (const { geometry, userData } of block) {
+    for (const source of block) {
+      const { geometry, userData } = source;
       const index = geometry.index!;
-      const owners = userData.owners as MergedPart['owners'];
-      owners.forEach((owner, i) => {
-        if (owner.id !== id) return;
-        const start = owner.firstTriangle * 3;
-        const triangles = index.array.slice(start, i + 1 < owners.length ? owners[i + 1].firstTriangle * 3 : index.count);
+      for (const { start, count } of buildingRanges(source, id)) {
+        const triangles = index.array.slice(start, start + count);
         this.hidden.push({ index, start, triangles });
         // Triangles of one point are not drawn.
         index.array.fill(triangles[0], start, start + triangles.length);
@@ -37,7 +46,7 @@ export class BuildingPreview {
         mesh.matrixAutoUpdate = false;
         mesh.userData = { owners: [{ id, firstTriangle: 0 }], texture: userData.texture };
         this.meshes.push(mesh);
-      });
+      }
     }
     if (this.meshes.length > 0) scene.add(...this.meshes);
   }

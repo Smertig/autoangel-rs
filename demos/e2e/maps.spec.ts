@@ -16,6 +16,23 @@ async function openFolder(page: Page) {
   await expect(page.locator('[data-map=hill]')).toBeVisible();
 }
 
+/** Where the outline of the selected object is on the canvas; null without one. */
+function outline(page: Page) {
+  return page.getByTestId('map-canvas').locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas;
+    const context = new OffscreenCanvas(width, height).getContext('2d')!;
+    context.drawImage(canvas, 0, 0);
+    const { data } = context.getImageData(0, 0, width, height);
+    let [left, right] = [Infinity, -Infinity];
+    for (let i = 0; i < data.length; i += 4) {
+      if (Math.abs(data[i] - 255) + Math.abs(data[i + 1] - 157) + Math.abs(data[i + 2] - 46) > 12) continue;
+      left = Math.min(left, (i / 4) % width);
+      right = Math.max(right, (i / 4) % width);
+    }
+    return left > right ? null : { left, right };
+  });
+}
+
 for (const [device, viewport] of [
   ['desktop', { width: 1280, height: 800 }],
   ['phone', { width: 390, height: 844 }],
@@ -420,6 +437,7 @@ test('adds, moves, turns and deletes models, and the downloaded map has them', a
     await page.mouse.click(...await body());
     await expect(card).toBeVisible({ timeout: 300 });
   }).toPass();
+  await expect.poll(() => outline(page)).not.toBeNull();
 
   const [x, y] = await body();
   await page.mouse.move(x, y);
@@ -536,8 +554,14 @@ test('drags, turns, raises and deletes a building, and the patch has it', async 
   const { x: left, y: top, width, height } = (await page.getByTestId('map-canvas').boundingBox())!;
   const [x, y] = [left + width / 2, top + height / 2];
 
+  expect(await outline(page)).toBeNull();
   await page.mouse.click(x, y);
   await expect(card).toContainText('tower');
+  await expect.poll(() => outline(page)).not.toBeNull();
+  const outlined = (await outline(page))!;
+  await page.keyboard.press('h');
+  await expect.poll(() => outline(page)).toBeNull();
+  await page.keyboard.press('h');
   await expect(card.getByRole('button', { name: 'Delete' })).toBeHidden();
   await page.getByRole('button', { name: /Edit/ }).click();
   await expect(card.getByLabel('Turn')).toBeVisible();
@@ -550,6 +574,7 @@ test('drags, turns, raises and deletes a building, and the patch has it', async 
   await page.mouse.move(x + 100, y + 20, { steps: 4 });
   // It moves at once.
   await expect.poll(async () => (await position())[0]).toBeLessThan(placed[0] - 5);
+  await expect.poll(async () => (await outline(page))?.left).toBeGreaterThan(outlined.left + 50);
   await page.mouse.up();
   await expect(steps.first()).toContainText('Moved tower');
   expect(page.url()).toBe(url);

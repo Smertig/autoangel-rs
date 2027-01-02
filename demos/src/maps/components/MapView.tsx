@@ -75,7 +75,6 @@ export function MapView({ location, files, archives, previews, call, connectionE
   const name = location.map;
   const theme = useTheme();
   const canvasRef = useRef<HTMLDivElement>(null);
-  const bracketsRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<HTMLSpanElement>(null);
   const heightRef = useRef<HTMLInputElement>(null);
   const planRef = useRef<PlanHandle>(null);
@@ -145,8 +144,6 @@ export function MapView({ location, files, archives, previews, call, connectionE
   );
   /** An animated model, only while editing. */
   const [selectedModelId, setSelectedModelId] = useState<number | null>(null);
-  const selectedModelIdRef = useRef(selectedModelId);
-  selectedModelIdRef.current = selectedModelId;
 
   const urlTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The address of the last frame. */
@@ -165,15 +162,6 @@ export function MapView({ location, files, archives, previews, call, connectionE
     if (heightRef.current) heightRef.current.value = String(current.camera.elevation);
 
     const id = selectedIdRef.current;
-    const modelId = selectedModelIdRef.current;
-    const rect = id !== null ? current.screenRect(id) : modelId !== null ? current.modelScreenRect(modelId) : null;
-    const brackets = bracketsRef.current!;
-    brackets.hidden = rect === null;
-    if (rect) {
-      brackets.style.transform = `translate(${rect.left}px, ${rect.top}px)`;
-      brackets.style.width = `${rect.width}px`;
-      brackets.style.height = `${rect.height}px`;
-    }
     setStreaming(
       Object.entries(current.pending)
         .filter(([, count]) => count > 0)
@@ -254,6 +242,11 @@ export function MapView({ location, files, archives, previews, call, connectionE
 
   useEffect(() => { world?.setTheme(theme); }, [world, theme]);
   useEffect(() => { world?.setNight(Number(night)); }, [world, night]);
+  useEffect(() => {
+    if (clean) world?.select(null);
+    else if (selectedId !== null) world?.select({ kind: 'building', id: selectedId });
+    else world?.select(selectedModelId === null ? null : { kind: 'model', id: selectedModelId });
+  }, [world, clean, selectedId, selectedModelId]);
 
   useEffect(() => {
     if (!world || !archives.ready) return;
@@ -280,9 +273,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
     setSelectedModelId(modelId);
     if (world) {
       selectedIdRef.current = id;
-      selectedModelIdRef.current = modelId;
       writeUrl(world.camera.view, id);
-      handleFrame(world);
     }
   }
 
@@ -390,7 +381,6 @@ export function MapView({ location, files, archives, previews, call, connectionE
           pointerRef.current = null;
         }}
       />
-      <div ref={bracketsRef} className={styles.brackets} hidden><i /><i /><i /><i /></div>
 
       <div className={`${styles.panel} ${styles.title}`}>
         <a href={formatLocation(null)}>‹ Maps</a>

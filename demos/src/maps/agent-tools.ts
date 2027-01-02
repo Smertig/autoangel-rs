@@ -307,8 +307,8 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
     },
     {
       name: 'screenshot',
-      description: 'Take a picture of the open map from the current camera, without the panels of the page. '
-        + 'Waits until the surroundings have loaded, for up to 30 seconds.',
+      description: 'Take a picture of the open map from the current camera, without the panels of the page, '
+        + 'but with an orange outline around what is selected. Waits until the surroundings have loaded, for up to 30 seconds.',
       inputSchema: {
         type: 'object',
         properties: {
