@@ -414,7 +414,7 @@ fn clip(polygon: Vec<Vec3>, side: &Side) -> Vec<Vec3> {
         if from <= ON_PLANE {
             kept.push(point);
         }
-        if (from > ON_PLANE && to < -ON_PLANE) || (from < -ON_PLANE && to > ON_PLANE) {
+        if (from > ON_PLANE && to < 0.0) || (from < 0.0 && to > ON_PLANE) {
             kept.push(add(point, scale(sub(next, point), from / (from - to))));
         }
     }
@@ -942,6 +942,26 @@ pub(crate) mod tests {
         assert!(overlaps(turned, [5.0, 3.0, -5.0], 1.0));
         assert!(!overlaps(turned, [7.5, 3.0, -7.5], 1.0));
         assert!(!overlaps(turned, [5.0, 3.0, -2.0], 1.0));
+    }
+
+    #[test]
+    fn thin_wedge_keeps_its_edge() {
+        // The top goes down by 1 mm per meter and meets the bottom at x = 1, between the ends.
+        let sides = vec![
+            side([-1.0, 0.0, 0.0], 0.0),
+            side([1.0, 0.0, 0.0], 4.0),
+            side([0.0, 0.0, -1.0], 1.0),
+            side([0.0, 0.0, 1.0], 1.0),
+            side([0.0, -1.0, 0.0], 0.0),
+            side([0.001, 1.0, 0.0], 0.001),
+        ];
+        let wedge = brush(sides, [0.0, 0.0, -1.0], [1.0, 0.001, 1.0]);
+        let result = transform(&file(Z, &[wedge]), None, Some((DIAGONAL, Y))).unwrap();
+        let Bounds { min, max } = brushes(&result.data)[0].bounds;
+        // Neither cut nor expanded.
+        let half = DIAGONAL[0];
+        assert_near(to_f32(min), [100.0 - half, 20.0, -300.0 - 2.0 * half]);
+        assert_near(to_f32(max), [100.0 + 2.0 * half, 20.001, -300.0 + half]);
     }
 
     #[test]
