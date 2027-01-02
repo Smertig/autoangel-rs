@@ -2,6 +2,7 @@
 
 import { openIDB, reqAwait, txAwait } from '@shared/util/idb';
 import { fileFingerprint } from '../../pck/history/types';
+import type { MapFiles } from '../client-files';
 import type { MapHistory } from './types';
 
 const DB_NAME = 'autoangel-map-edits';
@@ -20,8 +21,19 @@ const openDb = () =>
 const find = (tx: IDBTransaction, fileId: string) =>
   reqAwait<StoredEdits | undefined>(tx.objectStore(STORE).get(fileId));
 
-/** Of a map. Moving a building may change only the `.ecbsd`. */
-export const mapFileId = (ecwld: File, ecbsd: File) => `${fileFingerprint(ecwld)}\n${fileFingerprint(ecbsd)}`;
+/** Of a map on this device. Moving a building may change only the `.ecbsd`. */
+export function mapFileId(name: string, files: MapFiles): string | null {
+  const [ecwld, ecbsd] = ['ecwld', 'ecbsd'].map((ext) => files.get(`${name}.${ext}`));
+  return ecwld instanceof File && ecbsd instanceof File
+    ? `${fileFingerprint(ecwld)}\n${fileFingerprint(ecbsd)}`
+    : null;
+}
+
+/**
+ * Of a map of a host, which tells its own `mapFileId`. Kept apart, so that no host can get to the edits
+ * of maps on this device.
+ */
+export const sharedMapId = (idOfHost: string) => `shared:${idOfHost}`;
 
 /** The edits of a map; of revision 0 if it has none. */
 export async function loadEdits(fileId: string): Promise<StoredEdits> {

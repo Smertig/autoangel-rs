@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { reconnectDelayMs } from '@shared/share/backoff';
 import { generateGuestId, subscribeRelayEvents } from '@shared/share/relay';
 import type { PackageView } from '@shared/package';
-import type { MapFiles } from './client-files';
+import type { AddableFiles, MapFiles } from './client-files';
 import type { Previews } from './previews';
 import {
-  createRemotePackage, fetchManifest, remoteMaps, remotePreviews, type ArchivesState, type MapsManifest,
+  createRemotePackage, fetchAddableFiles, fetchManifest, remoteMaps, remotePreviews, type ArchivesState, type MapsManifest,
 } from './share';
 
 export interface RemoteMaps {
@@ -14,6 +14,9 @@ export interface RemoteMaps {
   previews: Previews;
   pkg: PackageView;
   archives: ArchivesState;
+  editIds: Record<string, string>;
+  /** Null until the host has answered. */
+  addable: AddableFiles | null;
   /** Why there is no connection now; it is retried by itself. */
   error: string | null;
 }
@@ -67,14 +70,44 @@ export function useRemoteMaps(relayUrl: string, roomCode: string, guestName: str
     };
   }, [room, relayUrl, roomCode, guestId, guestName]);
 
-  // Keep the open map when the host's list arrives again unchanged.
-  const mapsKey = manifest && JSON.stringify(manifest.maps);
+  // Keep the open map when the host's list arrives again with the same files.
+  const mapsKey = manifest && JSON.stringify([manifest.maps, manifest.editIds]);
   const maps = useMemo(
-    () => (mapsKey === null ? null : remoteMaps(room, JSON.parse(mapsKey))),
+    () => (mapsKey === null ? null : remoteMaps(room, JSON.parse(mapsKey)[0])),
     [room, mapsKey],
   );
+  const editIds = useMemo<Record<string, string>>(
+    () => (mapsKey === null ? {} : JSON.parse(mapsKey)[1] ?? {}),
+    [mapsKey],
+  );
+
+  const [listed, setListed] = useState<{ mapsKey: string; files: AddableFiles } | null>(null);
+  const archivesReady = manifest?.archives.ready === true;
+  const canAsk = error === null && archivesReady && manifest.editIds !== undefined;
+  useEffect(() => {
+    if (!canAsk || mapsKey === null) return;
+    const ctrl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = (failures: number) => {
+      fetchAddableFiles(room, ctrl.signal).then((files) => setListed({ mapsKey, files }), (e) => {
+        if (ctrl.signal.aborted) return;
+        console.warn('[maps] Could not get the list of models and buildings:', e);
+        timer = setTimeout(ask, reconnectDelayMs(failures), failures + 1);
+      });
+    };
+    ask(0);
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+    };
+  }, [room, mapsKey, canAsk]);
+  // It stays while the host is offline, but not when the host opens another folder.
+  const addable = archivesReady && listed?.mapsKey === mapsKey ? listed.files : null;
+
   // A new list means other files, so earlier previews do not apply.
   const previews = useMemo(() => remotePreviews(room), [room, mapsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const pkg = useMemo(() => createRemotePackage(room), [room]);
-  return { maps, previews, pkg, archives: manifest?.archives ?? { ready: false, error: null }, error };
+  return {
+    maps, previews, pkg, archives: manifest?.archives ?? { ready: false, error: null }, editIds, addable, error,
+  };
 }

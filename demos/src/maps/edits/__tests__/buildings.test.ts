@@ -1,7 +1,7 @@
 import * as autoangel from 'autoangel';
 import wasmData from 'autoangel/autoangel_bg.wasm?url&inline';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createPackageView } from '@shared/package';
+import { EMPTY_PACKAGE_VIEW } from '@shared/package';
 import { normalizePath } from '@shared/util/path';
 import building from '../../../../../test_data/models/bmd/v4_litmodel_268.bmd?url&inline';
 import type { AutoangelModule } from '../../../types/autoangel';
@@ -33,7 +33,7 @@ function createMap(paths: string[]): [ecwld: Uint8Array<ArrayBuffer>, ecbsd: Uin
   ];
 }
 
-let map: MapToWrite;
+let map: MapToWrite & { ecwld: File; ecbsd: File };
 /** With the gate twice: buildings 1 and 2. */
 beforeAll(async () => {
   autoangel.initSync({ module: await (await fetch(wasmData)).arrayBuffer() });
@@ -41,15 +41,13 @@ beforeAll(async () => {
   const files = createMap(['gate.lmd', 'gate.lmd', 'tower.lmd']);
   const scene = autoangel.parseMapScene(...files);
   const [ecwld, ecbsd] = files.map((data, i) => new File([data], `hill.${['ecwld', 'ecbsd'][i]}`));
-  const paths = new Set([...PATHS, 'litmodels/hill/tower.bmd']);
   map = {
     name: 'hill', ecwld, ecbsd, models: scene.animated_models,
     buildings: scene.buildings.map(({ export_id: id, model_path: path, pos: [x, y, z], reflect, refract }) =>
       ({ id, path, pos: [x, y, -z], reflect, refract })),
-    pkg: createPackageView({
-      getData: async () => BUILDING.slice(), list: () => [...paths],
-      resolve: (path) => (paths.has(normalizePath(path)) ? path : null),
-    }),
+    // Of a host, whose files are not known by it.
+    pkg: { ...EMPTY_PACKAGE_VIEW, resolve: normalizePath, read: async () => BUILDING.slice() },
+    buildingFiles: [...PATHS, 'litmodels/hill/tower.bmd'],
   };
 });
 
@@ -145,6 +143,14 @@ describe('buildings', () => {
     const scene = autoangel.parseMapScene(ecwld, await bytes(map.ecbsd));
     expect(scene.animated_models).toMatchObject([{ model_path: 'models\\lion.ecm', pos: [10, 5, 20] }]);
     expect(scene.buildings).toHaveLength(3);
+
+    // A map whose buildings cannot be changed.
+    const ecbsd = await bytes(map.ecbsd);
+    ecbsd[20] = 1;
+    const other = { ...map, ecbsd: new File([ecbsd], 'hill.ecbsd') };
+    expect((await editFiles(wasm, other, history)).map(({ path }) => path)).toEqual(['maps/hill/hill.ecwld']);
+    const moved = await plan(NO_HISTORY, { action: 'change', id: 3, x: 50 });
+    await expect(editFiles(wasm, other, moved)).rejects.toThrow();
   });
 
   it('leave the map as it is when nothing differs in the end', async () => {

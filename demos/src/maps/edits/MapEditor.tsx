@@ -37,6 +37,8 @@ interface MapEditorProps {
   edits: MapEditsApi;
   /** `.ecm` files of the client. */
   modelFiles: readonly string[];
+  /** The map is not the user's own, so somebody else has to apply the patch. */
+  ofHost: boolean;
   /** Names of the actions of an `.ecm` file. */
   readActions: (path: string) => Promise<string[]>;
   containerRef: RefObject<HTMLElement | null>;
@@ -50,7 +52,7 @@ interface MapEditorProps {
 
 /** Shows the map with its edits, and the tools to change it, while it is mounted. */
 export function MapEditor({
-  world, original, name, write, edits, modelFiles, readActions, containerRef, selectedId, onSelect, onError, clickDistance, ref,
+  world, original, name, write, edits, modelFiles, ofHost, readActions, containerRef, selectedId, onSelect, onError, clickDistance, ref,
 }: MapEditorProps) {
   const { history, add, goTo } = edits;
   const fileName = `${name}.patch`;
@@ -208,7 +210,7 @@ export function MapEditor({
         </button>
         {canDownload && (
           <p className={styles.patchHint}>
-            Apply it to the game folder on the start page of the{' '}
+            {ofHost ? 'Send it to the host, who can apply it' : 'Apply it'} to the game folder on the start page of the{' '}
             <a href="../pck/" target="_blank" rel="noreferrer">PCK viewer</a>.
           </p>
         )}

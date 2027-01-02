@@ -39,7 +39,7 @@ function setup() {
     getOpenMap: vi.fn<() => string | null>(() => 'hill'),
     openMap: vi.fn(),
     getShownMap: vi.fn<() => ShownMap | null>(() => shown),
-    mayEdit: undefined as (() => boolean) | undefined,
+    mayEdit: () => false,
   };
   vi.stubGlobal('document', { hidden: false });
   const tools = createMapsAgentTools(page);
@@ -195,11 +195,6 @@ function setupEdits() {
 }
 
 describe('tools that change maps', () => {
-  it('are only for maps of the user', async () => {
-    const { page } = setup();
-    expect(createMapsAgentTools(page).map(({ name }) => name)).not.toContain('change_models');
-  });
-
   it('add, move and delete models as one step', async () => {
     const { call, change, models } = setupEdits();
     expect(await call('find_model_files', { query: '狮子 ecm' })).toEqual({ files: ['models/npc/狮子/lion.ecm'], hasMore: false });

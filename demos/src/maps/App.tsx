@@ -12,10 +12,13 @@ import { resolveCDN } from '../cdn';
 import { usePackageSlots } from '../pck/usePackageSlots';
 import { usePackageView } from '../pck/usePackageView';
 import { createMapsAgentTools } from './agent-tools';
-import { findClientFiles, readClientFolder, type ClientFiles, type MapFiles } from './client-files';
+import {
+  findAddableFiles, findClientFiles, readClientFolder, type AddableFiles, type ClientFiles, type MapFiles,
+} from './client-files';
 import { Gallery, isReadByPage } from './components/Gallery';
 import { LoadingRelief } from './components/LoadingRelief';
 import { MapView, type Archives, type MapViewHandle } from './components/MapView';
+import { mapFileId, sharedMapId } from './edits/store';
 import { formatLocation, parseLocation } from './location';
 import { drawnPreviews, type Previews } from './previews';
 import { createMapsRelayHandler, type ArchivesState } from './share';
@@ -47,6 +50,10 @@ interface AtlasProps {
   maps: Map<string, MapFiles>;
   previews: Previews;
   archives: Archives;
+  /** What the edits of a map are kept by; null if it cannot be edited. */
+  getEditId: (map: string) => string | null;
+  /** Null while it is loading. */
+  addable: AddableFiles | null;
   error: string | null;
   /** This and `share` are absent when the maps are not the user's own. */
   onChangeFolder?: () => void;
@@ -55,7 +62,9 @@ interface AtlasProps {
 }
 
 /** The list of maps, or the one that the address names. */
-function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, reading, share }: AtlasProps) {
+function Atlas({
+  hash, call, maps, previews, archives, getEditId, addable, error, onChangeFolder, reading, share,
+}: AtlasProps) {
   const location = useMemo(() => parseLocation(hash), [hash]);
   const files = location && maps.get(location.map);
 
@@ -63,7 +72,6 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, re
   const warn = useCallback((title: string) => pushToast({ kind: 'warning', title }), [pushToast]);
   const viewRef = useRef<MapViewHandle>(null);
   const [agentMayEdit, setAgentMayEdit] = useState(false);
-  const isOwn = onChangeFolder !== undefined;
   const currentRef = useRef({ maps, shownName: location?.map, agentMayEdit });
   currentRef.current = { maps, shownName: location?.map, agentMayEdit };
   const agentTools = useMemo(() => {
@@ -78,9 +86,9 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, re
       openMap: (map) => { window.location.hash = formatLocation({ map }); },
       getShownMap: () =>
         (currentRef.current.shownName === getOpenMap() && viewRef.current?.getShownMap()) || null,
-      mayEdit: isOwn ? () => currentRef.current.agentMayEdit : undefined,
+      mayEdit: () => currentRef.current.agentMayEdit,
     });
-  }, [isOwn]);
+  }, []);
 
   return (
     <>
@@ -92,6 +100,8 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, re
           files={files}
           archives={archives}
           previews={previews}
+          editId={getEditId(location.map)}
+          addable={addable}
           call={call}
           connectionError={error}
           onWarning={warn}
@@ -109,7 +119,7 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, re
         <AgentButton
           tools={agentTools}
           abilities="open maps, find buildings and models, move the camera and take screenshots"
-          changes={isOwn ? { allowed: agentMayEdit, onAllow: setAgentMayEdit } : undefined}
+          changes={{ allowed: agentMayEdit, onAllow: setAgentMayEdit }}
           onError={warn}
         />
         {share}
@@ -143,6 +153,8 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
   const { slots, loadPackages, removeSlot, getFile } = usePackageSlots(cdn);
   const { pkg } = usePackageView(slots, slots[0]?.pkgId ?? null, getFile);
   const archives = useMemo<Archives>(() => ({ pkg, ...archivesState }), [pkg, archivesState]);
+
+  const addable = useMemo(() => (archivesState.ready ? findAddableFiles(pkg) : null), [pkg, archivesState]);
 
   const sharedRef = useRef({ client, archives: archivesState });
   sharedRef.current = { client, archives: archivesState };
@@ -245,6 +257,8 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
           maps={client.maps}
           previews={previews}
           archives={archives}
+          getEditId={(map) => mapFileId(map, client.maps.get(map)!)}
+          addable={addable}
           error={folderError}
           onChangeFolder={chooseFolder}
           reading={reading}
@@ -283,7 +297,7 @@ function RemoteMapsPage({ hash, call, relayUrl, roomCode }: {
 }) {
   // Only the invite link has the name; addresses of maps do not.
   const [guestName] = useState(() => parseGuestNameFromHash(hash));
-  const { maps, previews, pkg, archives: state, error } = useRemoteMaps(relayUrl, roomCode, guestName);
+  const { maps, previews, pkg, archives: state, editIds, addable, error } = useRemoteMaps(relayUrl, roomCode, guestName);
   const { ready, error: archivesError } = state;
   const archives = useMemo<Archives>(
     () => ({ pkg, ready, error: archivesError }),
@@ -297,6 +311,8 @@ function RemoteMapsPage({ hash, call, relayUrl, roomCode }: {
         maps={maps}
         previews={previews}
         archives={archives}
+        getEditId={(map) => (editIds[map] ? sharedMapId(editIds[map]) : null)}
+        addable={addable}
         error={error && `${error} Reconnecting…`}
       />
     );

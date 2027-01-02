@@ -3,7 +3,7 @@ import { EMPTY_PACKAGE_VIEW, type PackageView } from '@shared/package';
 import type { ClientFiles } from '../client-files';
 import type { LoadPreview } from '../previews';
 import {
-  createMapsRelayHandler, createRemotePackage, isValidManifest, packFiles, receiveFiles, remotePreviews,
+  createMapsRelayHandler, createRemotePackage, fetchAddableFiles, isValidManifest, packFiles, receiveFiles, remotePreviews,
 } from '../share';
 
 const room = { relayUrl: 'https://relay.test', roomCode: 'ABCDEFGHJ', guestId: 'guest' };
@@ -11,11 +11,12 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 const pkg: PackageView = {
   ...EMPTY_PACKAGE_VIEW,
   read: async (path) => (path.startsWith('missing') ? null : bytes(path)),
+  list: (prefix) => ['models/马.ecm', 'models/马.ski', 'litmodels/a1/gate.bmd'].filter((path) => path.startsWith(prefix)),
 };
 
 function host(loadPreview: LoadPreview = vi.fn()) {
-  const file = new File([bytes('terrain')], 'a1.trn2');
-  const client = { maps: new Map([['a1', new Map([['a1.trn2', file]])]]), packages: [] };
+  const files = ['trn2', 'ecwld', 'ecbsd'].map((ext) => new File([bytes('terrain')], `a1.${ext}`, { lastModified: 1 }));
+  const client = { maps: new Map([['a1', new Map(files.map((file) => [file.name, file]))]]), packages: [] };
   const handler = createMapsRelayHandler(
     () => ({ client: client as unknown as ClientFiles, archives: { ready: true, error: null } }), pkg, loadPreview,
   );
@@ -67,9 +68,31 @@ describe('maps host', () => {
     const list = await handle('maps', {});
     const manifest = JSON.parse((list as { body: string }).body);
     expect(isValidManifest(manifest)).toBe(true);
-    expect(manifest.maps).toEqual({ a1: ['a1.trn2'] });
+    expect(manifest.maps).toEqual({ a1: ['a1.trn2', 'a1.ecwld', 'a1.ecbsd'] });
+    expect(manifest.editIds).toEqual({ a1: 'a1.ecwld|7|1\na1.ecbsd|7|1' });
+    // Hosts with an older page have no IDs.
+    expect(isValidManifest({ ...manifest, editIds: undefined })).toBe(true);
     expect(await handle('map-file', { map: 'a1', name: 'a1.trn2' })).toMatchObject({ body: bytes('terrain') });
     expect(await handle('map-file', { map: 'a1', name: 'secret' })).toMatchObject({ status: 404 });
+  });
+});
+
+describe('fetchAddableFiles', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const get = (reply: unknown) => {
+    vi.stubGlobal('fetch', async () => reply);
+    return fetchAddableFiles(room, new AbortController().signal);
+  };
+
+  it('gets models and buildings of the host', async () => {
+    const reply = await host()('addable-files', {}) as { body: Uint8Array<ArrayBuffer> };
+    expect(await get(new Response(reply.body)))
+      .toEqual({ models: ['models/马.ecm'], buildings: ['litmodels/a1/gate.bmd'] });
+  });
+
+  it('rejects anything else', async () => {
+    const wrong = new Blob(['{"models":[1]}']).stream().pipeThrough(new CompressionStream('gzip'));
+    await expect(get(new Response(wrong))).rejects.toThrow('wrong list');
   });
 });
 

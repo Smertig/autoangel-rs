@@ -3,7 +3,8 @@
 import { EMPTY_PACKAGE_VIEW, type PackageView } from '@shared/package';
 import { normalizePath } from '@shared/util/path';
 import { fetchRelay, relayRequestUrl, type ShareHostHandler } from '@shared/share/relay';
-import type { ClientFiles, MapFiles } from './client-files';
+import { findAddableFiles, type AddableFiles, type ClientFiles, type MapFiles } from './client-files';
+import { mapFileId } from './edits/store';
 import { cached, type LoadPreview, type MapPreview, type Previews } from './previews';
 import type { Theme } from './relief';
 
@@ -20,6 +21,8 @@ const OP_MAP_PREVIEW = 'map-preview';
  * A map needs thousands of small files, and every relay request counts towards its daily limit.
  */
 const OP_ARCHIVE_FILES = 'archive-files';
+/** `AddableFiles` as JSON packed by gzip: there are more than a hundred thousand paths. */
+const OP_ADDABLE_FILES = 'addable-files';
 
 /** Keeps request URLs within what servers accept. */
 const MAX_QUERY_LENGTH = 6000;
@@ -37,14 +40,18 @@ export interface ArchivesState {
 export interface MapsManifest {
   /** File names by map name. */
   maps: Record<string, string[]>;
+  /** What the guest's edits of each map are kept by, see `mapFileId`. Hosts with an older page send none. */
+  editIds?: Record<string, string>;
   archives: ArchivesState;
 }
 
 export function isValidManifest(raw: unknown): raw is MapsManifest {
-  const { maps, archives } = (raw ?? {}) as Partial<MapsManifest>;
+  const { maps, editIds = {}, archives } = (raw ?? {}) as Partial<MapsManifest>;
   return (
     typeof maps === 'object' && maps !== null &&
     Object.values(maps).every((names) => Array.isArray(names) && names.every((n) => typeof n === 'string')) &&
+    typeof editIds === 'object' && editIds !== null &&
+    Object.values(editIds).every((id) => typeof id === 'string') &&
     typeof archives?.ready === 'boolean' &&
     (archives.error === null || typeof archives.error === 'string')
   );
@@ -64,9 +71,12 @@ export function createMapsRelayHandler(
         const maps = Object.fromEntries(
           [...(client?.maps ?? [])].map(([name, files]) => [name, [...files.keys()]]),
         );
+        const editIds = Object.fromEntries(
+          [...(client?.maps ?? [])].map(([name, files]) => [name, mapFileId(name, files)!]),
+        );
         return {
           contentType: 'application/json',
-          body: JSON.stringify({ maps, archives } satisfies MapsManifest),
+          body: JSON.stringify({ maps, editIds, archives } satisfies MapsManifest),
           target: 'map list',
         };
       }
@@ -95,6 +105,15 @@ export function createMapsRelayHandler(
           contentType: 'application/octet-stream',
           body: packFiles(files),
           target: paths.length === 1 ? paths[0] : `${paths[0]} and ${paths.length - 1} more`,
+        };
+      }
+      case OP_ADDABLE_FILES: {
+        const json = new Blob([JSON.stringify(findAddableFiles(pkg) satisfies AddableFiles)]);
+        const packed = new Response(json.stream().pipeThrough(new CompressionStream('gzip')));
+        return {
+          contentType: 'application/octet-stream',
+          body: new Uint8Array(await packed.arrayBuffer()),
+          target: 'list of models and buildings',
         };
       }
       default:
@@ -174,6 +193,19 @@ export async function fetchManifest(
   const raw: unknown = await response.json();
   if (!isValidManifest(raw)) throw new Error('This link does not lead to shared maps.');
   return raw;
+}
+
+export async function fetchAddableFiles(
+  { relayUrl, roomCode, guestId }: GuestRoom,
+  signal: AbortSignal,
+): Promise<AddableFiles> {
+  const packed = await fetchRelay(relayUrl, roomCode, OP_ADDABLE_FILES, {}, { signal, guestId });
+  const { models, buildings }: Partial<AddableFiles> =
+    await new Response(packed.body!.pipeThrough(new DecompressionStream('gzip'))).json();
+  if (![models, buildings].every((paths) => Array.isArray(paths) && paths.every((p) => typeof p === 'string'))) {
+    throw new Error('The host sent a wrong list of models and buildings');
+  }
+  return { models: models!, buildings: buildings! };
 }
 
 /** Maps of the host; their files are URLs, so that the worker fetches them itself. */

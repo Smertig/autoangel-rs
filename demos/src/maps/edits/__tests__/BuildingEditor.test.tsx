@@ -36,14 +36,13 @@ function setup(name: string, { check = async () => {}, canDrag = true }: {
     toPage: ([x, , z]: Vec3) => ({ x, y: z }),
     camera: { interrupt: () => {} },
   };
-  const file = new File(['x'], `${name}.ecwld`);
   const canvas = { current: document.body.appendChild(document.createElement('div')) };
   const errors: string[] = [];
   let now: readonly BuildingInfo[] = [];
   let history: MapHistory;
   const readModel = async () => ({ dir: [0, 0, 1], up: [0, 1, 0] }) as unknown as BmdModel;
   function Page() {
-    const edits = useMapEdits(file, file, (message) => { throw new Error(message); });
+    const edits = useMapEdits(name, (message) => { throw new Error(message); });
     now = useMemo(() => currentBuildings(original, edits.history), [edits.history]);
     history = edits.history;
     return (

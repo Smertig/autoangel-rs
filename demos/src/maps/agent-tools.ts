@@ -37,7 +37,6 @@ export interface ShownMap {
   edits: {
     api: Pick<MapEditsApi, 'editing' | 'history' | 'change'>;
     original: Pick<MapToWrite, 'name' | 'models' | 'buildings'>;
-    /** Empty until the archives have loaded. */
     modelFiles: readonly string[];
     /** Names of the actions of an `.ecm` file. */
     readActions: (path: string) => Promise<string[]>;
@@ -60,8 +59,8 @@ export interface MapsAgentPage {
   openMap(name: string): void;
   /** Null while the map is opening; throws when it cannot be opened. */
   getShownMap(): ShownMap | null;
-  /** Whether the user lets agents change maps. Absent where the maps are read-only. */
-  mayEdit?: () => boolean;
+  /** Whether the user lets agents change maps. */
+  mayEdit: () => boolean;
 }
 
 const DEFAULT_LIMIT = 50;
@@ -192,7 +191,7 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
             camera: shown && gameView(shown.getView()),
             selectedBuilding: selected ? describe(selected) : null,
             selectedModel: selectedModel ? describeModel(selectedModel) : null,
-            ...(page.mayEdit && edits && {
+            ...(edits && {
               edits: {
                 editing: edits.api.editing,
                 changesAllowed: page.mayEdit(),
@@ -335,7 +334,7 @@ export function createMapsAgentTools(page: MapsAgentPage): AgentTool[] {
       },
     },
   ];
-  return page.mayEdit ? [...tools, ...createEditTools(page.mayEdit, followMap, waitForMap)] : tools;
+  return [...tools, ...createEditTools(page.mayEdit, followMap, waitForMap)];
 }
 
 function createEditTools(
@@ -367,7 +366,7 @@ function createEditTools(
     async execute(input) {
       const { query, offset = 0, limit = DEFAULT_LIMIT } = input as { query: string; offset?: number; limit?: number };
       const files = getFiles(await waitForEdits());
-      if (files.length === 0) throw new Error(`${archive} of the client is missing or still loading.`);
+      if (files.length === 0) throw new Error(`${archive} of the client is missing.`);
       const found = searchModels(files, query);
       return { files: found.slice(offset, offset + limit), hasMore: found.length > offset + limit };
     },

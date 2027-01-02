@@ -1,3 +1,4 @@
+import type { PackageView } from '@shared/package';
 import { classifyMultiPackageDrop, type PackageDrop } from '@shared/util/files';
 import { normalizePath } from '@shared/util/path';
 
@@ -7,6 +8,21 @@ const PACKAGE_STEMS = new Set(['litmodels', 'building', 'buildings', 'textures',
 /** Files of one map, or their URLs when a host shares it, by lowercase name, e.g. `world.ecwld`
  * or `bsdata/1.dat`. */
 export type MapFiles = Map<string, File | string>;
+
+/** Files that can be added to a map, by paths in the archives. */
+export interface AddableFiles {
+  /** `.ecm` files of animated models. */
+  models: string[];
+  /** `.bmd` files of buildings of all maps. */
+  buildings: string[];
+}
+
+export function findAddableFiles(pkg: PackageView): AddableFiles {
+  return {
+    models: pkg.list('models/').filter((path) => /\.ecm$/i.test(path)),
+    buildings: pkg.list('litmodels/').filter((path) => /\.bmd$/i.test(path)),
+  };
+}
 
 export interface ClientFiles {
   /** By lowercase map name, sorted. Only maps that have a terrain and a scene. */
@@ -80,4 +96,11 @@ function sortFiles(files: Iterable<[path: string, file: File]>): ClientFiles {
   const packages = classifyMultiPackageDrop(packageFiles);
   if (!packages.ok) throw new Error(packages.error);
   return { maps: new Map(maps), packages: packages.packages };
+}
+
+/** Read a file of a map. */
+export async function fetchMapFile(file: File | string): Promise<Response> {
+  const response = typeof file === 'string' ? await fetch(file) : new Response(file);
+  if (!response.ok) throw new Error(`The host replied ${response.status}`);
+  return response;
 }

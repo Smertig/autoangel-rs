@@ -33,11 +33,10 @@ function setup(name: string) {
     groundHeight: async () => { await groundLoads; return 0; },
     camera: { interrupt: () => {}, view: { eye: [0, 5, 50], target: [0, 0, 0] } },
   };
-  const file = new File(['x'], `${name}.ecwld`);
   const canvas = { current: document.body.appendChild(document.createElement('div')) };
   const editor = createRef<MapEditorHandle>();
   function Page() {
-    const edits = useMapEdits(file, file, (message) => { throw new Error(message); });
+    const edits = useMapEdits(name, (message) => { throw new Error(message); });
     const [selected, select] = useState<number | null>(7);
     return (
       <>
@@ -45,9 +44,9 @@ function setup(name: string) {
         <output>{String(selected)}</output>
         {edits.editing && (
           <MapEditor
-            ref={editor} world={world as unknown as MapWorld} original={[lion]} name={name} write={async () => file}
+            ref={editor} world={world as unknown as MapWorld} original={[lion]} name={name} write={async () => new Blob()}
             edits={edits}
-            modelFiles={['models/cat.ecm']} readActions={readActions} containerRef={canvas}
+            modelFiles={['models/cat.ecm']} ofHost={false} readActions={readActions} containerRef={canvas}
             selectedId={selected} onSelect={select} onError={(message) => { throw new Error(message); }} clickDistance={5}
           />
         )}

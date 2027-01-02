@@ -323,6 +323,51 @@ test('guest opens a shared map', async ({ context }) => {
   expect(guest.url()).toContain('share=');
 });
 
+test('guest edits a shared map, and the patch fits the files of the host', async ({ context }) => {
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'placed_npc.pck'), join(folder, 'models.pck'));
+  await MockRelay.install(context);
+  const host = await context.newPage();
+  await openFolder(host);
+  const share = async () => {
+    await host.getByTestId('share-toggle').click();
+    await host.getByTestId('share-start').click();
+    await host.getByTestId('share-confirm-start').click();
+    return new URL(await host.getByLabel('Share invite link').inputValue()).hash;
+  };
+  const guest = await context.newPage();
+  const view = '&map=hill&eye=20,140,40&target=20,60,0';
+  await guest.goto(gotoPath('/maps/') + await share() + view);
+  await expect(guest.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  const edit = guest.getByRole('button', { name: /Edit/ });
+  await edit.click();
+
+  const canvas = (await guest.getByTestId('map-canvas').boundingBox())!;
+  const [x, y] = [canvas.x + canvas.width / 2, canvas.y + canvas.height / 2];
+  await guest.mouse.click(x, y);
+  await guest.getByTestId('map-selection').getByLabel('Turn').fill('90');
+  const editor = guest.getByTestId('map-editor');
+  await expect(editor.getByRole('listitem').first()).toContainText('Turned tower');
+  const search = editor.getByLabel('Add a model by its name or folder');
+  await search.fill('npc');
+  await search.press('Enter');
+  await guest.mouse.click(x + 100, y + 20);
+  await expect(editor.getByRole('listitem').first()).toContainText('npc.ecm');
+
+  await expect(editor).toContainText('Send it to the host');
+  const [file] = await Promise.all([
+    guest.waitForEvent('download'), editor.getByRole('button', { name: 'Download hill.patch' }).click(),
+  ]);
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: dirname(folder) };
+  // It fails unless the files are the same as those that the guest has changed.
+  execFileSync('git', ['apply', '--check', '--include=maps/*', await file.path()], { cwd: folder, env });
+  expect(readFileSync(await file.path(), 'latin1')).toContain('b/litmodels/hill/tower.bmd');
+
+  // The edits are kept for the next session too.
+  await guest.reload();
+  await expect(edit).toHaveText('Edited \u00b7 2', { timeout: 15000 });
+});
+
 test('shows the ground before the water, and opens when the water comes first', async ({ context }) => {
   await MockRelay.install(context);
   const host = await context.newPage();
