@@ -121,7 +121,8 @@ it('adds one model by a double click', async () => {
   act(() => { expect(editor.current!.click(10, 20)).toBe(true); });
   act(() => { editor.current!.click(10, 20); });
   await waitFor(() => expect(steps()).toEqual(['Added cat.ecm', 'Original map']));
-  expect(shown()).toEqual([[7, 0, 0, 0], [-1, 10, 0, -20]]);
+  // The map gets the models after the list has the step.
+  await waitFor(() => expect(shown()).toEqual([[7, 0, 0, 0], [-1, 10, 0, -20]]));
   // It has no default action, so it would freeze without this one.
   expect(actions()).toEqual(['', '站立']);
 });
