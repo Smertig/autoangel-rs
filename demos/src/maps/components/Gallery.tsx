@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatLocation } from '../location';
+import { useDismiss } from '@shared/hooks/useDismiss';
 import { showPreview, type LoadPreview, type MapPreview } from '../previews';
 import { LoadingRelief } from './LoadingRelief';
 import { useTheme } from '../useTheme';
@@ -17,13 +18,24 @@ interface GalleryProps {
   onChangeFolder?: () => void;
   /** Progress of the folder that will replace this one. */
   reading?: LoadProgress | null;
+  /** Name of the folder, to tell the user that it has opened by itself. */
+  autoOpened?: string;
+  onAutoOpenedSeen?: () => void;
   error: string | null;
 }
 
 /** Whether the page reads the folder itself, so that it always knows when that ends. */
 export const isReadByPage = (reading: LoadProgress | null) => reading !== null && reading.fraction !== null;
 
-export function Gallery({ maps, loadPreview, onChangeFolder, reading = null, error }: GalleryProps) {
+export function Gallery({
+  maps, loadPreview, onChangeFolder, reading = null, autoOpened, onAutoOpenedSeen, error,
+}: GalleryProps) {
+  const hintRef = useRef<HTMLParagraphElement>(null);
+  useDismiss(hintRef, autoOpened !== undefined, () => onAutoOpenedSeen?.());
+  function changeFolder() {
+    if (autoOpened !== undefined) onAutoOpenedSeen?.();
+    onChangeFolder!();
+  }
   const [filter, setFilter] = useState('');
   const names = [
     ...MAIN_MAPS.filter((name) => maps.includes(name)),
@@ -42,9 +54,20 @@ export function Gallery({ maps, loadPreview, onChangeFolder, reading = null, err
           onChange={(e) => setFilter(e.target.value)}
         />
         {onChangeFolder && (
-          <button onClick={onChangeFolder} disabled={isReadByPage(reading)}>
-            {reading?.step ?? 'Change folder'}
-          </button>
+          <div className={styles.folder}>
+            <button
+              onClick={changeFolder}
+              disabled={isReadByPage(reading)}
+              data-hinted={autoOpened !== undefined || undefined}
+            >
+              {reading?.step ?? 'Change folder'}
+            </button>
+            {autoOpened !== undefined && (
+              <p ref={hintRef} className={styles.hint} role="status" onClick={changeFolder}>
+                The last folder, <b>{autoOpened}</b>, opened automatically. Click here to choose another.
+              </p>
+            )}
+          </div>
         )}
       </header>
       {error && <p className={styles.error} role="alert">{error}</p>}

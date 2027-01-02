@@ -22,6 +22,14 @@
   color: var(--text);
 }
 
+.main code {
+  padding: 1px 5px;
+  font: 0.92em var(--font-mono);
+  color: var(--text);
+  background: var(--surface);
+  border-radius: 3px;
+}
+
 .primary {
   height: 44px;
   padding: 0 22px;

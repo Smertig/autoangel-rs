@@ -71,6 +71,9 @@ interface AtlasProps {
   /** This and `share` are absent when the maps are not the user's own. */
   onChangeFolder?: () => void;
   reading?: LoadProgress | null;
+  /** Name of the folder, to tell the user that it has opened by itself. */
+  autoOpened?: string;
+  onAutoOpenedSeen?: () => void;
   /** Shown instead of the list while the user chooses another folder. */
   startPage?: ReactNode;
   onMove?: (location: MapLocation) => void;
@@ -80,7 +83,7 @@ interface AtlasProps {
 /** The list of maps, or the one that the address names. */
 function Atlas({
   hash, call, maps, previews, archives, getEditId, addable, error, onApplyPatch, onChangeFolder, reading,
-  startPage, onMove, share,
+  autoOpened, onAutoOpenedSeen, startPage, onMove, share,
 }: AtlasProps) {
   const location = useMemo(() => parseLocation(hash), [hash]);
   const files = location && maps.get(location.map);
@@ -131,6 +134,8 @@ function Atlas({
           loadPreview={previews.load}
           onChangeFolder={onChangeFolder}
           reading={reading}
+          autoOpened={autoOpened}
+          onAutoOpenedSeen={onAutoOpenedSeen}
           error={error ?? (location ? `There is no map “${location.map}” here.` : null)}
         />
       )}
@@ -164,13 +169,27 @@ function missingArchives({ packages }: ClientFiles): string | null {
   return null;
 }
 
+const AUTO_OPENED_SEEN_KEY = 'maps:autoOpenedSeen';
+
+interface LocalClient extends ClientFiles {
+  sessionId: string | null;
+  /** Whether it opened without the user. */
+  isAuto: boolean;
+}
+
+interface OpenOptions {
+  /** The one to go to once the folder has opened. */
+  address?: string;
+  isAuto?: boolean;
+}
+
 /** Maps from a folder on this device. */
 function LocalMaps({ hash, navigate, call }: {
   hash: string;
   navigate: (hash: string) => void;
   call: CallWorker;
 }) {
-  const [client, setClient] = useState<(ClientFiles & { sessionId: string | null }) | null>(null);
+  const [client, setClient] = useState<LocalClient | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
   /** The fraction is known only when the page itself reads the folder, and not the browser. */
   const [reading, setReading] = useState<LoadProgress | null>(null);
@@ -179,6 +198,7 @@ function LocalMaps({ hash, navigate, call }: {
   const [patching, setPatching] = useState<{ patch: File; wasm: AutoangelModule } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const history = useSessions();
+  const [autoOpenedSeen, setAutoOpenedSeen] = useState(() => localStorage.getItem(AUTO_OPENED_SEEN_KEY) !== null);
   /** Whether the user looks for another folder; the open one stays until then, also for guests. */
   const [changing, setChanging] = useState(false);
   useEffect(() => setChanging(false), [hash]);
@@ -204,9 +224,10 @@ function LocalMaps({ hash, navigate, call }: {
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
 
-  /** `address` is the one to go to once the folder has opened. */
   async function openFolder(
-    find: () => ClientFiles | Promise<ClientFiles>, folder?: FileSystemDirectoryHandle, address?: string,
+    find: () => ClientFiles | Promise<ClientFiles>,
+    folder?: FileSystemDirectoryHandle,
+    { address, isAuto = false }: OpenOptions = {},
   ) {
     let found: ClientFiles;
     let sessionId: string | null = null;
@@ -223,7 +244,7 @@ function LocalMaps({ hash, navigate, call }: {
     }
     setFolderError(null);
     slotsRef.current.forEach((slot) => removeSlot(slot.pkgId));
-    setClient({ ...found, sessionId });
+    setClient({ ...found, sessionId, isAuto });
     setChanging(false);
     if (address !== undefined) navigate(address);
     setArchivesState({ ready: false, error: null });
@@ -236,14 +257,14 @@ function LocalMaps({ hash, navigate, call }: {
     setArchivesState({ ready: true, error });
   }
 
-  async function readFolder(folder: FileSystemDirectoryHandle, address?: string) {
+  async function readFolder(folder: FileSystemDirectoryHandle, options?: OpenOptions) {
     setFolderError(null);
     setReading({ step: 'Reading the folder…', fraction: 0, bytes: 0 });
     await openFolder(
       () => readClientFolder(folder, (done, maps) =>
         setReading({ step: `Reading maps · ${done} of ${maps}`, fraction: done / maps, bytes: 0 })),
       folder,
-      address,
+      options,
     );
   }
 
@@ -292,7 +313,7 @@ function LocalMaps({ hash, navigate, call }: {
       setFolderError(e instanceof Error ? e.message : String(e));
       return;
     }
-    await readFolder(folder, address);
+    await readFolder(folder, { address });
   }
   const triedLast = useRef(false);
   useEffect(() => {
@@ -301,7 +322,7 @@ function LocalMaps({ hash, navigate, call }: {
     const { last } = history;
     // The user may have allowed the page to read the folder on every visit.
     last?.folder.queryPermission!({ mode: 'read' }).then(
-      (state) => { if (state === 'granted') void readFolder(last.folder); },
+      (state) => { if (state === 'granted') void readFolder(last.folder, { isAuto: true }); },
       (e) => console.warn('[maps] The last folder is not available:', e),
     );
   }, [history.loading]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -313,6 +334,9 @@ function LocalMaps({ hash, navigate, call }: {
     return () => input.removeEventListener('cancel', stop);
   }, []);
   const addressMap = parseLocation(hash)?.map;
+  const autoOpened = client?.isAuto && !autoOpenedSeen
+    ? history.sessions.find((s) => s.id === client.sessionId)?.name
+    : undefined;
   const startPage = (
     <StartPage
       addressMap={addressMap}
@@ -356,6 +380,11 @@ function LocalMaps({ hash, navigate, call }: {
           onApplyPatch={canReadFolder ? showPatch : undefined}
           onChangeFolder={canReadFolder ? () => setChanging(true) : chooseFolder}
           reading={reading}
+          autoOpened={autoOpened}
+          onAutoOpenedSeen={() => {
+            localStorage.setItem(AUTO_OPENED_SEEN_KEY, '1');
+            setAutoOpenedSeen(true);
+          }}
           startPage={changing && startPage}
           onMove={(location) => { if (client.sessionId) history.saveLocation(client.sessionId, location); }}
           share={

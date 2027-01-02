@@ -34,7 +34,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2027-01-02',
     scope: 'maps',
     title: 'Return to your maps without choosing the folder again',
-    body: 'Chrome and Edge list the folders you opened in History, with the last map and camera of each, and show progress while they read them.',
+    body: 'Chrome and Edge list the folders you opened in History, with the last map and camera of each, and open the last one by themselves if you allow every visit.',
   },
   {
     id: '2027-01-02-demo-data',
