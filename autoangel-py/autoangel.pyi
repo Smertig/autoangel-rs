@@ -777,6 +777,7 @@ class AddBuilding:
         bmd: bytes,
         pos: Tuple[float, float, float],
         orientation: Optional[BuildingOrientation] = None,
+        scale: Optional[float] = None,
         *,
         reflect: bool,
         refract: bool,
@@ -786,6 +787,7 @@ class AddBuilding:
         :param bmd: Content of the ``.bmd`` to copy the model from.
         :param pos: Position of the building.
         :param orientation: Directions of the building, ``None`` to keep those of ``bmd``.
+        :param scale: How many times larger than ``bmd`` to make the building around ``pos``.
         """
         ...
 
@@ -803,9 +805,10 @@ class MoveBuilding:
         pos: Optional[Tuple[float, float, float]] = None,
         orientation: Optional[BuildingOrientation] = None,
         new_path: Optional[str] = None,
+        scale: Optional[float] = None,
     ) -> "MoveBuilding":
         """
-        At least one of ``pos`` and ``orientation`` is needed.
+        At least one of ``pos``, ``orientation`` and ``scale`` is needed.
 
         :param export_id: ID of the building.
         :param bmd: Content of its current ``.bmd``.
@@ -813,6 +816,8 @@ class MoveBuilding:
         :param orientation: New directions, ``None`` to keep the current ones.
         :param new_path: Path of a new ``.bmd``. Without it a building that shares
             its ``.bmd`` with others gets a new path chosen by the library.
+        :param scale: How many times larger than ``bmd`` to make the building around
+            its position.
         """
         ...
 
@@ -869,6 +874,25 @@ def read_bmd_hulls(data: bytes) -> List[BmdHull]:
 
     :param data: Content of the ``.bmd`` file.
     :raises Exception: If the file is damaged or its version is not supported.
+    """
+    ...
+
+
+def transform_bmd(
+    data: bytes,
+    pos: Optional[Tuple[float, float, float]] = None,
+    orientation: Optional[BuildingOrientation] = None,
+    scale: Optional[float] = None,
+) -> bytes:
+    """
+    Move, turn and scale a building model with its collision, like ``edit_buildings``.
+
+    :param data: Content of the ``.bmd`` file.
+    :param pos: New position, ``None`` to keep the current one.
+    :param orientation: New directions, ``None`` to keep the current ones.
+    :param scale: How many times larger to make the building around its position.
+    :raises Exception: If the file is damaged or its version is not supported, ``scale``
+        is not positive, or the directions are not perpendicular unit vectors.
     """
     ...
 

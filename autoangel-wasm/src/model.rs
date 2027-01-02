@@ -520,6 +520,19 @@ pub fn parse_bmd_hulls(
         .map_err(|e| crate::format_error(&e))
 }
 
+/// Move, turn and scale a BMD with its collision, like `editBuildings` does.
+#[wasm_bindgen(js_name = "transformBmd")]
+pub fn transform_bmd(
+    data: &[u8],
+    transform: autoangel_core::model::bmd_edit::BmdTransform,
+) -> Result<Vec<u8>, JsError> {
+    pollster::block_on(autoangel_core::model::bmd_edit::transform_bmd(
+        data, transform,
+    ))
+    .map(|model| model.data)
+    .map_err(|e| crate::format_error(&e))
+}
+
 /// Parse still meshes of a simple MOX model, such as a tuft of grass, from bytes.
 #[wasm_bindgen(js_name = "parseMox")]
 pub fn parse_mox(data: &[u8]) -> Result<autoangel_core::model::mox::MoxModel, JsError> {

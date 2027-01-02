@@ -10,7 +10,7 @@ are only read, results stay in memory. The exit code is 1 if any map fails.
 
 On every map:
 - no edits give back the input bytes;
-- a sample building is moved, moved with a turn, and deleted;
+- a sample building is moved, moved with a turn, scaled with its collision, and deleted;
 - a copy of it is added and deleted again, which gives back the input bytes;
 - after each edit all other objects keep their data and blocks.
 
@@ -193,6 +193,27 @@ def audit(ecwld_path, pack, files):
             check(close(vec(moved_record, 12) + vec(moved_record, 24), new_dir + new_up), "orientation")
         else:
             check(moved_record[12:40] == record[12:40], "move changed orientation or flags")
+
+    for scale in 0.5, 1.5:
+        scaled = autoangel.edit_buildings(
+            world, shared, [autoangel.MoveBuilding(export_id, bmd, new_pos, scale=scale)]
+        )
+        check(check_others(scaled, before, export_id)[1], "scaled building is in no block")
+        [model] = scaled.bmds
+        sizes = vec(bmd, transform), vec(model.data, bmd_transform(model.data))
+        check(close([size * scale for size in sizes[0]], sizes[1]), "scale of the .bmd")
+        old_hulls, new_hulls = autoangel.read_bmd_hulls(bmd), autoangel.read_bmd_hulls(model.data)
+        wrong = 0
+        for old, new in zip(old_hulls, new_hulls, strict=True):
+            is_scaled = True
+            for pick in min, max:
+                old_corner, new_corner = ([pick(axis) for axis in zip(*sum(h.faces, []))] for h in (old, new))
+                expected = [p + (x - o) * scale for x, o, p in zip(old_corner, old_pos, new_pos)]
+                # As far as the library lets hulls stick out of their bevels.
+                is_scaled &= all(abs(a - b) < 0.1 for a, b in zip(expected, new_corner))
+            wrong += not is_scaled
+        # Corners where planes meet at small angles are found imprecisely.
+        check(wrong <= len(old_hulls) / 100, f"{wrong} of {len(old_hulls)} scaled hulls")
 
     deleted = autoangel.edit_buildings(world, shared, [autoangel.DeleteBuilding(export_id)])
     check(check_others(deleted, before, export_id) == (None, None), "deleted building is still there")
