@@ -37,6 +37,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     body: 'Select a model while editing a map. New models no longer freeze in a jump if they can stand.',
   },
   {
+    id: '2027-01-02-convert-model',
+    date: '2027-01-02',
+    scope: 'pck',
+    title: 'Convert models for older clients',
+    body: 'A copied model is pasted in versions found in the open packages.',
+  },
+  {
     id: '2027-01-01-maps-agent-edit',
     date: '2027-01-01',
     scope: 'maps',

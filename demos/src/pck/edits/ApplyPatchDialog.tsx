@@ -5,14 +5,20 @@ import { Modal } from '@shared/components/Modal';
 import type { CopiedModel } from '@shared/util/copied-model';
 import type { AutoangelModule } from '../../types/autoangel';
 import type { PackageSlot } from '../usePackageSlots';
+import { FileGroup } from './FileGroup';
 import { findTargets, planPatch, type EditedPackages, type PlannedFile } from './planPatch';
 import type { EditsApi } from './useEdits';
 import styles from './edits.module.css';
 
 interface ApplyPatchDialogProps {
-  file: File;
+  /** What the patch is called. */
+  name: string;
+  /** `null` while it is not known. */
+  file: Blob | Promise<Blob> | null;
   /** The copied model that the patch is of, if it is not one chosen by the user. */
   copied?: CopiedModel;
+  /** Shown above the files. */
+  header?: ReactNode;
   wasm: AutoangelModule;
   packages: EditedPackages;
   addStep: EditsApi['addStep'];
@@ -38,6 +44,8 @@ const TEXT = {
 
 const LETTER = { added: 'A', modified: 'M', deleted: 'D' } as const;
 
+const statusMark = ({ status }: PlannedFile) => <DiffBadge status={status}>{LETTER[status]}</DiffBadge>;
+
 /** More skipped files than this are folded, not to hide the ones that will be changed. */
 const MAX_OPEN_SKIPPED = 10;
 
@@ -46,41 +54,9 @@ interface Loaded {
   targets: Map<string, PackageSlot[]>;
   /** `null` until every package is chosen. */
   files: PlannedFile[] | null;
-  /** The choice of packages that `files` are for. */
+  /** The patch and the choice of packages that `files` are for. */
+  file: Blob | Promise<Blob>;
   chosen: ReadonlyMap<string, number>;
-}
-
-function FileGroup({ title, hint, files, open, header, children }: {
-  title: string;
-  hint?: string;
-  /** What to show above the files. */
-  header?: ReactNode;
-  files: PlannedFile[];
-  open: boolean;
-  /** What to show under the path. */
-  children?: (file: PlannedFile) => ReactNode;
-}) {
-  if (files.length === 0) return null;
-  return (
-    <details className={styles.patchGroup} open={open}>
-      <summary>
-        {title} ({files.length})
-        {hint && <span className={styles.patchHint}>{hint}</span>}
-      </summary>
-      {header}
-      <ul aria-label={title}>
-        {files.map((f) => (
-          <li key={f.path}>
-            <DiffBadge status={f.status}>{LETTER[f.status]}</DiffBadge>
-            <div>
-              <div className={styles.patchPath}>{f.path}</div>
-              {children?.(f)}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
 }
 
 /** Files that a copied model lacks. */
@@ -95,7 +71,9 @@ function CopyProblem({ title, paths }: { title: string; paths: string[] }) {
 }
 
 /** Shows what a patch does to the open packages and applies it as one step. */
-export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClose }: ApplyPatchDialogProps) {
+export function ApplyPatchDialog({
+  name, file, copied, header, wasm, packages, addStep, onClose,
+}: ApplyPatchDialogProps) {
   const text = TEXT[copied ? 'paste' : 'apply'];
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -108,10 +86,12 @@ export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClos
   // Nothing can change the packages while the window is open.
   const packagesRef = useRef(packages);
   useEffect(() => {
+    if (!file) return;
+    setError(null);
     const abort = new AbortController();
     void (async () => {
       try {
-        const patch = wasm.Patch.parse(new Uint8Array(await file.arrayBuffer()));
+        const patch = wasm.Patch.parse(new Uint8Array(await (await file).arrayBuffer()));
         try {
           const targets = findTargets(patch, packagesRef.current);
           const needsChoice = [...targets].some(([root, slots]) => slots.length > 1 && !chosen.has(root));
@@ -123,8 +103,7 @@ export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClos
             abort.signal,
           );
           if (abort.signal.aborted) return;
-          setAccepted(new Set());
-          setLoaded({ description: patch.description, targets, files, chosen });
+          setLoaded({ description: patch.description, targets, files, file, chosen });
         } finally {
           patch.free();
         }
@@ -135,7 +114,7 @@ export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClos
     return () => abort.abort();
   }, [file, wasm, chosen]);
 
-  const isLoading = loaded?.chosen !== chosen && error === null;
+  const isLoading = (!loaded || loaded.file !== file || loaded.chosen !== chosen) && error === null;
   const files = isLoading ? null : loaded?.files;
   const groups = useMemo(() => {
     const of = (outcome: PlannedFile['outcome']) => files?.filter((f) => f.outcome === outcome) ?? [];
@@ -159,7 +138,7 @@ export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClos
   const apply = async () => {
     setApplying(true);
     await addStep(
-      `${text.done} ${file.name}${skipped > 0 ? ` \u00b7 ${skipped} skipped` : ''}`,
+      `${text.done} ${name}${skipped > 0 ? ` \u00b7 ${skipped} skipped` : ''}`,
       applied.flatMap((f) => ('step' in f ? [f.step] : [])),
     );
     // If it failed, the error is on the page.
@@ -192,7 +171,7 @@ export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClos
 
   return (
     <Modal
-      title={`${text.verb} ${file.name}`}
+      title={`${text.verb} ${name}`}
       onClose={onClose}
       testId="apply-patch"
       wide
@@ -231,13 +210,17 @@ export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClos
           {text.verb} {root} to
           <select
             value={chosen.get(root) ?? ''}
-            onChange={(e) => setChosen(new Map(chosen).set(root, Number(e.target.value)))}
+            onChange={(e) => {
+              setAccepted(new Set());
+              setChosen(new Map(chosen).set(root, Number(e.target.value)));
+            }}
           >
             <option value="" disabled>Choose a package{'\u2026'}</option>
             {slots.map((s) => <option key={s.pkgId} value={s.pkgId}>{s.pckName}</option>)}
           </select>
         </label>
       ))}
+      {header}
       {isLoading && <div>Comparing with the open packages{'\u2026'}</div>}
       {files?.length === 0 && <div>There are no changes of files in it.</div>}
       {files && files.length > 0 && (
@@ -246,6 +229,7 @@ export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClos
             title="Needs a choice"
             hint="Unchecked files are skipped"
             files={conflict}
+            mark={statusMark}
             header={acceptAll}
             open
           >
@@ -267,12 +251,13 @@ export function ApplyPatchDialog({ file, copied, wasm, packages, addStep, onClos
           <FileGroup
             title={text.impossible}
             files={groups.impossible}
+            mark={statusMark}
             open={groups.impossible.length <= MAX_OPEN_SKIPPED}
           >
             {(f) => 'reason' in f && <div className={styles.patchError}>{f.reason}</div>}
           </FileGroup>
-          <FileGroup title="Ready" files={groups.ready} open />
-          <FileGroup title={text.same} files={groups.done} open={false} />
+          <FileGroup title="Ready" files={groups.ready} mark={statusMark} open />
+          <FileGroup title={text.same} files={groups.done} mark={statusMark} open={false} />
         </div>
       )}
       {copied && kept > 0 && (
