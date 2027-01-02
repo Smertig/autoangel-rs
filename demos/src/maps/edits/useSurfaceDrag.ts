@@ -1,14 +1,13 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import type { MapWorld } from '../map-world';
-import type { Vec3 } from '../worker-protocol';
-import type { SurfaceDrag } from './placing';
 
 export interface Dragged {
-  drag: SurfaceDrag;
-  /** Show it at a point of the scene while it is dragged; where it was, if null. */
-  show: (at: Vec3 | null) => void;
-  /** Leave it where it was dropped. */
-  save: (at: Vec3) => Promise<unknown>;
+  /** Show it as the pointer at a point of the page drags it. */
+  show: (clientX: number, clientY: number) => void;
+  /** Leave it as it was shown last, if it was. */
+  save: () => Promise<unknown>;
+  /** Show it as it was. */
+  cancel: () => void;
   /** It is dropped; what this returns is called once it is saved, if it could be. */
   startSaving: () => () => void;
 }
@@ -30,7 +29,7 @@ export function useSurfaceDrag(
     if (e.button !== 0 || !e.isPrimary || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const dragged = grab(e);
     if (!dragged) return;
-    const { drag, show, save, startSaving } = dragged;
+    const { show, save, cancel, startSaving } = dragged;
     // The camera stays where it is.
     e.stopPropagation();
     world.camera.interrupt();
@@ -39,26 +38,23 @@ export function useSurfaceDrag(
     const listeners = new AbortController();
     const options = { signal: AbortSignal.any([listeners.signal, closed]) };
     container.setPointerCapture(e.pointerId);
+    closed.addEventListener('abort', cancel, { signal: listeners.signal });
     container.addEventListener('pointermove', (move) => {
       if (move.pointerId !== e.pointerId) return;
       dragging ||= Math.hypot(move.clientX - e.clientX, move.clientY - e.clientY) > clickDistance;
-      if (dragging) show(drag.move(move.clientX, move.clientY));
+      if (dragging) show(move.clientX, move.clientY);
     }, options);
-    const drop = async () => {
-      const at = await drag.drop();
-      if (at) await save(at);
-    };
     container.addEventListener('pointerup', (up) => {
       if (up.pointerId !== e.pointerId) return;
       listeners.abort();
       const stop = startSaving();
-      drop().catch((error) => onError(error instanceof Error ? error.message : String(error))).finally(stop);
+      save().catch((error) => onError(error instanceof Error ? error.message : String(error))).finally(stop);
     }, options);
     // Without `pointerup` before it, the browser has taken the pointer away.
     container.addEventListener('lostpointercapture', (lost) => {
       if (lost.pointerId !== e.pointerId) return;
       listeners.abort();
-      show(null);
+      cancel();
     }, options);
   };
 

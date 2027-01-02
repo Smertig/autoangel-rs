@@ -4,6 +4,7 @@ import type { AnimatedModel } from 'autoangel';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createRef, useState } from 'react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import type { GizmoDrag } from '../../gizmo';
 import type { MapWorld } from '../../map-world';
 import { MapEditor, type MapEditorHandle } from '../MapEditor';
 import { useMapEdits } from '../useMapEdits';
@@ -23,6 +24,9 @@ function setup(name: string) {
   const world = {
     setModels: vi.fn(),
     pickModel: () => 7,
+    showGizmo: async () => {},
+    hoverGizmo: () => {},
+    grabGizmo: (): GizmoDrag | null => null,
     surfaceAt: (x: number, z: number) => ({ point: [x, 0, z], isGround: true }),
     floorUnder: ([x, , z]: number[]) => ({ point: [x, 0, z], isGround: true }),
     toPage: ([x, , z]: number[]) => ({ x, y: z }),

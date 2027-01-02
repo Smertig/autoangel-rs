@@ -8,6 +8,7 @@ import { buildingPath, flipZ } from '../location';
 import type { MapWorld } from '../map-world';
 import type { BuildingInfo, EditedBuilding, Vec3 } from '../worker-protocol';
 import { describeBuilding } from './agentBuildings';
+import { gizmoDragged } from './gizmoDrag';
 import { onGround, SurfaceDrag } from './placing';
 import { PoseFields } from './PoseFields';
 import { buildingChanges, heading, turnTo, type MapHistory } from './types';
@@ -109,19 +110,33 @@ export function BuildingEditor({
   const turn = (building: EditedBuilding, degrees: number) => turnAround(building, degrees, middle(building));
 
   useSurfaceDrag({ world, containerRef, clickDistance, onError }, (e) => {
-    if (!shown || !canDrag() || world.pick(e.clientX, e.clientY) !== id) return null;
-    // A click selects the model in front of the building.
-    if (world.pickModel(e.clientX, e.clientY) !== null) return null;
+    if (!shown || !canDrag()) return null;
+    const gizmo = world.grabGizmo(e);
+    if (gizmo && gizmo !== 'middle') {
+      return gizmoDragged({ drag: gizmo, item: shown, name, turn, show, save, startSaving });
+    }
+    if (!gizmo) {
+      if (world.pick(e.clientX, e.clientY) !== id) return null;
+      // A click selects the model in front of the building.
+      if (world.pickModel(e.clientX, e.clientY) !== null) return null;
+    }
     const [x, , z] = middle(shown);
     const { pos } = shown;
     const moveTo = (at: Vec3): Vec3 => {
       const [newX, y, newZ] = flipZ(at);
       return [pos[0] + newX - x, y, pos[2] + newZ - z];
     };
+    const drag = new SurfaceDrag(onGround(world), flipZ([x, pos[1], z]), e.clientX, e.clientY);
     return {
-      drag: new SurfaceDrag(onGround(world), flipZ([x, pos[1], z]), e.clientX, e.clientY),
-      show: (at) => show(at && { ...shown, pos: moveTo(at) }),
-      save: (at) => save(`Moved ${name}`, (before) => ({ ...before, pos: moveTo(at) })),
+      show: (clientX, clientY) => {
+        const at = drag.move(clientX, clientY);
+        show(at && { ...shown, pos: moveTo(at) });
+      },
+      save: async () => {
+        const at = await drag.drop();
+        if (at) await save(`Moved ${name}`, (before) => ({ ...before, pos: moveTo(at) }));
+      },
+      cancel: () => show(null),
       startSaving,
     };
   });
@@ -134,7 +149,7 @@ export function BuildingEditor({
       onFrame={() => world.frame(id)}
       onClose={onClose}
       fields={shown && <PoseFields name={name} item={shown} turn={turn} onPreview={show} onChange={change} />}
-      hint={shown && 'Drag the building to move it.'}
+      hint={shown && 'Drag the building over the map, or use its arrows and ring.'}
       actions={<button className={`${shared.button} ${shared.danger}`} onClick={remove}>Delete</button>}
     />
   );

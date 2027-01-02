@@ -79,7 +79,7 @@ export function ModelCard({ model, readActions, onPreview, onChange, onFrame, on
           onChange={(action) => onChange(`Changed the animation of ${name}`, (before) => ({ ...before, action }))}
         />
       </dl>
-      <p className={styles.hint}>Drag the model to move it.</p>
+      <p className={styles.hint}>Drag the model over the map, or use its arrows and ring.</p>
       <div className={styles.cardActions}>
         <button className={mapStyles.frame} onClick={onFrame}>Frame</button>
         <button

@@ -13,6 +13,7 @@ import { Effects } from './effects';
 import { MapCamera, type CameraView } from './map-camera';
 import { Fades } from './fades';
 import { GameSpace } from './game-space';
+import { Gizmo, type GizmoDrag } from './gizmo';
 import { Grass } from './grass';
 import { MapGestures } from './map-gestures';
 import { groupModels } from './model-kinds';
@@ -184,6 +185,8 @@ export class MapWorld {
   private readonly space: GameSpace;
   private readonly outline: SelectionOutline;
   private selection: Selection | null = null;
+  private gizmo: Gizmo | null = null;
+  private gizmoShown = false;
   private effects: Effects | null = null;
   private models: Models | null = null;
   /** What `models` show. */
@@ -252,6 +255,7 @@ export class MapWorld {
     this.scene.onAfterRender = () => {
       this.space.render(v.renderer);
       this.outline.render(v.renderer, this.camera.object, this.selectedMeshes());
+      this.placeGizmo()?.render(v.renderer);
     };
 
     this.ground = new GroundMaterials(THREE, {
@@ -703,6 +707,52 @@ export class MapWorld {
     this.viewer.requestRender();
   }
 
+  /** Show handles that move and turn what is selected. */
+  async showGizmo(shown: boolean): Promise<void> {
+    if (this.disposed) return;
+    this.gizmoShown = shown;
+    this.hoverGizmo(null);
+    if (shown && !this.gizmo) {
+      const { renderer } = this.viewer;
+      const requestRender = () => { if (!this.disposed) this.viewer.requestRender(); };
+      const gizmo = await Gizmo.create(this.THREE, this.camera.object, renderer.domElement, requestRender);
+      if (this.disposed || this.gizmo) {
+        gizmo.dispose();
+        return;
+      }
+      this.gizmo = gizmo;
+    }
+    this.viewer.requestRender();
+  }
+
+  /** Highlight the handle under a pointer. */
+  hoverGizmo(pointer: PointerEvent | null): void {
+    const handle = (pointer ? this.placeGizmo() : this.gizmo)?.hover(pointer) ?? false;
+    this.viewer.renderer.domElement.style.cursor = handle ? 'pointer' : '';
+  }
+
+  /** Start dragging the handle under a pointer, if there is one. */
+  grabGizmo({ clientX, clientY }: PointerEvent): GizmoDrag | 'middle' | null {
+    return this.placeGizmo()?.grab(clientX, clientY) ?? null;
+  }
+
+  /** The handles where they have to be now; null if there are none. */
+  private placeGizmo(): Gizmo | null {
+    const at = this.gizmoPoint();
+    if (!at || !this.gizmo) return null;
+    this.gizmo.place(at);
+    return this.gizmo;
+  }
+
+  /** The point that what is selected turns around; null without handles. */
+  private gizmoPoint(): ThreeModule.Vector3 | null {
+    const { selection, THREE } = this;
+    if (!this.gizmoShown || !selection) return null;
+    if (selection.kind === 'building') return this.buildingBox(selection.id)?.getCenter(new THREE.Vector3()) ?? null;
+    const model = this.placedModels.find((m) => m.export_id === selection.id);
+    return model ? new THREE.Vector3(...flipZ(model.pos)) : null;
+  }
+
   private selectedMeshes(): OutlinedMesh[] {
     const { selection } = this;
     if (!selection) return [];
@@ -734,6 +784,7 @@ export class MapWorld {
     this.water.dispose();
     this.sky.dispose();
     this.outline.dispose();
+    this.gizmo?.dispose();
     this.viewer.dispose();
   }
 
