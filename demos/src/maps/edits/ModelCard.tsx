@@ -1,12 +1,8 @@
 import type { AnimatedModel } from 'autoangel';
 import { useEffect, useId, useState } from 'react';
-import { CopyButton } from '@shared/components/CopyButton';
-import shared from '@shared/edits/edits.module.css';
 import { normalizePath } from '@shared/util/path';
-import mapStyles from '../components/MapView.module.css';
-import { formatPosition } from '../location';
 import { playedAction } from '../model-actions';
-import { PoseFields } from './PoseFields';
+import { ObjectCard } from './ObjectCard';
 import styles from './edits.module.css';
 import { modelName } from './types';
 
@@ -57,39 +53,24 @@ interface ModelCardProps {
 export function ModelCard({ model, readActions, onPreview, onChange, onFrame, onClose }: ModelCardProps) {
   const name = modelName(model);
   const path = normalizePath(model.model_path);
-  const position = formatPosition(model.pos);
-
   return (
-    <section
-      className={`${mapStyles.panel} ${mapStyles.card}`}
-      data-testid="model-selection"
-      data-export-id={model.export_id}
+    <ObjectCard
+      kind="model"
+      name={name}
+      path={path}
+      object={model}
+      hint="Drag the model over the map, or use its arrows and rings."
+      onPreview={onPreview}
+      onChange={onChange}
+      onFrame={onFrame}
+      onClose={onClose}
     >
-      <button className={mapStyles.close} onClick={onClose} aria-label="Deselect">×</button>
-      <h2>{name}</h2>
-      <dl>
-        <dt>Position</dt>
-        <dd>{position} <CopyButton text={position} title="Copy position" /></dd>
-        <dt>Path</dt>
-        <dd>{path} <CopyButton text={path} /></dd>
-        <PoseFields name={name} item={model} center={({ pos }) => pos} onPreview={onPreview} onChange={onChange} />
-        <AnimationField
-          path={path}
-          action={model.action}
-          readActions={readActions}
-          onChange={(action) => onChange(`Changed the animation of ${name}`, (before) => ({ ...before, action }))}
-        />
-      </dl>
-      <p className={styles.hint}>Drag the model over the map, or use its arrows and rings.</p>
-      <div className={styles.cardActions}>
-        <button className={mapStyles.frame} onClick={onFrame}>Frame</button>
-        <button
-          className={`${shared.button} ${shared.danger}`}
-          onClick={() => onChange(`Deleted ${name}`, () => null)}
-        >
-          Delete
-        </button>
-      </div>
-    </section>
+      <AnimationField
+        path={path}
+        action={model.action}
+        readActions={readActions}
+        onChange={(action) => onChange(`Changed the animation of ${name}`, (before) => ({ ...before, action }))}
+      />
+    </ObjectCard>
   );
 }
