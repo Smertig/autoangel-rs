@@ -136,6 +136,12 @@ export class Models {
     return !box || box.isEmpty() ? null : box;
   }
 
+  /** What a model is drawn with now: nothing when it is out of view. */
+  meshes(id: number): readonly ThreeModule.Mesh[] {
+    const meshes = this.find(({ place }) => place.id === id)?.playing?.meshes ?? [];
+    return meshes.filter(({ parent }) => parent === this.mirror);
+  }
+
   /** The nearest model on a ray in the map's scene. */
   pick(raycaster: ThreeModule.Raycaster): { id: number; distance: number } | null {
     const meshes = this.mirror.children as ThreeModule.Mesh[];

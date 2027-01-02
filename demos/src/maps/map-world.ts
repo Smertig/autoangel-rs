@@ -7,7 +7,7 @@ import type { AutoangelModule } from '../types/autoangel';
 import { Backdrop, createGrid, gridHeight } from './backdrop';
 import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
-import { BuildingPreview, poseChange } from './building-preview';
+import { BuildingPreview, buildingRanges, poseChange } from './building-preview';
 import { sketchBuildings, type PaperUniforms } from './building-sketch';
 import { Effects } from './effects';
 import { MapCamera, type CameraView } from './map-camera';
@@ -21,6 +21,7 @@ import { heightRange, PALETTES, type Theme } from './relief';
 import { GroundMaterials } from './ground-materials';
 import { buildingPath, flipZ } from './location';
 import { createTerrainMaterial, setTerrainTheme } from './terrain-material';
+import { type OutlinedMesh, SelectionOutline } from './selection-outline';
 import { Sky } from './sky';
 import { TextureLoader } from './texture-loader';
 import { sketchCrowns } from './crown-sketch';
@@ -78,13 +79,8 @@ export interface MapWorldOptions {
   onError: (error: unknown) => void;
 }
 
-/** In CSS pixels of the container. */
-interface ScreenRect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
+/** What is selected on the map. */
+export type Selection = { kind: 'building' | 'model'; id: number };
 
 /** A point of a building or of the ground in scene space. */
 export interface Surface {
@@ -186,6 +182,8 @@ export class MapWorld {
   private trees: Trees | null = null;
   private grass: Grass | null = null;
   private readonly space: GameSpace;
+  private readonly outline: SelectionOutline;
+  private selection: Selection | null = null;
   private effects: Effects | null = null;
   private models: Models | null = null;
   /** What `models` show. */
@@ -250,7 +248,11 @@ export class MapWorld {
       || (this.effects?.active ?? false) || (this.models?.active ?? false);
     v.onFrameUpdate = () => this.update();
     this.space = new GameSpace(THREE);
-    this.scene.onAfterRender = () => this.space.render(v.renderer);
+    this.outline = new SelectionOutline(THREE);
+    this.scene.onAfterRender = () => {
+      this.space.render(v.renderer);
+      this.outline.render(v.renderer, this.camera.object, this.selectedMeshes());
+    };
 
     this.ground = new GroundMaterials(THREE, {
       base: this.terrainMaterial,
@@ -695,32 +697,26 @@ export class MapWorld {
     return building ? { point: building.point, isGround: false } : null;
   }
 
-  /** Bounds of a loaded building in CSS pixels of the container; null when it is not visible. */
-  screenRect(id: number): ScreenRect | null {
-    return this.boxRect(this.buildingBox(id));
+  /** Outline a building or an animated model. */
+  select(selection: Selection | null): void {
+    this.selection = selection;
+    this.viewer.requestRender();
   }
 
-  /** The same for an animated model. */
-  modelScreenRect(id: number): ScreenRect | null {
-    return this.boxRect(this.modelBox(id));
-  }
-
-  private boxRect(box: ThreeModule.Box3 | undefined): ScreenRect | null {
-    if (!box) return null;
-    const { clientWidth, clientHeight } = this.options.container;
-    let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
-    const point = new this.THREE.Vector3();
-    for (let i = 0; i < 8; i++) {
-      point.set(
-        i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z,
-      ).project(this.camera.object);
-      if (point.z > 1) return null;
-      left = Math.min(left, ((point.x + 1) / 2) * clientWidth);
-      right = Math.max(right, ((point.x + 1) / 2) * clientWidth);
-      top = Math.min(top, ((1 - point.y) / 2) * clientHeight);
-      bottom = Math.max(bottom, ((1 - point.y) / 2) * clientHeight);
+  private selectedMeshes(): OutlinedMesh[] {
+    const { selection } = this;
+    if (!selection) return [];
+    const { kind, id } = selection;
+    if (kind === 'model') {
+      return (this.models?.meshes(id) ?? []).map((mesh) => ({
+        mesh, alphaTest: (mesh.material as ThreeModule.Material).alphaTest,
+      }));
     }
-    return { left, top, width: right - left, height: bottom - top };
+    const shown = this.moved?.id === id ? this.moved.shown?.preview : undefined;
+    return (shown ?? this.built.get(id))?.meshes.flatMap(
+      // `sketchBuildings` cuts textures at the same opacity.
+      (mesh) => buildingRanges(mesh, id).map((range) => ({ mesh, range, alphaTest: 0.5 })),
+    ) ?? [];
   }
 
   dispose(): void {
@@ -737,6 +733,7 @@ export class MapWorld {
     this.models?.dispose();
     this.water.dispose();
     this.sky.dispose();
+    this.outline.dispose();
     this.viewer.dispose();
   }
 

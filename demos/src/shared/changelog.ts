@@ -30,6 +30,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     body: 'Click Edit to move, turn and delete them or add models; an AI agent can also add buildings.',
   },
   {
+    id: '2027-01-02-maps-selection-outline',
+    date: '2027-01-02',
+    scope: 'maps',
+    title: 'Outline around the selected building or model',
+    body: 'It follows the shape of the object and is also seen through what is in front of it.',
+  },
+  {
     id: '2027-01-01-pck-edit',
     date: '2027-01-02',
     scope: 'pck',

@@ -22,8 +22,7 @@
   border-radius: 6px;
 }
 
-.view[data-clean] .panel,
-.view[data-clean] .brackets {
+.view[data-clean] .panel {
   display: none;
 }
 
@@ -319,26 +318,6 @@
   background: none;
   border: 0;
 }
-
-.brackets {
-  position: absolute;
-  left: 0;
-  top: 0;
-  pointer-events: none;
-}
-
-.brackets i {
-  position: absolute;
-  width: 15px;
-  height: 15px;
-  border: 0 solid var(--accent);
-  filter: drop-shadow(0 0 1.5px var(--surface));
-}
-
-.brackets i:nth-child(1) { left: 0; top: 0; border-width: 2.5px 0 0 2.5px; }
-.brackets i:nth-child(2) { right: 0; top: 0; border-width: 2.5px 2.5px 0 0; }
-.brackets i:nth-child(3) { left: 0; bottom: 0; border-width: 0 0 2.5px 2.5px; }
-.brackets i:nth-child(4) { right: 0; bottom: 0; border-width: 0 2.5px 2.5px 0; }
 
 /* Status line */
 
