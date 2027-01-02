@@ -33,8 +33,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     id: '2027-01-02-demo-data',
     date: '2027-01-02',
     scope: 'shared',
-    title: 'Try the viewers without your own files',
-    body: 'Load demo data opens a sample in the elements and PCK viewers.',
+    title: 'Try the demos without your own files',
+    body: 'Load demo data opens a sample in the elements and PCK viewers and the diff.',
   },
   {
     id: '2027-01-02-pck-diff-models',
