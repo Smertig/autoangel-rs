@@ -21,6 +21,8 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 30000,
   retries: 0,
+  // Otherwise one worker runs all tests of a file, and the largest file holds up the run.
+  fullyParallel: true,
   use: {
     baseURL: 'http://localhost:9854',
     headless: true,
