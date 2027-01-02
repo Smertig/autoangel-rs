@@ -1,6 +1,7 @@
 import { useMemo, useRef, type RefObject } from 'react';
 import type { AgentTool } from '@shared/agent/connect';
 import type { PackageView } from '@shared/package';
+import { copyModel } from '@shared/util/copied-model';
 import type { AutoangelModule } from '../types/autoangel';
 import { createPckAgentTools, type PckAgentEdits, type PckAgentPage } from './agent-tools';
 import type { PackageSlot } from './usePackageSlots';
@@ -24,22 +25,29 @@ export function usePckAgentTools(options: PckAgentToolsOptions): AgentTool[] {
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const canEdit = options.edits !== undefined;
-  return useMemo(
-    () => createPckAgentTools({
+  return useMemo(() => {
+    const getWasm = () => {
+      const wasm = optionsRef.current.wasmRef.current;
+      if (!wasm) throw new Error('The page is still loading.');
+      return wasm;
+    };
+    const toContext = ({ pkgId, path }: { pkgId: number; path: string }) =>
+      ({ path, pkg: optionsRef.current.viewFrom(pkgId), wasm: getWasm() });
+    return createPckAgentTools({
       handle: options.handle,
       getSlots: () => optionsRef.current.slots,
       getOpenFile: () => optionsRef.current.openFile,
       openFile: (file) => optionsRef.current.onOpenFile(file),
-      async downloadWithDependencies({ pkgId, path }) {
-        const { viewFrom, wasmRef: { current: wasm } } = optionsRef.current;
-        if (!wasm) throw new Error('The page is still loading.');
+      async downloadWithDependencies(file) {
+        const context = toContext(file);
         const { downloadModel, packZip } = await import('@shared/util/download-model');
-        return downloadModel({ path, pkg: viewFrom(pkgId), wasm }, '.zip', packZip);
+        return downloadModel(context, '.zip', packZip);
       },
+      copyModel: async (file) => copyModel(toContext(file)),
+      getWasm,
       getReadIdleTime: options.getReadIdleTime,
       getPreview: () => optionsRef.current.previewRef.current,
       getEdits: canEdit ? () => optionsRef.current.edits! : undefined,
-    }),
-    [options.handle, options.getReadIdleTime, canEdit],
-  );
+    });
+  }, [options.handle, options.getReadIdleTime, canEdit]);
 }

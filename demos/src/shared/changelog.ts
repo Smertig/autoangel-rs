@@ -45,10 +45,10 @@ export const CHANGELOG: ChangelogEntry[] = [
   },
   {
     id: '2027-01-01-pck-agent',
-    date: '2027-01-01',
+    date: '2027-01-02',
     scope: 'shared',
     title: 'Connect an AI agent to the PCK viewer and maps',
-    body: 'It finds and opens files, looks around maps and takes screenshots; it changes them only if you allow it.',
+    body: 'It finds files, takes screenshots and, if you allow it, edits them and moves models between clients.',
   },
   {
     id: '2027-01-01-pck-model-download-effects',

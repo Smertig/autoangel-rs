@@ -1,7 +1,7 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { test, expect, type Page } from '@playwright/test';
-import { FONT_CSS, SHOT, gotoPath } from './helpers';
+import { callTool, FONT_CSS, SHOT, gotoPath } from './helpers';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string) => path.resolve(__dirname, 'fixtures', name);
@@ -105,4 +105,45 @@ test('files of a model are converted in place, and undone', async ({ page }) => 
 
   await steps(page).last().click();
   await expect.poll(() => versionOf(page, GFX)).toMatch(/: 103$/);
+});
+
+test('agent moves a model to other packages and converts it', async ({ page }) => {
+  await page.route('**/webmcp-local-relay@*/**', (route) => route.fulfill({
+    body: '<html><head></head></html>', contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': '*' },
+  }));
+  const allowAgent = async () => {
+    await page.getByRole('button', { name: 'Agent', exact: true }).click();
+    await page.getByRole('button', { name: 'Allow access' }).click();
+    await expect(page.locator('iframe[title="Agent relay"]')).toHaveCount(1);
+  };
+  await openPackages(page, [NEWER]);
+  await allowAgent();
+  const { files: [{ pkgId }] } = await callTool(page, 'find_files', { query: ECM });
+  expect(await callTool(page, 'copy_model', { pkgId, path: ECM })).toMatchObject({ copied: ECM, unparsed: [] });
+
+  await page.reload();
+  await openPackages(page, OLDER);
+  await allowAgent();
+  const preview = await callTool(page, 'paste_model', { preview: true });
+  expect(preview).toMatchObject({
+    preview: 'Pasted npc.ecm',
+    versions: { ecm: { newest: 66, detected: 65, pasted: 65 }, gfx: { newest: 103, detected: 95, pasted: 95 } },
+    converted: 2, conflicts: [], impossible: [],
+  });
+  expect(await callTool(page, 'paste_model')).toMatchObject({ isError: true });
+  expect(await callTool(page, 'list_changes')).toMatchObject({ editing: false, counts: { total: 0 } });
+
+  await page.getByLabel('Let agents change files').check();
+  const { model, files } = await callTool(page, 'paste_model', { versions: { gfx: 99 } });
+  expect(files).toBe(preview.files);
+  await expect(steps(page).first()).toContainText('Agent: Pasted npc.ecm');
+  expect(await versionOf(page, GFX)).toMatch(/: 99$/);
+  expect(await callTool(page, 'paste_model', { versions: { gfx: 99 } }))
+    .toMatchObject({ isError: true, content: [{ text: expect.stringContaining('There is nothing to change') }] });
+
+  expect(await callTool(page, 'convert_model', { ...model, versions: { gfx: 95 } }))
+    .toMatchObject({ done: 'Converted 1 file for npc.ecm', converted: 1 });
+  expect(await versionOf(page, GFX)).toMatch(/: 95$/);
+  expect(await callTool(page, 'undo_change')).toEqual({ undone: 'Converted 1 file for npc.ecm' });
+  await expect.poll(() => versionOf(page, GFX)).toMatch(/: 99$/);
 });
