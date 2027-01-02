@@ -119,7 +119,7 @@ To join a share session, open the demo on `https://smertig.github.io` (the relay
 
 ### Older versions of model files (demos)
 
-`demos/src/pck/versions/` converts files of a model with the `downgrade*` functions of the library. `PasteDialog` proposes the newest versions that `detect.ts` finds in a sample of the open packages; it reads the original archives and not the edited files, which are not from the client. Versions corrected by the user are kept in `localStorage` by package (`saved.ts`). `formats.ts` lists the versions to offer: add those that change a format when the library learns them.
+`demos/src/pck/versions/` converts files of a model with the `downgrade*` functions of the library. `PasteDialog` proposes the newest versions that `detect.ts` finds in a sample of the open packages; it reads the original archives and not the edited files, which are not from the client. Versions corrected by the user are kept in `localStorage` by package (`saved.ts`). `paste.ts` and `convert.ts` are shared with `agentModels.ts`, which does the same for agents. `formats.ts` lists the versions to offer: add those that change a format when the library learns them.
 
 ### Edits on the maps (demos)
 

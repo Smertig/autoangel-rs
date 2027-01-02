@@ -27,6 +27,7 @@ function setup() {
     missing: [{ candidates: ['sound/roar.wav', 'sfx/roar.wav'], referencedBy: [files[0]] }],
     unparsed: [],
   }));
+  const copyModel = vi.fn<PckAgentPage['copyModel']>(async () => ({ fileCount: 2, missing: [], unparsed: [] }));
   const getSlots = () => [slot];
   const tools = createPckAgentTools({
     handle: createPckDebugHandle('local', getSlots, async () => new Uint8Array()),
@@ -34,12 +35,14 @@ function setup() {
     getOpenFile: () => null,
     openFile,
     downloadWithDependencies,
+    copyModel,
+    getWasm: () => { throw new Error('The page is still loading.'); },
     getReadIdleTime: () => 0,
     getPreview: () => null,
   });
   const call = async (name: string, input: Record<string, unknown>) =>
     tools.find((tool) => tool.name === name)!.execute(input, { signal: new AbortController().signal });
-  return { call, openFile, downloadWithDependencies };
+  return { call, openFile, downloadWithDependencies, copyModel };
 }
 
 describe('createPckAgentTools', () => {
@@ -69,5 +72,13 @@ describe('createPckAgentTools', () => {
     expect(await call('download_file', { pkgId: 7, path: 'Models\\Lion\\A.ecm', withDependencies: true }))
       .toEqual({ fileName: 'a.zip', fileCount: 3, missing: ['sound/roar.wav'], unparsed: [] });
     expect(downloadWithDependencies).toHaveBeenCalledWith({ pkgId: 7, path: files[0] });
+  });
+
+  it('copies models, but not their parts', async () => {
+    const { call, copyModel } = setup();
+    expect(await call('copy_model', { pkgId: 7, path: 'Models\\Lion\\A.ecm' }))
+      .toEqual({ copied: files[0], fileCount: 2, missing: [], unparsed: [] });
+    expect(copyModel).toHaveBeenCalledWith({ pkgId: 7, path: files[0] });
+    await expect(call('copy_model', { pkgId: 7, path: files[1] })).rejects.toThrow(/Not an .ecm file/);
   });
 });
