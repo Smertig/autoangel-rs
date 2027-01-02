@@ -62,6 +62,8 @@ interface MapViewProps {
   /** Null while it is loading. */
   addable: AddableFiles | null;
   call: CallWorker;
+  /** See `MapEditor`. */
+  onApplyPatch?: (patch: File) => Promise<void>;
   /** The host of shared maps is not reachable now. */
   connectionError: string | null;
   /** Something failed that does not prevent using the map. */
@@ -76,7 +78,7 @@ export interface MapViewHandle {
 }
 
 export function MapView({
-  location, files, archives, previews, editId, addable, call, connectionError, onWarning, ref,
+  location, files, archives, previews, editId, addable, call, onApplyPatch, connectionError, onWarning, ref,
 }: MapViewProps) {
   const name = location.map;
   const theme = useTheme();
@@ -483,6 +485,7 @@ export function MapView({
           edits={edits}
           modelFiles={addable.models}
           ofHost={typeof original.ecwld === 'string'}
+          onApplyPatch={onApplyPatch}
           readActions={readActions}
           containerRef={canvasRef}
           selectedId={selectedModelId}

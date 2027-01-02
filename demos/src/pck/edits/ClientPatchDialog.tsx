@@ -18,6 +18,10 @@ interface ClientPatchDialogProps {
   wasm: AutoangelModule;
   /** Keys of the packages, if they are not the default ones. */
   keys: KeyConfig | null;
+  /** What to apply; the user chooses a file if absent. */
+  patch?: File;
+  /** The user has seen that the files of this folder are changed; called before `onClose`. */
+  onApplied?: (folder: FileSystemDirectoryHandle) => void;
   onClose: () => void;
 }
 
@@ -34,8 +38,10 @@ const TITLE = 'Apply a patch to the game folder';
 const TEST_ID = 'client-patch';
 
 /** Applies a patch to the files of the game on the disk, in its packages or not. */
-export function ClientPatchDialog({ cdn, wasm, keys, onClose }: ClientPatchDialogProps) {
-  const [patch, setPatch] = useState<File | null>(null);
+export function ClientPatchDialog({
+  cdn, wasm, keys, patch: givenPatch, onApplied, onClose,
+}: ClientPatchDialogProps) {
+  const [patch, setPatch] = useState<File | null>(givenPatch ?? null);
   const [folder, setFolder] = useState<FileSystemDirectoryHandle | null>(null);
   /** An earlier patch was interrupted in this folder. */
   const [interrupted, setInterrupted] = useState<FileSystemDirectoryHandle | null>(null);
@@ -141,13 +147,17 @@ export function ClientPatchDialog({ cdn, wasm, keys, onClose }: ClientPatchDialo
     return <SavingWindow title="Applying the patch" testId={TEST_ID} state={state} onCancel={saving.cancel} />;
   }
   if (state.phase === 'saved') {
+    const finish = () => {
+      onApplied?.(folder!);
+      onClose();
+    };
     return (
       <Modal
         title="The patch is applied"
-        onClose={onClose}
+        onClose={finish}
         testId={TEST_ID}
         wide
-        actions={button('Done', onClose, { className: styles.primary })}
+        actions={button('Done', finish, { className: styles.primary })}
       >
         <div className={styles.savedText}>{choice.summary} in <b>{folder!.name}</b>.</div>
         <UndeletedFiles names={state.undeleted} />
@@ -207,7 +217,7 @@ export function ClientPatchDialog({ cdn, wasm, keys, onClose }: ClientPatchDialo
       <ul className={styles.savedPackages}>
         <li>
           <span>{patch?.name ?? 'Patch'}</span>
-          {button(patch ? 'Change\u2026' : 'Choose a .patch or .diff\u2026', () => patchInputRef.current!.click())}
+          {!givenPatch && button(patch ? 'Change\u2026' : 'Choose a .patch or .diff\u2026', () => patchInputRef.current!.click())}
         </li>
         <li>
           <span>{(folder ?? interrupted)?.name ?? 'The folder element of the game'}</span>

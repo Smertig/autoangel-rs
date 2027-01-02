@@ -82,8 +82,15 @@
   overflow-wrap: anywhere;
 }
 
-.download {
+.patch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin: 8px 12px 12px;
+}
+
+.secondary {
+  justify-content: center;
 }
 
 .patchHint {

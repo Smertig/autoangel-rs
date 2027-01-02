@@ -1,6 +1,6 @@
 import { execFileSync } from 'child_process';
-import { copyFileSync, readFileSync, truncateSync, utimesSync } from 'fs';
-import { dirname, join } from 'path';
+import { copyFileSync, readdirSync, readFileSync, truncateSync, utimesSync } from 'fs';
+import { dirname, join, relative, sep } from 'path';
 import { expect, test, type Page } from '@playwright/test';
 import { FONT_CSS, SHOT, callTool, gotoPath } from './helpers';
 import { EFFECT, MODEL, writeMapFixture } from './map-fixture';
@@ -356,6 +356,9 @@ test('guest edits a shared map, and the patch fits the files of the host', async
   await expect(editor.getByRole('listitem').first()).toContainText('npc.ecm');
 
   await expect(editor).toContainText('Send it to the host');
+  // The files are not theirs.
+  await expect(editor.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
+  await expect(editor.getByRole('link', { name: 'PCK viewer' })).toHaveAttribute('href', '../pck/');
   const [file] = await Promise.all([
     guest.waitForEvent('download'), editor.getByRole('button', { name: 'Download hill.patch' }).click(),
   ]);
@@ -781,7 +784,6 @@ test('drags, turns, raises and deletes a building, and the patch has it', async 
   await expect.poll(async () => (await position())[1]).toBeCloseTo(moved[1], 1);
 
   await expect(editor).toHaveScreenshot('editor-patch.png', { ...SHOT, mask: [editor.locator('li time, li span:last-child')] });
-  await expect(editor.getByRole('link', { name: 'PCK viewer' })).toHaveAttribute('href', '../pck/');
   const [file] = await Promise.all([
     page.waitForEvent('download'), page.getByRole('button', { name: 'Download hill.patch' }).click(),
   ]);
@@ -854,6 +856,68 @@ test('moves a building along an axis and turns it by its handles', async ({ page
   await expect(card.getByLabel('Rotation Y')).toHaveValue('0');
   await expect(reset).toBeDisabled();
   expect(await position()).toEqual(placed);
+});
+
+test('applies the edits to the game folder, and the map opens with them', async ({ page }) => {
+  // The map opens twice.
+  test.setTimeout(60000);
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
+  const view = 'eye=20,140,40&target=20,60,0';
+  await page.goto(gotoPath('/maps/') + `#map=hill&${view}`);
+  // Writing to a real folder needs a person.
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map(({ parentPath, name }) => join(parentPath, name))
+    .map((path) => [relative(folder, path).split(sep), readFileSync(path, 'base64')] as const);
+  await page.evaluate(async (files) => {
+    const root = await navigator.storage.getDirectory();
+    for (const [path, data] of files) {
+      let parent = root;
+      for (const name of path.slice(0, -1)) parent = await parent.getDirectoryHandle(name, { create: true });
+      const writable = await (await parent.getFileHandle(path.at(-1)!, { create: true })).createWritable();
+      await writable.write(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+      await writable.close();
+    }
+    window.showDirectoryPicker = async () => root;
+  }, files);
+  await page.getByRole('button', { name: 'Open element to resume hill' }).click();
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+
+  const card = page.getByTestId('map-selection');
+  const edit = page.getByRole('button', { name: /^Edit/ });
+  const { x, y, width, height } = (await page.getByTestId('map-canvas').boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await expect(card).toContainText('tower');
+  await edit.click();
+  const apply = page.getByRole('button', { name: 'Apply to the game folder' });
+  await expect(apply).toBeDisabled();
+  await card.getByLabel('Rotation Y').fill('90');
+  await card.getByLabel('Rotation Y').press('Enter');
+  await expect(edit).toHaveText('Edited · 1');
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.wheel(0, -300);
+  await expect(page).not.toHaveURL(new RegExp(view));
+  await expect(page.locator('[data-settled]')).toBeVisible();
+
+  await apply.click();
+  const window = page.getByTestId('client-patch');
+  await expect(window).toContainText('hill.patch');
+  await window.getByRole('button', { name: /Choose a folder/ }).click();
+  await expect(window.getByRole('list', { name: 'Ready' })).toContainText('litmodels/hill/tower.bmd');
+  const undo = page.waitForEvent('download');
+  await window.getByRole('button', { name: /^Apply to \d/ }).click();
+  expect((await undo).suggestedFilename()).toBe('hill-undo.diff');
+  await expect(window).toContainText('The patch is applied');
+  const url = page.url();
+  await window.getByRole('button', { name: 'Done' }).click();
+
+  // The map itself has the edit now, and the camera stays.
+  await expect(edit).toHaveText('Edit', { timeout: 15000 });
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  expect(page.url()).toBe(url);
+  await expect(card).toContainText('tower');
+  await edit.click();
+  await expect(card.getByLabel('Rotation Y')).toHaveValue('90');
 });
 
 test('agent adds and moves buildings, and the patch has them', async ({ page }) => {

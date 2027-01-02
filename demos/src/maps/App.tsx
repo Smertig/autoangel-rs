@@ -9,8 +9,11 @@ import { RELAY_BASE_URL } from '@shared/share/relay';
 import { SharePanel } from '@shared/share/SharePanel';
 import { useShareHost } from '@shared/share/useShareHost';
 import { resolveCDN } from '../cdn';
+import { ClientPatchDialog } from '../pck/edits/ClientPatchDialog';
 import { usePackageSlots } from '../pck/usePackageSlots';
 import { usePackageView } from '../pck/usePackageView';
+import type { AutoangelModule } from '../types/autoangel';
+import { initWasm } from '../wasm';
 import { createMapsAgentTools } from './agent-tools';
 import {
   findAddableFiles, findClientFiles, readClientFolder, type AddableFiles, type ClientFiles, type MapFiles,
@@ -55,6 +58,8 @@ interface AtlasProps {
   /** Null while it is loading. */
   addable: AddableFiles | null;
   error: string | null;
+  /** See `MapEditor`. */
+  onApplyPatch?: (patch: File) => Promise<void>;
   /** This and `share` are absent when the maps are not the user's own. */
   onChangeFolder?: () => void;
   reading?: LoadProgress | null;
@@ -63,7 +68,7 @@ interface AtlasProps {
 
 /** The list of maps, or the one that the address names. */
 function Atlas({
-  hash, call, maps, previews, archives, getEditId, addable, error, onChangeFolder, reading, share,
+  hash, call, maps, previews, archives, getEditId, addable, error, onApplyPatch, onChangeFolder, reading, share,
 }: AtlasProps) {
   const location = useMemo(() => parseLocation(hash), [hash]);
   const files = location && maps.get(location.map);
@@ -103,6 +108,7 @@ function Atlas({
           editId={getEditId(location.map)}
           addable={addable}
           call={call}
+          onApplyPatch={onApplyPatch}
           connectionError={error}
           onWarning={warn}
         />
@@ -148,6 +154,8 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
   /** The fraction is known only when the page itself reads the folder, and not the browser. */
   const [reading, setReading] = useState<LoadProgress | null>(null);
   const [archivesState, setArchivesState] = useState<ArchivesState>({ ready: false, error: null });
+  /** The patch that the user is applying to the game folder. */
+  const [patching, setPatching] = useState<{ patch: File; wasm: AutoangelModule } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const { slots, loadPackages, removeSlot, getFile } = usePackageSlots(cdn);
@@ -195,6 +203,13 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
     setArchivesState({ ready: true, error });
   }
 
+  async function readFolder(folder: FileSystemDirectoryHandle) {
+    setFolderError(null);
+    setReading({ step: 'Reading the folder…', fraction: 0, bytes: 0 });
+    await openFolder(() => readClientFolder(folder, (done, maps) =>
+      setReading({ step: `Reading maps · ${done} of ${maps}`, fraction: done / maps, bytes: 0 })));
+  }
+
   /** Chrome does not let pages read some folders this way, such as those in Program Files. */
   const canReadFolder = typeof window.showDirectoryPicker === 'function';
   /** Once chosen, the input stays: its late answer must not replace a folder opened the other way. */
@@ -220,10 +235,15 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
       if (!isCancelled) setFolderError(e instanceof Error ? e.message : String(e));
       return;
     }
-    setFolderError(null);
-    setReading({ step: 'Reading the folder…', fraction: 0, bytes: 0 });
-    await openFolder(() => readClientFolder(folder, (done, maps) =>
-      setReading({ step: `Reading maps · ${done} of ${maps}`, fraction: done / maps, bytes: 0 })));
+    await readFolder(folder);
+  };
+  const showPatch = async (patch: File) => setPatching({ patch, wasm: await initWasm(cdn) });
+  /** The browser no longer reads the files that were open, as they have changed. */
+  const openPatched = (folder: FileSystemDirectoryHandle) => {
+    setClient(null);
+    // The map opens where the camera is now: the page does not notice how its view changes the address.
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    void readFolder(folder);
   };
   useEffect(() => {
     const input = inputRef.current!;
@@ -260,6 +280,7 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
           getEditId={(map) => mapFileId(map, client.maps.get(map)!)}
           addable={addable}
           error={folderError}
+          onApplyPatch={canReadFolder ? showPatch : undefined}
           onChangeFolder={chooseFolder}
           reading={reading}
           share={
@@ -283,6 +304,16 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
           )}
           {folderError && <p className={styles.error} role="alert">{folderError}</p>}
         </main>
+      )}
+      {patching && (
+        <ClientPatchDialog
+          cdn={cdn}
+          wasm={patching.wasm}
+          keys={null}
+          patch={patching.patch}
+          onApplied={openPatched}
+          onClose={() => setPatching(null)}
+        />
       )}
     </>
   );
