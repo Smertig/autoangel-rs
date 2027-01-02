@@ -8,6 +8,7 @@ import mapStyles from '../components/MapView.module.css';
 import { flipZ } from '../location';
 import type { MapWorld } from '../map-world';
 import { newModelAction } from '../model-actions';
+import { gizmoDragged } from './gizmoDrag';
 import { ModelCard } from './ModelCard';
 import { ModelPicker } from './ModelPicker';
 import { placeAt, SurfaceDrag } from './placing';
@@ -125,14 +126,47 @@ export function MapEditor({
   }));
 
   useSurfaceDrag({ world, containerRef, clickDistance, onError }, (e) => {
-    if (!selected || placing !== null || world.pickModel(e.clientX, e.clientY) !== selected.export_id) return null;
+    if (!selected || placing !== null) return null;
+    const name = modelName(selected);
+    const saveSelected = (title: string, edit: (model: AnimatedModel) => AnimatedModel) =>
+      save(title, selected.export_id, edit);
+    const gizmo = world.grabGizmo(e);
+    if (gizmo && gizmo !== 'middle') {
+      return gizmoDragged({ drag: gizmo, item: selected, name, show, save: saveSelected, startSaving });
+    }
+    if (!gizmo && world.pickModel(e.clientX, e.clientY) !== selected.export_id) return null;
+    const drag = new SurfaceDrag(world, flipZ(selected.pos), e.clientX, e.clientY);
     return {
-      drag: new SurfaceDrag(world, flipZ(selected.pos), e.clientX, e.clientY),
-      show: (at) => show(at && { ...selected, pos: flipZ(at) }),
-      save: (at) => save(`Moved ${modelName(selected)}`, selected.export_id, (model) => ({ ...model, pos: flipZ(at) })),
+      show: (clientX, clientY) => {
+        const at = drag.move(clientX, clientY);
+        show(at && { ...selected, pos: flipZ(at) });
+      },
+      save: async () => {
+        const at = await drag.drop();
+        if (at) await saveSelected(`Moved ${name}`, (model) => ({ ...model, pos: flipZ(at) }));
+      },
+      cancel: () => show(null),
       startSaving,
     };
   });
+
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  // Of a model or a building.
+  useEffect(() => {
+    const container = containerRef.current!;
+    const listening = new AbortController();
+    const hover = (e: PointerEvent) => { if (e.buttons === 0) world.hoverGizmo(e.pointerType === 'touch' ? null : e); };
+    for (const type of ['pointermove', 'pointerup', 'pointercancel'] as const) {
+      container.addEventListener(type, hover, { signal: listening.signal });
+    }
+    return () => listening.abort();
+  }, [world, containerRef]);
+  const gizmoShown = placing === null;
+  useEffect(() => {
+    world.showGizmo(gizmoShown).catch((e) => onErrorRef.current(String(e)));
+    return () => void world.showGizmo(false);
+  }, [world, gizmoShown]);
 
   useEffect(() => {
     const container = containerRef.current!;

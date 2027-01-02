@@ -704,6 +704,52 @@ test('drags, turns, raises and deletes a building, and the patch has it', async 
   await expect(card).toContainText('gate');
 });
 
+test('moves a building along an axis and turns it by its handles', async ({ page }) => {
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
+  // From above the tower, to the south.
+  await page.goto(gotoPath('/maps/') + '#map=hill&eye=20,140,40&target=20,60,0');
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  const card = page.getByTestId('map-selection');
+  const steps = page.getByTestId('map-editor').getByRole('listitem');
+  const canvas = page.getByTestId('map-canvas').locator('canvas');
+  const position = async () => (await card.locator('dd').nth(1).innerText()).split(',').map(parseFloat);
+  const { x: left, y: top, width, height } = (await canvas.boundingBox())!;
+  const [x, y] = [left + width / 2, top + height / 2];
+  await page.mouse.click(x, y);
+  // The end of the arrow, which appears with the editor.
+  const arrow = [x - 0.17 * height, y] as const;
+  await page.mouse.move(...arrow);
+  await expect(canvas).not.toHaveCSS('cursor', 'pointer');
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await expect(card.getByLabel('Turn')).toBeVisible();
+  await expect(async () => {
+    await page.mouse.move(x, top + 5);
+    await page.mouse.move(...arrow);
+    await expect(canvas).toHaveCSS('cursor', 'pointer', { timeout: 300 });
+  }).toPass();
+
+  const placed = await position();
+  await page.mouse.down();
+  await page.mouse.move(arrow[0] - 80, arrow[1] + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(steps.first()).toContainText('Moved tower');
+  const moved = await position();
+  expect(moved[0]).toBeGreaterThan(placed[0] + 3);
+  expect(moved.slice(1)).toEqual(placed.slice(1));
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(position).toEqual(placed);
+
+  // The near side of the ring, seen at an angle.
+  await page.mouse.move(x, y + 0.2 * height);
+  await expect(canvas).toHaveCSS('cursor', 'pointer');
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 0.2 * height, { steps: 4 });
+  await page.mouse.up();
+  await expect(steps.first()).toContainText('Turned tower');
+  await expect(card.getByText('°')).not.toHaveText('0°');
+});
+
 test('agent adds and moves buildings, and the patch has them', async ({ page }) => {
   copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
   await page.route('**/webmcp-local-relay@*/**', (route) => route.fulfill({

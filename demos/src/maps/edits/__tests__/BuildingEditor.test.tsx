@@ -4,6 +4,7 @@ import type { BmdModel } from 'autoangel';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useMemo } from 'react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import type { GizmoDrag } from '../../gizmo';
 import type { MapWorld } from '../../map-world';
 import type { BuildingInfo, EditedBuilding, Vec3 } from '../../worker-protocol';
 import { BuildingEditor } from '../BuildingEditor';
@@ -27,6 +28,7 @@ function setup(name: string, { check = async () => {}, canDrag = true }: {
     previewBuilding: vi.fn(),
     pick: () => 7,
     pickModel: () => null,
+    grabGizmo: (): GizmoDrag | null => null,
     middleAt: (_: number, { pos: [x, y, z], dir }: EditedBuilding): Vec3 => [x + MIDDLE * dir[2], y, -(z - MIDDLE * dir[0])],
     groundAtPage: (x: number, z: number) => ({ point: [x, 0, z], isGround: true }),
     groundUnder: ([x, , z]: Vec3) => ({ point: [x, 0, z], isGround: true }),
@@ -60,6 +62,7 @@ function setup(name: string, { check = async () => {}, canDrag = true }: {
   render(<Page />);
   return {
     errors,
+    world,
     open: async () => {
       fireEvent.click(await screen.findByText('Edit'));
       await screen.findByLabelText('Turn');
@@ -74,6 +77,43 @@ function setup(name: string, { check = async () => {}, canDrag = true }: {
     buildings: () => now.map((building) => building.edited),
   };
 }
+
+it('raises and turns a building by its handles', async () => {
+  const { world, open, pointer, preview, titles, buildings } = setup('handles');
+  await open();
+  const end = vi.fn();
+  world.grabGizmo = () => ({ type: 'raise', move: (_, y) => ({ offset: [0, -y, 0], degrees: 0 }), end });
+  pointer('pointerdown', 0, 0);
+  pointer('pointermove', 0, -12);
+  expect(preview()).toEqual([0, 15, 0]);
+  pointer('pointerup', 0, -12);
+  await waitFor(() => expect(titles()).toEqual(['Changed the height of gate.bmd']));
+  expect(end).toHaveBeenCalledOnce();
+
+  world.grabGizmo = () => ({ type: 'turn', move: (x) => ({ offset: [0, 0, 0], degrees: x }), end });
+  pointer('pointerdown', 0, 0);
+  pointer('pointermove', 90, 0);
+  pointer('pointerup', 90, 0);
+  await waitFor(() => expect(titles()).toHaveLength(2));
+  expect(titles()[1]).toBe('Turned gate.bmd');
+  expect(heading(buildings()[0]!)).toBe(90);
+  // Around its middle.
+  buildings()[0]!.pos.forEach((v, i) => expect(v).toBeCloseTo([10, 15, 10][i]));
+
+  // Closing the editor lets the handle go.
+  pointer('pointerdown', 0, 0);
+  pointer('pointermove', 30, 0);
+  fireEvent.click(screen.getByText('Edit'));
+  expect(end).toHaveBeenCalledTimes(3);
+  fireEvent.click(screen.getByText('Edit'));
+  await screen.findByLabelText('Turn');
+
+  // A click on a handle changes nothing.
+  pointer('pointerdown', 0, 0);
+  pointer('pointerup', 0, 0);
+  expect(end).toHaveBeenCalledTimes(4);
+  expect(titles()).toHaveLength(2);
+});
 
 it('shows a dragged building at once and saves it with its height above the ground', async () => {
   const { open, pointer, preview, titles, buildings } = setup('drag');

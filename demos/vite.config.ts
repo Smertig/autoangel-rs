@@ -57,6 +57,7 @@ export default defineConfig({
       external: [
         'three',
         'three/addons/controls/OrbitControls.js',
+        'three/addons/controls/TransformControls.js',
         'three/addons/loaders/DDSLoader.js',
       ],
     },
