@@ -47,3 +47,40 @@ test('selects list and entry, shows detail fields', async ({ page }) => {
   const firstFieldName = page.locator('[class*="fieldName"]').first();
   await expect(firstFieldName).toBeVisible();
 });
+
+test('loads the demo data without any file', async ({ page }) => {
+  await page.getByRole('button', { name: 'Load demo data' }).click();
+
+  await expect(page.locator('footer')).toContainText('v60', { timeout: 15000 });
+  await expect(page.locator('[class*="listItem"]')).not.toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Load demo data' })).toBeHidden();
+});
+
+test('a file opened while the demo data loads stays open', async ({ page }) => {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/elements_v60-PWI.*\.data/, async (route) => {
+    await released;
+    await route.continue().catch(() => {});
+  });
+  const requested = page.waitForRequest(/elements_v60-PWI.*\.data/);
+  const aborted = page.waitForEvent('requestfailed');
+  await page.getByRole('button', { name: 'Load demo data' }).click();
+  await requested;
+  await page.locator('input[type="file"]').setInputFiles(DATA_FILE);
+  await aborted;
+  release();
+
+  await expect(page.locator('footer')).toContainText('v102', { timeout: 15000 });
+  await expect(page.getByText('Could not load demo data')).toBeHidden();
+});
+
+test('loading the demo data can be retried after a failure', async ({ page }) => {
+  await page.route(/elements_v60-PWI.*\.data/, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.getByRole('button', { name: 'Load demo data' }).click();
+  await expect(page.getByText('Could not load demo data: HTTP 503')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Load demo data' }).click();
+  await expect(page.locator('footer')).toContainText('v60', { timeout: 15000 });
+  await expect(page.getByText('Could not load demo data')).toBeHidden();
+});
