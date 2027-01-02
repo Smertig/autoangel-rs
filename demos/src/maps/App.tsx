@@ -28,6 +28,7 @@ import { useSessions } from './history/useSessions';
 import { formatLocation, parseLocation, type MapLocation } from './location';
 import { drawnPreviews, type Previews } from './previews';
 import { createMapsRelayHandler, type ArchivesState } from './share';
+import { usePatchDrop } from './usePatchDrop';
 import { useRemoteMaps } from './useRemoteMaps';
 import type { LoadProgress, WorkerRequest } from './worker-protocol';
 import styles from './App.module.css';
@@ -68,6 +69,8 @@ interface AtlasProps {
   error: string | null;
   /** See `MapEditor`. */
   onApplyPatch?: (patch: File) => Promise<void>;
+  /** Opens a window that applies a patch file to the game folder; absent if the maps are not the user's own. */
+  onChoosePatch?: () => void;
   /** This and `share` are absent when the maps are not the user's own. */
   onChangeFolder?: () => void;
   reading?: LoadProgress | null;
@@ -79,8 +82,8 @@ interface AtlasProps {
 
 /** The list of maps, or the one that the address names. */
 function Atlas({
-  hash, call, maps, previews, archives, getEditId, addable, error, onApplyPatch, onChangeFolder, reading,
-  startPage, onMove, share,
+  hash, call, maps, previews, archives, getEditId, addable, error, onApplyPatch, onChoosePatch, onChangeFolder,
+  reading, startPage, onMove, share,
 }: AtlasProps) {
   const location = useMemo(() => parseLocation(hash), [hash]);
   const files = location && maps.get(location.map);
@@ -121,6 +124,7 @@ function Atlas({
           addable={addable}
           call={call}
           onApplyPatch={onApplyPatch}
+          onChoosePatch={onChoosePatch}
           connectionError={error}
           onWarning={warn}
           onMove={onMove}
@@ -130,6 +134,7 @@ function Atlas({
           maps={[...maps.keys()]}
           loadPreview={previews.load}
           onChangeFolder={onChangeFolder}
+          onChoosePatch={onChoosePatch}
           reading={reading}
           error={error ?? (location ? `There is no map “${location.map}” here.` : null)}
         />
@@ -176,7 +181,7 @@ function LocalMaps({ hash, navigate, call }: {
   const [reading, setReading] = useState<LoadProgress | null>(null);
   const [archivesState, setArchivesState] = useState<ArchivesState>({ ready: false, error: null });
   /** The patch that the user is applying to the game folder. */
-  const [patching, setPatching] = useState<{ patch: File; wasm: AutoangelModule } | null>(null);
+  const [patching, setPatching] = useState<{ patch?: File; wasm: AutoangelModule } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const history = useSessions();
   /** Whether the user looks for another folder; the open one stays until then, also for guests. */
@@ -274,7 +279,12 @@ function LocalMaps({ hash, navigate, call }: {
     }
     await readFolder(folder);
   };
-  const showPatch = async (patch: File) => setPatching({ patch, wasm: await initWasm(cdn) });
+  /** The user chooses the patch in the window if there is none yet. */
+  const showPatch = async (patch?: File) => setPatching({ patch, wasm: await initWasm(cdn) });
+  const choosePatch = (patch?: File) => {
+    showPatch(patch).catch((e) => setFolderError(e instanceof Error ? e.message : String(e)));
+  };
+  usePatchDrop((patch) => { if (!patching) choosePatch(patch); });
   /** The browser no longer reads the files that were open, as they have changed. */
   const openPatched = (folder: FileSystemDirectoryHandle) => {
     setClient(null);
@@ -323,6 +333,7 @@ function LocalMaps({ hash, navigate, call }: {
       onChooseByInput={canReadFolder ? chooseByInput : undefined}
       onResume={(session) => openSession(session, addressMap ? undefined : formatLocation(session.location))}
       onOpenSession={(session) => openSession(session, formatLocation(session.location))}
+      onChoosePatch={() => choosePatch()}
       onBack={client ? () => setChanging(false) : undefined}
     />
   );
@@ -354,6 +365,7 @@ function LocalMaps({ hash, navigate, call }: {
           addable={addable}
           error={folderError}
           onApplyPatch={canReadFolder ? showPatch : undefined}
+          onChoosePatch={() => choosePatch()}
           onChangeFolder={canReadFolder ? () => setChanging(true) : chooseFolder}
           reading={reading}
           startPage={changing && startPage}

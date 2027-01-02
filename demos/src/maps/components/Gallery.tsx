@@ -15,6 +15,8 @@ interface GalleryProps {
   loadPreview: LoadPreview;
   /** Absent when the maps do not come from a folder. */
   onChangeFolder?: () => void;
+  /** Opens a window that applies a patch file to the game folder; absent if the maps are not the user's own. */
+  onChoosePatch?: () => void;
   /** Progress of the folder that will replace this one. */
   reading?: LoadProgress | null;
   error: string | null;
@@ -23,7 +25,7 @@ interface GalleryProps {
 /** Whether the page reads the folder itself, so that it always knows when that ends. */
 export const isReadByPage = (reading: LoadProgress | null) => reading !== null && reading.fraction !== null;
 
-export function Gallery({ maps, loadPreview, onChangeFolder, reading = null, error }: GalleryProps) {
+export function Gallery({ maps, loadPreview, onChangeFolder, onChoosePatch, reading = null, error }: GalleryProps) {
   const [filter, setFilter] = useState('');
   const names = [
     ...MAIN_MAPS.filter((name) => maps.includes(name)),
@@ -46,6 +48,7 @@ export function Gallery({ maps, loadPreview, onChangeFolder, reading = null, err
             {reading?.step ?? 'Change folder'}
           </button>
         )}
+        {onChoosePatch && <button onClick={onChoosePatch}>Apply a patch{'\u2026'}</button>}
       </header>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {names.length === 0 && <p>No maps match “{filter}”.</p>}

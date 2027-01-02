@@ -440,7 +440,7 @@ test('guest edits a shared map, and the patch fits the files of the host', async
   await expect(editor).toContainText('Send it to the host');
   // The files are not theirs.
   await expect(editor.getByRole('button', { name: /^Apply/ })).toHaveCount(0);
-  await expect(editor.getByRole('link', { name: 'PCK viewer' })).toHaveAttribute('href', '../pck/');
+  await expect(editor.getByRole('link', { name: 'start page of the maps' })).toHaveAttribute('href', '../maps/');
   const [file] = await Promise.all([
     guest.waitForEvent('download'), editor.getByRole('button', { name: 'Download hill.patch' }).click(),
   ]);
@@ -950,6 +950,42 @@ test('moves a building along an axis and turns it by its handles', async ({ page
   await expect(card.getByLabel('Rotation Y')).toHaveValue('0');
   await expect(reset).toBeDisabled();
   expect(await position()).toEqual(placed);
+});
+
+test('a patch file can be applied from the start page, the list of maps and an open map', async ({ page }) => {
+  const window = page.getByTestId('client-patch');
+  const opens = async (name: string) => {
+    await page.getByRole('button', { name }).click();
+    await expect(window.getByRole('button', { name: /Choose a \.patch/ })).toBeVisible();
+    await window.getByRole('button', { name: 'Cancel' }).click();
+    await expect(window).toBeHidden();
+  };
+  await page.goto(gotoPath('/maps/'));
+  await opens('Apply it to the game folder');
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await opens('Apply a patch');
+  await page.getByTestId('map-entry').click();
+  await page.getByRole('button', { name: /^Edit/ }).click();
+  await opens('Apply it');
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+
+  const drop = (selector: string) => page.evaluate((selector) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['diff'], 'castle.patch'));
+    const at = { dataTransfer: transfer, bubbles: true, cancelable: true };
+    const target = document.querySelector(selector)!;
+    target.dispatchEvent(new DragEvent('dragover', at));
+    return target.dispatchEvent(new DragEvent('drop', at));
+  }, selector);
+  // The browser must not open the file itself.
+  expect(await drop('[data-testid="map-canvas"]')).toBe(false);
+  await expect(window).toContainText('castle.patch');
+  await window.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('status')).toBeHidden();
+  await page.goto(gotoPath('/maps/'));
+  await page.getByRole('button', { name: /^Open/ }).first().waitFor();
+  expect(await drop('main')).toBe(false);
+  await expect(window).toContainText('castle.patch');
 });
 
 test('applies the edits to the game folder, and the map opens with them', async ({ page }) => {
