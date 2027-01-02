@@ -175,7 +175,6 @@ function diffReducer(state: DiffState, action: DiffAction): DiffState {
         ...state,
         left: right,
         right: left,
-        selectedPath: null,
         treeVersion: state.treeVersion + 1,
         statusVersion: state.statusVersion + 1,
       };

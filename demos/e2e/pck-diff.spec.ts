@@ -170,6 +170,25 @@ test('compares two versions of the demo data', async ({ page }) => {
   await expect(page.getByText('Animations (16)')).toHaveCount(2, { timeout: 15000 });
 });
 
+test('keeps the selected file after a swap and shows it in the other direction', async ({ page }) => {
+  await loadAndCompare(page);
+  const swap = page.getByRole('button', { name: 'Swap' });
+  const removed = page.locator('[class*="diffLine_removed"]');
+  const stats = page.locator('[class*="summaryStats"]');
+  await expect(stats).not.toContainText('pending');
+
+  await page.locator('[data-path*="game.ini"]').click();
+  await expect(removed.filter({ hasText: 'fps=60' })).toBeVisible();
+  await swap.click();
+  await expect(removed.filter({ hasText: 'fps=120' })).toBeVisible();
+
+  await page.locator('[data-path*="added.ini"]').click();
+  await expect(page.getByText('Removed file (not in right package)')).toBeVisible();
+  await swap.click();
+  await expect(page.getByText('New file (not in left package)')).toBeVisible();
+  await expect(page.getByText('this=was added')).toBeVisible();
+});
+
 test('reads the right sides when packages are opened after a swap', async ({ page }) => {
   const loadDemo = page.getByRole('button', { name: 'Load demo data' });
   await loadDemo.click();

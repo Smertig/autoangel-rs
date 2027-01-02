@@ -109,7 +109,8 @@ export function DiffPreview({
 
     load();
     return () => { cancelled = true; };
-  }, [path, status]); // eslint-disable-line react-hooks/exhaustive-deps
+    // A swap changes the packages, but not the status of a modified file.
+  }, [path, status, leftPkg, rightPkg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!path || previewState.kind === 'idle') {
     return <div className={styles.placeholder}>Select a file to view its diff</div>;
