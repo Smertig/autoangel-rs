@@ -6,6 +6,7 @@ import { NavBar } from '@shared/components/NavBar';
 import { DropZone } from '@shared/components/DropZone';
 import { ErrorBanner } from '@shared/components/ErrorBanner';
 import { SourceLink } from '@shared/components/SourceLink';
+import { useDemoFile } from '@shared/hooks/useDemoFile';
 import { useDividerDrag } from '@shared/hooks/useDividerDrag';
 import { ListPanel } from './components/ListPanel';
 import { EntryPanel } from './components/EntryPanel';
@@ -13,13 +14,17 @@ import { DetailPanel } from './components/DetailPanel';
 import { ConfigPanel, ConfigToggleButton } from './components/ConfigPanel';
 import type { ListInfo } from './components/ListPanel';
 import type { EntrySummary } from './components/EntryPanel';
+import demoDataUrl from '../../../test_data/elements/elements_v60-PWI.data?url';
 import styles from './App.module.css';
 
 const cdn = resolveCDN();
 
+const DEMO_FILE = { url: demoDataUrl, name: 'elements_v60-PWI.data' };
+
 // ---- State ----
 
 interface State {
+  ready: boolean;
   status: string;
   error: string | null;
   lists: ListInfo[];
@@ -46,6 +51,7 @@ const DEFAULT_CONFIG_INFO =
   'No custom config applied. The viewer auto-detects a bundled config from the data file version.';
 
 const initialState: State = {
+  ready: false,
   status: 'Loading WASM\u2026',
   error: null,
   lists: [],
@@ -100,7 +106,7 @@ type Action =
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'WASM_READY':
-      return { ...state, status: 'Ready. Open an elements.data file.' };
+      return { ...state, ready: true, status: 'Ready. Open an elements.data file.' };
 
     case 'SET_STATUS':
       return { ...state, status: action.status };
@@ -204,6 +210,8 @@ export function App() {
   const lastEntryPerList = useRef<Map<number, number>>(new Map());
   const customConfigTextRef = useRef<string | null>(null);
   const wasmRef = useRef<Awaited<ReturnType<typeof initWasm>> | null>(null);
+
+  const { download: downloadDemo, cancel: cancelDemo } = useDemoFile(DEMO_FILE);
 
   // Panel / divider refs for the resizable layout
   const listsPanelRef = useRef<HTMLElement | null>(null);
@@ -320,9 +328,26 @@ export function App() {
     await parseAndDisplay(bytes, file.name);
   }, [parseAndDisplay]);
 
+  const loadDemoData = useCallback(async () => {
+    dispatch({ type: 'SET_ERROR', error: null });
+    dispatch({ type: 'SET_STATUS', status: 'Loading demo data\u2026' });
+    try {
+      const file = await downloadDemo();
+      if (file) await loadFile(file);
+    } catch (e) {
+      dispatch({
+        type: 'PARSE_ERROR',
+        error: (e as Error).message,
+        label: 'Ready. Open an elements.data file.',
+      });
+    }
+  }, [downloadDemo, loadFile]);
+
   const handleFiles = useCallback((files: File[]) => {
-    if (files[0]) loadFile(files[0]);
-  }, [loadFile]);
+    if (!files[0]) return;
+    cancelDemo();
+    loadFile(files[0]);
+  }, [cancelDemo, loadFile]);
 
   // ---- List selection ----
 
@@ -423,6 +448,11 @@ export function App() {
           compact={state.compact}
           onFiles={handleFiles}
         />
+        {!state.compact && (
+          <button className={styles.demoData} disabled={!state.ready} onClick={loadDemoData}>
+            Load demo data
+          </button>
+        )}
         <span className={styles.status}>{state.status}</span>
         <ConfigToggleButton
           open={state.configPanelOpen}
