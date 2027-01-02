@@ -45,7 +45,7 @@ function setup(name: string) {
         <output>{String(selected)}</output>
         {edits.editing && (
           <MapEditor
-            ref={editor} world={world as unknown as MapWorld} original={[lion]} fileName={file.name} write={async () => file}
+            ref={editor} world={world as unknown as MapWorld} original={[lion]} name={name} write={async () => file}
             edits={edits}
             modelFiles={['models/cat.ecm']} readActions={readActions} containerRef={canvas}
             selectedId={selected} onSelect={select} onError={(message) => { throw new Error(message); }} clickDistance={5}

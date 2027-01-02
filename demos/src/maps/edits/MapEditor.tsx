@@ -30,9 +30,9 @@ export interface MapEditorHandle {
 interface MapEditorProps {
   world: MapWorld;
   original: readonly AnimatedModel[];
-  /** Of the file to download. */
-  fileName: string;
-  /** Makes this file. */
+  /** Of the map. */
+  name: string;
+  /** Makes a patch with the edits. */
   write: (history: MapHistory) => Promise<Blob>;
   edits: MapEditsApi;
   /** `.ecm` files of the client. */
@@ -50,9 +50,11 @@ interface MapEditorProps {
 
 /** Shows the map with its edits, and the tools to change it, while it is mounted. */
 export function MapEditor({
-  world, original, fileName, write, edits, modelFiles, readActions, containerRef, selectedId, onSelect, onError, clickDistance, ref,
+  world, original, name, write, edits, modelFiles, readActions, containerRef, selectedId, onSelect, onError, clickDistance, ref,
 }: MapEditorProps) {
   const { history, add, goTo } = edits;
+  const fileName = `${name}.patch`;
+  const canDownload = countChanges(history) > 0;
   /** Path of the model that the next click adds. */
   const [placing, setPlacing] = useState<string | null>(null);
   /** The selected model while it is being changed. */
@@ -185,7 +187,6 @@ export function MapEditor({
     }
   }
 
-  const isPatch = fileName.endsWith('.patch');
   return (
     <>
       <section className={`${mapStyles.panel} ${styles.editor}`} data-testid="map-editor">
@@ -200,15 +201,12 @@ export function MapEditor({
         <EditSteps history={history} original="Original map" onGoTo={goTo} />
         <button
           className={`${shared.button} ${shared.primary} ${styles.download}`}
-          disabled={saving || countChanges(history) === 0}
-          title={isPatch
-            ? 'Changes both the files of the map and litmodels.pck'
-            : 'Put it into the folder of the map instead of the original one'}
+          disabled={saving || !canDownload}
           onClick={() => void download()}
         >
           Download {fileName}
         </button>
-        {isPatch && (
+        {canDownload && (
           <p className={styles.patchHint}>
             Apply it to the game folder on the start page of the{' '}
             <a href="../pck/" target="_blank" rel="noreferrer">PCK viewer</a>.

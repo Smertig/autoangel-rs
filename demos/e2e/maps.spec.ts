@@ -1,5 +1,6 @@
+import { execFileSync } from 'child_process';
 import { copyFileSync, readFileSync, truncateSync, utimesSync } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { expect, test, type Page } from '@playwright/test';
 import { FONT_CSS, SHOT, callTool, gotoPath } from './helpers';
 import { EFFECT, MODEL, writeMapFixture } from './map-fixture';
@@ -471,7 +472,7 @@ test('agent opens a map, finds a building, looks at it and takes a picture', asy
   expect(await callTool(page, 'list_maps')).toEqual({ maps: ['hill'], openMap: null });
 });
 
-test('adds, moves, turns and deletes models, and the downloaded map has them', async ({ page }) => {
+test('adds, moves, turns and deletes models, and the patch has them', async ({ page }) => {
   test.setTimeout(60000);
   await page.addInitScript((css) => addEventListener('DOMContentLoaded', () => {
     document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
@@ -570,10 +571,11 @@ test('adds, moves, turns and deletes models, and the downloaded map has them', a
   await expect(steps).toHaveCount(5);
   await editor.getByRole('button', { name: 'Redo' }).click();
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);
-  expect(file.suggestedFilename()).toBe('hill.ecwld');
-  const target = `${folder}/maps/hill/hill.ecwld`;
-  await file.saveAs(target);
-  utimesSync(target, 1, 1);
+  expect(file.suggestedFilename()).toBe('hill.patch');
+  // The folder is inside the repository, whose root git would take for the paths.
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: dirname(folder) };
+  execFileSync('git', ['apply', await file.path()], { cwd: folder, env });
+  utimesSync(`${folder}/maps/hill/hill.ecwld`, 1, 1);
 
   // Now the map has the model itself, and it can be deleted.
   await open();

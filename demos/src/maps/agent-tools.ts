@@ -413,7 +413,7 @@ function createEditTools(
       name: 'change_models',
       description: 'Add, change or delete animated models of the open map, all as one step of the edit history, or '
         + 'none of them if any change is not possible. Buildings are changed by change_buildings. The files on the disk '
-        + 'stay as they are: the user downloads the changed map. Undone steps, which the user could redo, are dropped. '
+        + 'stay as they are: the user downloads a patch. Undone steps, which the user could redo, are dropped. '
         + 'Returns the added and changed models, with IDs of the added ones, the animations they have and the one '
         + 'they play, null if they stand still.',
       inputSchema: {
