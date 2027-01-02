@@ -26,8 +26,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     id: '2027-01-02-maps-reading-folder',
     date: '2027-01-02',
     scope: 'maps',
-    title: 'Progress while the folder is read',
-    body: 'Chrome and Edge show how many maps are read, and skip the files that maps do not need.',
+    title: 'Return to your maps without choosing the folder again',
+    body: 'Chrome and Edge list the folders you opened in History, with the last map and camera of each, and show progress while they read them.',
   },
   {
     id: '2027-01-02-demo-data',
@@ -118,7 +118,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-30',
     scope: 'maps',
     title: 'Map viewer',
-    body: 'Pick the element folder of a client to fly over its maps with their buildings, water, trees, grass, animated models and effects.',
+    body: 'Pick the folder of a client to fly over its maps with their buildings, water, trees, grass, animated models and effects.',
   },
   {
     id: '2026-12-30-pck-hover-effects',

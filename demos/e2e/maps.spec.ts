@@ -34,25 +34,35 @@ function outline(page: Page) {
   });
 }
 
-test('shows how many maps of the folder are read', async ({ page }) => {
-  await page.goto(gotoPath('/maps/'));
+/** Let the page choose the folder `name`, which has the map `hill` and its copy `second`, only good for the list. A real folder needs a person. */
+async function provideFolder(page: Page, name: string) {
   const files = ['hill.trn2', 'hill.t2bk', 'hill.ecwld', 'hill.ecbsd', 'bsdata/1.dat']
-    .map((name) => [name, [...readFileSync(join(folder, 'maps/hill', name))]] as const);
-  // A real folder needs a person. This one has two maps, and the second waits for the test.
-  await page.evaluate(async (files) => {
-    const root = await navigator.storage.getDirectory();
-    const maps = await root.getDirectoryHandle('maps', { create: true });
+    .map((file) => [file, [...readFileSync(join(folder, 'maps/hill', file))]] as const);
+  await page.evaluate(async ({ name, files }) => {
+    const storage = await navigator.storage.getDirectory();
+    const client = await storage.getDirectoryHandle(name, { create: true });
+    const element = await client.getDirectoryHandle('element', { create: true });
+    const maps = await element.getDirectoryHandle('maps', { create: true });
     for (const map of ['hill', 'second']) {
       const own = await maps.getDirectoryHandle(map, { create: true });
       const data = await own.getDirectoryHandle('bsdata', { create: true });
-      for (const [name, bytes] of files) {
-        const handle = await (name.startsWith('bsdata/') ? data : own)
-          .getFileHandle(name.replace('bsdata/', '').replace('hill', map), { create: true });
+      for (const [file, bytes] of files) {
+        const handle = await (file.startsWith('bsdata/') ? data : own)
+          .getFileHandle(file.replace('bsdata/', '').replace('hill', map), { create: true });
         const writable = await handle.createWritable();
         await writable.write(new Uint8Array(bytes));
         await writable.close();
       }
     }
+    window.showDirectoryPicker = async () => client;
+  }, { name, files });
+}
+
+test('shows how many maps of the folder are read', async ({ page }) => {
+  await page.goto(gotoPath('/maps/'));
+  await provideFolder(page, 'Client');
+  // The second map waits for the test.
+  await page.evaluate(() => {
     const values = FileSystemDirectoryHandle.prototype.values;
     let listed = 0;
     FileSystemDirectoryHandle.prototype.values = async function* () {
@@ -61,13 +71,12 @@ test('shows how many maps of the folder are read', async ({ page }) => {
       }
       yield* values.call(this);
     };
-    window.showDirectoryPicker = async () => root;
-  }, files);
+  });
 
-  await page.getByRole('button', { name: 'Open element folder' }).click();
+  await page.getByRole('button', { name: 'Open game folder' }).click();
   await expect(page.getByRole('progressbar')).toHaveText('Reading maps · 1 of 2');
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-  await expect(page.getByRole('button', { name: 'Open element folder' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Open game folder' })).toBeDisabled();
   await page.evaluate(() => window.dispatchEvent(new Event('test-go')));
   await expect(page.locator('[data-map]')).toHaveCount(2);
 
@@ -76,21 +85,96 @@ test('shows how many maps of the folder are read', async ({ page }) => {
     window.showDirectoryPicker = () => Promise.reject(new DOMException('Closed', 'AbortError'));
   });
   await page.getByRole('button', { name: 'Change folder' }).click();
-  await expect(page.getByRole('button', { name: 'Change folder' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Open game folder' }).click();
+  await expect(page.getByRole('button', { name: 'Open game folder' })).toBeEnabled();
   await expect(page.getByRole('alert')).toBeHidden();
+  await page.getByRole('button', { name: 'Back to maps' }).click();
   await page.locator('[data-map=hill]').click();
   await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
 });
 
+test('returns to folders from the history', async ({ page }) => {
+  // The browser asks the user again, unless told to allow every visit.
+  await page.addInitScript(() => {
+    const permission = () => localStorage.getItem('test-permission') as PermissionState;
+    FileSystemHandle.prototype.queryPermission = async () => permission() ?? 'prompt';
+    FileSystemHandle.prototype.requestPermission = async () => permission() ?? 'granted';
+  });
+  const allow = (state: PermissionState) =>
+    page.evaluate((state) => localStorage.setItem('test-permission', state), state);
+  const cards = page.getByTestId('session-card');
+  const main = page.getByRole('main');
+  const rail = page.getByLabel('Session history');
+  const fixFonts = () => page.addStyleTag({ content: FONT_CSS });
+  const settled = page.locator('[data-settled]');
+
+  await page.goto(gotoPath('/maps/'));
+  await fixFonts();
+  await expect(main).toHaveScreenshot('start-first.png', SHOT);
+  await expect(rail).toHaveScreenshot('history-empty.png', SHOT);
+  await provideFolder(page, 'Old client');
+  await page.getByRole('button', { name: 'Open game folder' }).click();
+  await page.locator('[data-map=hill]').click();
+  await expect(settled).toBeVisible({ timeout: 15000 });
+  await expect(page).toHaveURL(/map=hill&eye=/);
+  const place = new URL(page.url()).hash;
+
+  // The address stays when the page is reloaded.
+  await page.reload();
+  await page.getByRole('button', { name: 'Resume hill' }).click();
+  await expect(settled).toBeVisible({ timeout: 15000 });
+  expect(new URL(page.url()).hash).toBe(place);
+
+  await page.goto('about:blank');
+  await page.goto(gotoPath('/maps/'));
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText('Old client');
+  await expect(cards).toContainText('hill · 2 maps');
+  page.once('dialog', (dialog) => dialog.accept('PW 1.5.5'));
+  await cards.getByRole('button', { name: 'Rename session' }).click();
+  await expect(cards).toContainText('PW 1.5.5');
+  await fixFonts();
+  await expect(main).toHaveScreenshot('start-resume.png', SHOT);
+
+  await provideFolder(page, 'New client');
+  await page.getByRole('button', { name: 'Open another folder' }).click();
+  await expect(page.locator('[data-map]')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Change folder' }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText('New client');
+  await expect(main).toHaveScreenshot('start-change.png', SHOT);
+  await cards.first().hover();
+  await expect(rail).toHaveScreenshot('history.png', SHOT);
+  await cards.filter({ hasText: 'PW 1.5.5' }).click();
+  await expect(settled).toBeVisible({ timeout: 15000 });
+  expect(new URL(page.url()).hash).toBe(place);
+
+  await allow('granted');
+  await page.reload();
+  await expect(settled).toBeVisible({ timeout: 15000 });
+  expect(new URL(page.url()).hash).toBe(place);
+
+  await allow('denied');
+  await page.reload();
+  await page.getByRole('button', { name: 'Resume hill' }).click();
+  await expect(page.getByRole('alert')).toContainText('not allowed');
+  await cards.filter({ hasText: 'PW 1.5.5' }).getByRole('button', { name: 'Forget session' }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText('New client');
+});
+
 test('opens a folder that the page may not read itself', async ({ page }) => {
   await page.goto(gotoPath('/maps/'));
-  // The same way is used from then on.
-  for (const button of ['Folder doesn’t open?', 'Change folder']) {
+  const choose = async (button: string) => {
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: button }).click();
     await (await chooser).setFiles(folder);
     await expect(page.locator('[data-map=hill]')).toBeVisible();
-  }
+  };
+  await choose('Folder doesn’t open?');
+  // The same way is used from then on.
+  await page.getByRole('button', { name: 'Change folder' }).click();
+  await choose('Open game folder');
 });
 
 test('shows that the folder is being read until it opens or the choice is cancelled', async ({ page }) => {
@@ -104,14 +188,14 @@ test('shows that the folder is being read until it opens or the choice is cancel
   };
   const reading = page.getByText('Reading the folder…');
 
-  await choose('Open element folder');
+  await choose('Open game folder');
   await expect(reading).toBeVisible();
   await page.getByTestId('maps-folder').dispatchEvent('cancel');
   await expect(reading).toBeHidden();
 
   // The browser may tell nothing if the user declines, so the button has to open the picker again.
-  await choose('Open element folder');
-  const first = await choose('Open element folder');
+  await choose('Open game folder');
+  const first = await choose('Open game folder');
   await expect(reading).toBeVisible();
   await first.setFiles(folder);
   await expect(page.locator('[data-map=hill]')).toBeVisible();
@@ -880,7 +964,7 @@ test('applies the edits to the game folder, and the map opens with them', async 
     }
     window.showDirectoryPicker = async () => root;
   }, files);
-  await page.getByRole('button', { name: 'Open element to resume hill' }).click();
+  await page.getByRole('button', { name: 'Open game folder to resume hill' }).click();
   await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
 
   const card = page.getByTestId('map-selection');

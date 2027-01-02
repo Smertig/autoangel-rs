@@ -18,11 +18,14 @@ import { createMapsAgentTools } from './agent-tools';
 import {
   findAddableFiles, findClientFiles, readClientFolder, type AddableFiles, type ClientFiles, type MapFiles,
 } from './client-files';
-import { Gallery, isReadByPage } from './components/Gallery';
+import { Gallery } from './components/Gallery';
 import { LoadingRelief } from './components/LoadingRelief';
 import { MapView, type Archives, type MapViewHandle } from './components/MapView';
+import { StartPage } from './components/StartPage';
 import { mapFileId, sharedMapId } from './edits/store';
-import { formatLocation, parseLocation } from './location';
+import type { Session } from './history/store';
+import { useSessions } from './history/useSessions';
+import { formatLocation, parseLocation, type MapLocation } from './location';
 import { drawnPreviews, type Previews } from './previews';
 import { createMapsRelayHandler, type ArchivesState } from './share';
 import { useRemoteMaps } from './useRemoteMaps';
@@ -37,14 +40,19 @@ export type CallWorker = <T>(
   onProgress?: (progress: LoadProgress) => void,
 ) => Promise<T>;
 
-function useHash(): string {
+function useHash(): [hash: string, navigate: (hash: string) => void] {
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
     const read = () => setHash(window.location.hash);
     window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
   }, []);
-  return hash;
+  const navigate = useCallback((next: string) => {
+    window.location.hash = next;
+    // The event comes later, and until then the page would show the old address.
+    setHash(window.location.hash);
+  }, []);
+  return [hash, navigate];
 }
 
 interface AtlasProps {
@@ -63,12 +71,16 @@ interface AtlasProps {
   /** This and `share` are absent when the maps are not the user's own. */
   onChangeFolder?: () => void;
   reading?: LoadProgress | null;
+  /** Shown instead of the list while the user chooses another folder. */
+  startPage?: ReactNode;
+  onMove?: (location: MapLocation) => void;
   share?: ReactNode;
 }
 
 /** The list of maps, or the one that the address names. */
 function Atlas({
-  hash, call, maps, previews, archives, getEditId, addable, error, onApplyPatch, onChangeFolder, reading, share,
+  hash, call, maps, previews, archives, getEditId, addable, error, onApplyPatch, onChangeFolder, reading,
+  startPage, onMove, share,
 }: AtlasProps) {
   const location = useMemo(() => parseLocation(hash), [hash]);
   const files = location && maps.get(location.map);
@@ -111,8 +123,9 @@ function Atlas({
           onApplyPatch={onApplyPatch}
           connectionError={error}
           onWarning={warn}
+          onMove={onMove}
         />
-      ) : (
+      ) : startPage || (
         <Gallery
           maps={[...maps.keys()]}
           loadPreview={previews.load}
@@ -121,7 +134,11 @@ function Atlas({
           error={error ?? (location ? `There is no map “${location.map}” here.` : null)}
         />
       )}
-      <div className={styles.actions} data-over-map={files ? true : undefined}>
+      <div
+        className={styles.actions}
+        data-over-map={files ? true : undefined}
+        data-over-history={!files && startPage ? true : undefined}
+      >
         <AgentButton
           tools={agentTools}
           abilities="open maps, find buildings and models, move the camera and take screenshots"
@@ -148,8 +165,12 @@ function missingArchives({ packages }: ClientFiles): string | null {
 }
 
 /** Maps from a folder on this device. */
-function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
-  const [client, setClient] = useState<ClientFiles | null>(null);
+function LocalMaps({ hash, navigate, call }: {
+  hash: string;
+  navigate: (hash: string) => void;
+  call: CallWorker;
+}) {
+  const [client, setClient] = useState<(ClientFiles & { sessionId: string | null }) | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
   /** The fraction is known only when the page itself reads the folder, and not the browser. */
   const [reading, setReading] = useState<LoadProgress | null>(null);
@@ -157,6 +178,10 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
   /** The patch that the user is applying to the game folder. */
   const [patching, setPatching] = useState<{ patch: File; wasm: AutoangelModule } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const history = useSessions();
+  /** Whether the user looks for another folder; the open one stays until then, also for guests. */
+  const [changing, setChanging] = useState(false);
+  useEffect(() => setChanging(false), [hash]);
 
   const { slots, loadPackages, removeSlot, getFile } = usePackageSlots(cdn);
   const { pkg } = usePackageView(slots, slots[0]?.pkgId ?? null, getFile);
@@ -179,11 +204,17 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
 
-  async function openFolder(find: () => ClientFiles | Promise<ClientFiles>) {
+  /** `address` is the one to go to once the folder has opened. */
+  async function openFolder(
+    find: () => ClientFiles | Promise<ClientFiles>, folder?: FileSystemDirectoryHandle, address?: string,
+  ) {
     let found: ClientFiles;
+    let sessionId: string | null = null;
     try {
       found = await find();
       if (found.maps.size === 0) throw new Error('No maps here. Choose the folder that contains maps/.');
+      if (folder) sessionId = await history.open(folder, found.maps.size);
+      else history.leave();
     } catch (e) {
       setFolderError(e instanceof Error ? e.message : String(e));
       return;
@@ -192,7 +223,9 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
     }
     setFolderError(null);
     slotsRef.current.forEach((slot) => removeSlot(slot.pkgId));
-    setClient(found);
+    setClient({ ...found, sessionId });
+    setChanging(false);
+    if (address !== undefined) navigate(address);
     setArchivesState({ ready: false, error: null });
     let error = missingArchives(found);
     try {
@@ -203,11 +236,15 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
     setArchivesState({ ready: true, error });
   }
 
-  async function readFolder(folder: FileSystemDirectoryHandle) {
+  async function readFolder(folder: FileSystemDirectoryHandle, address?: string) {
     setFolderError(null);
     setReading({ step: 'Reading the folder…', fraction: 0, bytes: 0 });
-    await openFolder(() => readClientFolder(folder, (done, maps) =>
-      setReading({ step: `Reading maps · ${done} of ${maps}`, fraction: done / maps, bytes: 0 })));
+    await openFolder(
+      () => readClientFolder(folder, (done, maps) =>
+        setReading({ step: `Reading maps · ${done} of ${maps}`, fraction: done / maps, bytes: 0 })),
+      folder,
+      address,
+    );
   }
 
   /** Chrome does not let pages read some folders this way, such as those in Program Files. */
@@ -245,6 +282,29 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     void readFolder(folder);
   };
+  async function openSession({ folder }: Session, address?: string) {
+    try {
+      // Browsers ask the user only right after a click, so nothing may be awaited before.
+      if (await folder.requestPermission!({ mode: 'read' }) !== 'granted') {
+        throw new Error('The browser was not allowed to read this folder.');
+      }
+    } catch (e) {
+      setFolderError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    await readFolder(folder, address);
+  }
+  const triedLast = useRef(false);
+  useEffect(() => {
+    if (history.loading || triedLast.current) return;
+    triedLast.current = true;
+    const { last } = history;
+    // The user may have allowed the page to read the folder on every visit.
+    last?.folder.queryPermission!({ mode: 'read' }).then(
+      (state) => { if (state === 'granted') void readFolder(last.folder); },
+      (e) => console.warn('[maps] The last folder is not available:', e),
+    );
+  }, [history.loading]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const input = inputRef.current!;
     const stop = () => setReading(null);
@@ -252,7 +312,20 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
     input.addEventListener('cancel', stop);
     return () => input.removeEventListener('cancel', stop);
   }, []);
-  const opened = parseLocation(hash)?.map;
+  const addressMap = parseLocation(hash)?.map;
+  const startPage = (
+    <StartPage
+      addressMap={addressMap}
+      history={canReadFolder ? history : null}
+      reading={reading}
+      error={folderError}
+      onChooseFolder={chooseFolder}
+      onChooseByInput={canReadFolder ? chooseByInput : undefined}
+      onResume={(session) => openSession(session, addressMap ? undefined : formatLocation(session.location))}
+      onOpenSession={(session) => openSession(session, formatLocation(session.location))}
+      onBack={client ? () => setChanging(false) : undefined}
+    />
+  );
 
   return (
     <>
@@ -281,8 +354,10 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
           addable={addable}
           error={folderError}
           onApplyPatch={canReadFolder ? showPatch : undefined}
-          onChangeFolder={chooseFolder}
+          onChangeFolder={canReadFolder ? () => setChanging(true) : chooseFolder}
           reading={reading}
+          startPage={changing && startPage}
+          onMove={(location) => { if (client.sessionId) history.saveLocation(client.sessionId, location); }}
           share={
             <SharePanel
               share={share}
@@ -291,20 +366,7 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
             />
           }
         />
-      ) : (
-        <main className={styles.empty}>
-          <h1>World atlas</h1>
-          <button className={styles.primary} onClick={chooseFolder} disabled={isReadByPage(reading)}>
-            {opened ? `Open element to resume ${opened}` : 'Open element folder'}
-          </button>
-          {reading && <LoadingRelief progress={reading} showPercent={false} />}
-          <p>Files stay on this device. Choose the folder containing maps/ and .pck files.</p>
-          {canReadFolder && !reading && (
-            <button className={styles.link} onClick={chooseByInput}>Folder doesn’t open?</button>
-          )}
-          {folderError && <p className={styles.error} role="alert">{folderError}</p>}
-        </main>
-      )}
+      ) : startPage}
       {patching && (
         <ClientPatchDialog
           cdn={cdn}
@@ -360,7 +422,7 @@ function RemoteMapsPage({ hash, call, relayUrl, roomCode }: {
 }
 
 export function App() {
-  const hash = useHash();
+  const [hash, navigate] = useHash();
   const roomCode = parseShareCodeFromHash(hash);
 
   const worker = useWorker(() => new Worker(new URL('./map-worker.ts', import.meta.url), { type: 'module' }));
@@ -383,7 +445,7 @@ export function App() {
       {roomCode && RELAY_BASE_URL ? (
         <RemoteMapsPage key={roomCode} hash={hash} call={call} relayUrl={RELAY_BASE_URL} roomCode={roomCode} />
       ) : (
-        <LocalMaps hash={hash} call={call} />
+        <LocalMaps hash={hash} navigate={navigate} call={call} />
       )}
     </>
   );

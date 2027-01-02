@@ -68,6 +68,8 @@ interface MapViewProps {
   connectionError: string | null;
   /** Something failed that does not prevent using the map. */
   onWarning: (message: string) => void;
+  /** The camera stopped at another place or another building was selected. */
+  onMove?: (location: MapLocation) => void;
   ref: Ref<MapViewHandle>;
 }
 
@@ -78,7 +80,8 @@ export interface MapViewHandle {
 }
 
 export function MapView({
-  location, files, archives, previews, editId, addable, call, onApplyPatch, connectionError, onWarning, ref,
+  location, files, archives, previews, editId, addable, call, onApplyPatch, connectionError, onWarning, onMove,
+  ref,
 }: MapViewProps) {
   const name = location.map;
   const theme = useTheme();
@@ -153,7 +156,9 @@ export function MapView({
   const urlRef = useRef('');
   function writeUrl(view: CameraView, id: number | null) {
     clearTimeout(urlTimer.current);
-    history.replaceState(history.state, '', formatLocation({ map: name, view, id: id ?? undefined }));
+    const shown = { map: name, view, id: id ?? undefined };
+    history.replaceState(history.state, '', formatLocation(shown));
+    onMove?.(shown);
   }
 
   // Runs up to once per frame, so it updates the page directly.
