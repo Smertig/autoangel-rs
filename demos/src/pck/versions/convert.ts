@@ -1,5 +1,6 @@
 import type { LostField } from 'autoangel';
 import { resolvePath } from '@shared/util/model-dependencies';
+import { basename } from '@shared/util/path';
 import type { AutoangelModule } from '../../types/autoangel';
 import { formatOf, readVersion, type Versions } from './formats';
 
@@ -44,12 +45,14 @@ export function convertFiles(
   return out;
 }
 
+/** New contents of the files that are converted without an error. */
+export const convertedFiles = (conversions: readonly Conversion[]): Map<string, Uint8Array> =>
+  new Map(conversions.flatMap((c) => ('data' in c ? [[c.path, c.data] as const] : [])));
+
 /** `files` with the converted ones in place of theirs. */
-export function withConverted(
-  files: ReadonlyMap<string, Uint8Array>,
-  conversions: readonly Conversion[],
-): Map<string, Uint8Array> {
-  const out = new Map(files);
-  for (const c of conversions) if ('data' in c) out.set(c.path, c.data);
-  return out;
-}
+export const withConverted = (files: ReadonlyMap<string, Uint8Array>, conversions: readonly Conversion[]) =>
+  new Map([...files, ...convertedFiles(conversions)]);
+
+/** Title of the step that replaces `count` files of a model. */
+export const conversionTitle = (count: number, modelPath: string) =>
+  `Converted ${count} ${count === 1 ? 'file' : 'files'} for ${basename(modelPath)}`;

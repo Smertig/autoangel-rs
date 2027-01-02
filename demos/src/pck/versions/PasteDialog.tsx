@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CopiedModel } from '@shared/util/copied-model';
-import { createPatch } from '@shared/util/create-patch';
-import { normalizePath } from '@shared/util/path';
 import type { AutoangelModule } from '../../types/autoangel';
 import { ApplyPatchDialog } from '../edits/ApplyPatchDialog';
-import type { EditedPackages } from '../edits/planPatch';
+import type { EditedPackages, Originals } from '../edits/editedPackages';
 import type { EditsApi } from '../edits/useEdits';
 import { ConvertVersions } from './ConvertVersions';
-import { convertFiles, withConverted } from './convert';
+import { convertFiles } from './convert';
 import { detectVersions } from './detect';
 import { FORMATS, formatOf, newestVersions, readVersion, type Versions } from './formats';
+import { createPastePatch, pasteTargets, readCopiedFiles } from './paste';
 import { savedVersions, saveVersions } from './saved';
 import styles from './versions.module.css';
 
@@ -18,7 +17,7 @@ interface PasteDialogProps {
   wasm: AutoangelModule;
   packages: EditedPackages;
   /** The packages without the edits: what their client reads. */
-  originals: Pick<EditedPackages, 'slots' | 'getFile'>;
+  originals: Originals;
   addStep: EditsApi['addStep'];
   onClose: () => void;
 }
@@ -27,12 +26,6 @@ interface Model {
   files: Map<string, Uint8Array>;
   detected: Versions;
   saved: Versions;
-}
-
-/** The patch of a copied model adds all its files. */
-async function readFiles(wasm: AutoangelModule, blob: Blob): Promise<Map<string, Uint8Array>> {
-  using patch = wasm.Patch.parse(new Uint8Array(await blob.arrayBuffer()));
-  return new Map(patch.files().map(({ path }) => [normalizePath(path), patch.apply(path)!]));
 }
 
 /** Pastes a copied model, converted to the versions that the client of the packages reads. */
@@ -47,7 +40,7 @@ export function PasteDialog({ copied, wasm, packages, originals, addStep, onClos
     const abort = new AbortController();
     void (async () => {
       try {
-        const files = await readFiles(wasm, copied.patch);
+        const files = await readCopiedFiles(wasm, copied.patch);
         const detected = await detectVersions(slots, getFile, abort.signal);
         abort.signal.throwIfAborted();
         setModel({ files, detected, saved: savedVersions(slots) });
@@ -63,10 +56,7 @@ export function PasteDialog({ copied, wasm, packages, originals, addStep, onClos
 
   const newest = useMemo(() => (model ? newestVersions(model.files) : {}), [model]);
   const targets = useMemo<Versions>(() => {
-    if (!model) return {};
-    const { detected, saved } = model;
-    return Object.fromEntries(Object.entries(newest).map(([ext, version]) =>
-      [ext, Math.min(version!, picked[ext] ?? saved[ext] ?? detected[ext] ?? version!)]));
+    return model ? pasteTargets(newest, { ...model, picked }) : {};
   }, [model, newest, picked]);
   // Also those that a saved version leaves as they are, to be able to change it.
   const formats = FORMATS.filter(({ ext }) =>
@@ -77,14 +67,7 @@ export function PasteDialog({ copied, wasm, packages, originals, addStep, onClos
   );
 
   const patch = useMemo<Promise<Blob> | Blob | null>(() => {
-    if (!model) return null;
-    if (conversions.length === 0) return copied.patch;
-    const files = [...withConverted(model.files, conversions)];
-    return createPatch(
-      wasm,
-      files.map(([path, data]) => ({ path, before: null, after: async () => data })),
-      '',
-    );
+    return model && createPastePatch(wasm, copied, model.files, conversions);
   }, [copied, wasm, model, conversions]);
 
   const addAndSave: EditsApi['addStep'] = async (title, files) => {

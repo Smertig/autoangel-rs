@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Patch, PatchBuilder, initSync } from 'autoangel';
 import wasmData from 'autoangel/autoangel_bg.wasm?url&inline';
+import { indexPaths } from '../../packageView';
 import type { PackageSlot } from '../../usePackageSlots';
 import { findTargets, planPatch } from '../planPatch';
 import { NO_CHANGES, type Changes } from '../types';
@@ -30,12 +31,8 @@ async function makePatch(...files: [string, string | undefined, string | undefin
 async function plan(patch: Patch, packages: Record<string, string>[], changes: Changes = NO_CHANGES) {
   const slots = packages.map((files, pkgId) =>
     ({ pkgId, fileId: String(pkgId), fileList: Object.keys(files) }) as PackageSlot);
-  const pathIndex = new Map<string, { pkgId: number }[]>();
-  for (const { pkgId, fileList } of slots) {
-    for (const p of fileList) pathIndex.set(p, [...(pathIndex.get(p) ?? []), { pkgId }]);
-  }
   const getFile = async (pkgId: number, path: string) => bytes(packages[pkgId][path]);
-  const edited = { slots, pathIndex, changes, getFile };
+  const edited = { slots, pathIndex: indexPaths(slots), changes, getFile };
   const targets = new Map([...findTargets(patch, edited)].map(([root, found]) => [root, found.at(-1)]));
   const files = await planPatch(patch, edited, targets, new AbortController().signal);
   return Promise.all(files.map(async (f) => {

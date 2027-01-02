@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react';
-import { createPackageView, type PackageView } from '@shared/package';
-import { normalizePath } from '@shared/util/path';
+import type { PackageView } from '@shared/package';
 import { mergePackageTrees } from './merge-tree';
+import { indexPaths, packageOf, viewPackages } from './packageView';
 import { PackageRemovedError, type PackageSlot } from './usePackageSlots';
 
 /**
@@ -26,20 +26,7 @@ export function usePackageView(
     [slots],
   );
 
-  // `slot.fileList` items are already in canonical JS form (lowercase +
-  // forward-slash), normalized by usePackageSlots at the WASM boundary.
-  const pathIndex = useMemo(() => {
-    const byKey = new Map<string, Array<{ orig: string; pkgId: number }>>();
-    for (const slot of slots) {
-      for (const f of slot.fileList) {
-        const entry = { orig: f, pkgId: slot.pkgId };
-        const bucket = byKey.get(f);
-        if (bucket) bucket.push(entry);
-        else byKey.set(f, [entry]);
-      }
-    }
-    return byKey;
-  }, [slots]);
+  const pathIndex = useMemo(() => indexPaths(slots), [slots]);
 
   // Stable across renders so viewers don't re-fire effects on selection changes.
   const pathIndexRef = useRef(pathIndex);
@@ -52,32 +39,18 @@ export function usePackageView(
   const readsRef = useRef({ pending: 0, lastEnd: 0 });
   const createView = useCallback(
     (getPkgId: () => number | null): PackageView =>
-      createPackageView({
-        getData: async (canonicalPath) => {
-          const sel = getPkgId();
-          if (sel === null) throw new PackageRemovedError();
-          const bucket = pathIndexRef.current.get(canonicalPath)!;
-          const hit = bucket.find((e) => e.pkgId === sel) ?? bucket[0];
-          const reads = readsRef.current;
-          reads.pending++;
-          try {
-            return await getFileRef.current(hit.pkgId, hit.orig);
-          } finally {
-            reads.pending--;
-            reads.lastEnd = performance.now();
-          }
-        },
-        resolve: (path) => pathIndexRef.current.get(normalizePath(path))?.[0].orig ?? null,
-        list: (prefix) => {
-          const key = normalizePath(prefix);
-          const out: string[] = [];
-          for (const [k, bucket] of pathIndexRef.current) {
-            if (k.startsWith(key)) {
-              for (const e of bucket) out.push(e.orig);
-            }
-          }
-          return out;
-        },
+      viewPackages(() => pathIndexRef.current, async (path) => {
+        const sel = getPkgId();
+        if (sel === null) throw new PackageRemovedError();
+        const hit = packageOf(pathIndexRef.current, path, sel);
+        const reads = readsRef.current;
+        reads.pending++;
+        try {
+          return await getFileRef.current(hit.pkgId, hit.orig);
+        } finally {
+          reads.pending--;
+          reads.lastEnd = performance.now();
+        }
       }),
     [],
   );

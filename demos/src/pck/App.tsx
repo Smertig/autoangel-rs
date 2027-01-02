@@ -62,13 +62,14 @@ import { clearSavedVersions, moveSavedVersions } from './versions/saved';
 import { modelsUsing } from './versions/modelsUsing';
 import type { ModelEditing } from './versions/ConvertDialog';
 import { EditToggle } from '@shared/edits/EditToggle';
+import { toStepFiles } from './edits/editedPackages';
 import { FileEditActions } from './edits/FileEditActions';
 import { HistoryPanel } from './edits/HistoryPanel';
 import { SaveDialog } from './edits/SaveDialog';
 import { PanelTabs } from './edits/PanelTabs';
 import { createEditsPatch } from './edits/patch';
 import type { PackageToSave } from './edits/save';
-import { NO_CHANGES, changeTo, currentChanges, type Changes } from './edits/types';
+import { NO_CHANGES, currentChanges, type Changes } from './edits/types';
 import { useCopiedModel } from './edits/useCopiedModel';
 import { useEditedPackages } from './edits/useEditedPackages';
 import { useEdits, type EditsApi } from './edits/useEdits';
@@ -786,13 +787,8 @@ function LocalPckApp() {
   };
 
   const modelEditing: ModelEditing | undefined = edits.editing ? {
-    replaceFiles: (title, files) => edits.addStep(title, [...files].map(([path, data]) => {
-      const bucket = pathIndex.get(path)!;
-      const { pkgId } = bucket.find((e) => e.pkgId === selectedPkgId) ?? bucket[0];
-      const { fileId } = slotLookup.get(pkgId)!;
-      const content = new Blob([data as Uint8Array<ArrayBuffer>]);
-      return { fileId, path, change: changeTo(content, true, edits.changes.get(fileId)?.get(path)) };
-    })),
+    replaceFiles: (title, files) =>
+      edits.addStep(title, toStepFiles(files, { slots, pathIndex, changes: edits.changes }, selectedPkgId)),
     modelsUsing: indexingEnabled ? (path) => modelsUsing(path, getIncoming) : null,
   } : undefined;
 

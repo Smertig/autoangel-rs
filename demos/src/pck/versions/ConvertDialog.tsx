@@ -6,7 +6,7 @@ import { basename, normalizePath } from '@shared/util/path';
 import type { AutoangelModule } from '../../types/autoangel';
 import editStyles from '../edits/edits.module.css';
 import { ConvertVersions } from './ConvertVersions';
-import { convertFiles } from './convert';
+import { conversionTitle, convertedFiles, convertFiles } from './convert';
 import { FORMATS, newestVersions, type Versions } from './formats';
 
 /** What the window needs to change the files, and not only to show how they would be. */
@@ -52,13 +52,13 @@ export function ConvertDialog({ path, pkg, wasm, editing, onClose }: ConvertDial
     () => (files ? convertFiles(wasm, files, targets) : []),
     [wasm, files, targets],
   );
-  const ready = conversions.flatMap((c) => ('data' in c ? [[c.path, c.data] as const] : []));
+  const ready = convertedFiles(conversions);
   const name = basename(path);
-  const count = `${ready.length} ${ready.length === 1 ? 'file' : 'files'}`;
+  const count = `${ready.size} ${ready.size === 1 ? 'file' : 'files'}`;
 
   const replace = async () => {
     setReplacing(true);
-    await editing!.replaceFiles(`Converted ${count} for ${name}`, new Map(ready));
+    await editing!.replaceFiles(conversionTitle(ready.size, path), ready);
     // If it failed, the error is on the page.
     onClose();
   };
@@ -83,7 +83,7 @@ export function ConvertDialog({ path, pkg, wasm, editing, onClose }: ConvertDial
             <button
               type="button"
               className={`${editStyles.button} ${editStyles.primary}`}
-              disabled={ready.length === 0 || replacing}
+              disabled={ready.size === 0 || replacing}
               onClick={() => void replace()}
             >
               Convert {count}
