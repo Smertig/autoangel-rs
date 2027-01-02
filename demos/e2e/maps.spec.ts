@@ -318,8 +318,6 @@ const blueness3D = (page: Page) => page.getByTestId('map-canvas').locator('canva
 });
 
 test('changes day to night once its light has loaded, and back', async ({ context }) => {
-  // Two pages draw maps, and the light changes slowly on a slow machine.
-  test.setTimeout(60000);
   writeMapFixture(test.info().outputPath(), 'hill', ['gate.lmd', 'tower.lmd'], true);
   await MockRelay.install(context);
   const host = await context.newPage();
@@ -606,7 +604,6 @@ test('agent opens a map, finds a building, looks at it and takes a picture', asy
 });
 
 test('adds, moves, turns and deletes models, and the patch has them', async ({ page }) => {
-  test.setTimeout(60000);
   await page.addInitScript((css) => addEventListener('DOMContentLoaded', () => {
     document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
   }), FONT_CSS);
@@ -943,8 +940,6 @@ test('moves a building along an axis and turns it by its handles', async ({ page
 });
 
 test('applies the edits to the game folder, and the map opens with them', async ({ page }) => {
-  // The map opens twice.
-  test.setTimeout(60000);
   copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
   const view = 'eye=20,140,40&target=20,60,0';
   await page.goto(gotoPath('/maps/') + `#map=hill&${view}`);

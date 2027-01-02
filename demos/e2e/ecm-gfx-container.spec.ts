@@ -13,7 +13,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PCK = path.resolve(__dirname, 'fixtures/models/ecm_with_gfx_container_event.pck');
 
 test('container GFX spawns in ECM viewer when event fires', async ({ page }) => {
-  test.setTimeout(60000);
   const consoleLogs: string[] = [];
   page.on('console', (msg) => consoleLogs.push(`[${msg.type()}] ${msg.text()}`));
 
