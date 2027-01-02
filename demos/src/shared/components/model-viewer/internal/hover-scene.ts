@@ -19,6 +19,7 @@ export function setupHoverScene(
 ): {
   scene: ThreeModule.Scene;
   camera: ThreeModule.Camera;
+  center: ThreeModule.Vector3;
   renderer: ThreeModule.WebGLRenderer;
 } {
   const scene = new THREE.Scene();
@@ -27,11 +28,11 @@ export function setupHoverScene(
 
   const w = canvas.clientWidth || 280;
   const h = canvas.clientHeight || 280;
-  const { camera } = fitCameraToObject(THREE, root, w, h);
+  const { camera, center } = fitCameraToObject(THREE, root, w, h);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(w, h, false);
 
-  return { scene, camera, renderer };
+  return { scene, camera, center, renderer };
 }

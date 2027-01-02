@@ -25,7 +25,8 @@ export function HoverCanvasPreview({
   path, data, pkg, wasm, render, label, width = 280, height = 280,
 }: HoverCanvasPreviewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** With what failed, as other contents may be fine. */
+  const [failed, setFailed] = useState<{ pkg: PackageView; data: Uint8Array; error: string } | null>(null);
 
   useEffect(() => {
     let disposed = false;
@@ -46,7 +47,8 @@ export function HoverCanvasPreview({
         cleanup = dispose;
       } catch (e) {
         if (!disposed) {
-          setError(`Failed to render ${label}: ${e instanceof Error ? e.message : String(e)}`);
+          const error = `Failed to render ${label}: ${e instanceof Error ? e.message : String(e)}`;
+          setFailed({ pkg, data, error });
         }
       }
     })();
@@ -57,8 +59,8 @@ export function HoverCanvasPreview({
     };
   }, [path, data, pkg, wasm, render, label]);
 
-  if (error) {
-    return <div style={{ color: '#c66', fontSize: 11, padding: 8 }}>{error}</div>;
+  if (failed?.pkg === pkg && failed.data === data) {
+    return <div style={{ color: '#c66', fontSize: 11, padding: 8 }}>{failed.error}</div>;
   }
   return <canvas ref={canvasRef} width={width} height={height} style={HOVER_FIT_STYLE} />;
 }

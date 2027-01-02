@@ -160,10 +160,12 @@ export async function renderEcmHoverPreview(
   let rafId: number | null = null;
   let coGfx: PersistentGfx | null = null;
   let disposed = false;
+  let detachView: (() => void) | undefined;
 
   const disposeAll = () => {
     disposed = true;
     if (rafId !== null) cancelAnimationFrame(rafId);
+    detachView?.();
     scheduler?.disposeAll();
     coGfx?.dispose();
     mixer?.stopAllAction();
@@ -201,7 +203,7 @@ export async function renderEcmHoverPreview(
       mixer.update(0); // the camera frames the clip's first pose
     }
 
-    const { scene, camera, renderer: r } = setupHoverScene(THREE, canvas, group);
+    const { scene, camera, center, renderer: r } = setupHoverScene(THREE, canvas, group);
     renderer = r;
 
     if (action && animEvents.length > 0) {
@@ -239,6 +241,7 @@ export async function renderEcmHoverPreview(
 
     renderer.render(scene, camera);
     if (mixer) startLoop();
+    detachView = args.onView?.({ canvas, camera, center, redraw: startLoop });
 
     if (coGfxEvents.length > 0) {
       // Effects appear once their GFX graph is preloaded; the model is

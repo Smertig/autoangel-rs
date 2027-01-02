@@ -56,6 +56,8 @@ import {
 } from './components/IndexerStatus';
 import { useEditedIndex } from './index/useEditedIndex';
 import { ApplyPatchDialog } from './edits/ApplyPatchDialog';
+import { PasteDialog } from './versions/PasteDialog';
+import { clearSavedVersions, moveSavedVersions } from './versions/saved';
 import { EditToggle } from '@shared/edits/EditToggle';
 import { FileEditActions } from './edits/FileEditActions';
 import { HistoryPanel } from './edits/HistoryPanel';
@@ -712,7 +714,8 @@ function LocalPckApp() {
   ]);
 
   const [packagesToSave, setPackagesToSave] = useState<PackageToSave[] | null>(null);
-  const [patchToApply, setPatchToApply] = useState<{ file: File; copied?: CopiedModel } | null>(null);
+  const [patchToApply, setPatchToApply] = useState<File | null>(null);
+  const [modelToPaste, setModelToPaste] = useState<CopiedModel | null>(null);
   const copiedModel = useCopiedModel();
 
   const addPasteStep: EditsApi['addStep'] = async (title, files) => {
@@ -761,6 +764,7 @@ function LocalPckApp() {
         const handles = await Promise.all(files[i].map((name) => folder.getFileHandle(name)));
         const [pck, ...pkxFiles] = await Promise.all(handles.map((h) => h.getFile()));
         await replaceSlot(slot.pkgId, { stem: slot.stem, pck, pkxFiles }, keys);
+        moveSavedVersions(slot.fileId, fileFingerprint(pck));
         await sessionsApi.saveHandles(fileFingerprint(pck), handles);
       } catch (e) {
         // Its old files cannot be read any more.
@@ -789,10 +793,10 @@ function LocalPckApp() {
       history={edits.history}
       onGoTo={(position) => void edits.goTo(position)}
       onDownload={handleDownloadPatch}
-      onApply={(file) => setPatchToApply({ file })}
+      onApply={setPatchToApply}
       onSave={handleSave}
       copied={copiedModel}
-      onPaste={(copied) => setPatchToApply({ file: new File([copied.patch], copied.name), copied })}
+      onPaste={setModelToPaste}
     />
   );
 
@@ -861,11 +865,22 @@ function LocalPckApp() {
       {/* Until all packages are open, the files may seem to be for none of them. */}
       {patchToApply && isStable && wasmRef.current && (
         <ApplyPatchDialog
-          {...patchToApply}
+          name={patchToApply.name}
+          file={patchToApply}
           wasm={wasmRef.current}
           packages={{ slots, pathIndex, changes: edits.changes, getFile }}
-          addStep={patchToApply.copied ? addPasteStep : edits.addStep}
+          addStep={edits.addStep}
           onClose={() => setPatchToApply(null)}
+        />
+      )}
+      {modelToPaste && isStable && wasmRef.current && (
+        <PasteDialog
+          copied={modelToPaste}
+          wasm={wasmRef.current}
+          packages={{ slots, pathIndex, changes: edits.changes, getFile }}
+          originals={{ slots: originalSlots, getFile: getOriginalFile }}
+          addStep={addPasteStep}
+          onClose={() => setModelToPaste(null)}
         />
       )}
 
@@ -883,6 +898,7 @@ function LocalPckApp() {
           onClearAll={() => {
             void sessionsApi.clearAll();
             void edits.clear();
+            clearSavedVersions();
           }}
         />
       )}

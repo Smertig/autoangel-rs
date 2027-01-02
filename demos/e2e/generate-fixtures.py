@@ -295,3 +295,21 @@ broken.add_file("models\\doll.ecm", broken_ecm(["lost.ski"], ["hat.ecm"]))
 broken.add_file("models\\hat.ecm", broken_ecm([], []))
 broken.add_file("gfx\\broken.gfx", b"not an effect")
 broken.save(str(FIXTURES_DIR / "broken_links.pck"))
+
+# --- Conversion to older versions (pck-versions.spec.ts) ---
+# Two models that share all their files, and packages of a client whose files are older: only
+# their headers are read.
+effect_model = autoangel.read_pck(str(FIXTURES_DIR / "models" / "ecm_with_gfx_event.pck"))
+newer = autoangel.PackageBuilder()
+for name in effect_model.file_list():
+    data = effect_model.get_file(name)
+    if name.endswith(".ecm"):
+        newer.add_file("models\\npc.ecm", data)
+        name = "models\\twin.ecm"
+    newer.add_file(name, data)
+newer.save(str(FIXTURES_DIR / "newer_model.pck"))
+
+for root, name, version in [("models", "old.ecm", 65), ("gfx", "old.gfx", 95)]:
+    older = autoangel.PackageBuilder()
+    older.add_file(f"{root}\\{name}", f"MOXTVersion: {version}\r\n".encode())
+    older.save(str(FIXTURES_DIR / f"older_{root}.pck"))
