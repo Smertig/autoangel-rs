@@ -9,6 +9,7 @@ import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
 import { BuildingPreview, buildingRanges, poseChange } from './building-preview';
 import { sketchBuildings, type PaperUniforms } from './building-sketch';
+import { Colliders } from './colliders';
 import { Effects } from './effects';
 import { MapCamera, type CameraView } from './map-camera';
 import { Fades } from './fades';
@@ -32,7 +33,7 @@ import type { WaterRect } from './water-rects';
 import { TreeWind } from './wind';
 import { Daylight } from './zones';
 import type {
-  BuildingInfo, BuildingModel, BuildingPose, GrassPatch, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
+  BuildingHulls, BuildingInfo, BuildingModel, BuildingPose, GrassPatch, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
 } from './worker-protocol';
 
 const TERRAIN_RADIUS = 700;
@@ -57,6 +58,7 @@ export interface MapSource {
   lights(row: number, col: number): Promise<GroundData['light']>;
   grass(row: number, col: number): Promise<GrassPatch[]>;
   mergeBuildings(models: BuildingModel[]): Promise<MergedBuildings>;
+  readHulls(models: BuildingModel[]): Promise<{ buildings: BuildingHulls[]; errors: string[] }>;
   growTree(data: Uint8Array): Promise<TreeData>;
 }
 
@@ -180,6 +182,10 @@ export class MapWorld {
   private readonly buildingMeshes = new Set<ThreeModule.Object3D>();
   private buildings: BlockStreamer<BuildingBlock> | null = null;
   private materials: BuildingMaterials[] = [];
+  private collidersShown = false;
+  private colliders: Colliders | null = null;
+  /** Absent until the archives have loaded. */
+  private readBuildings: ((row: number, col: number) => Promise<BuildingModel[]>) | null = null;
   private trees: Trees | null = null;
   private grass: Grass | null = null;
   private readonly space: GameSpace;
@@ -319,13 +325,14 @@ export class MapWorld {
   /** How much is still being loaded: the map in low detail, then blocks and textures around the camera. */
   get pending(): {
     relief: number; water: number; terrain: number; buildings: number; trees: number; grass: number;
-    effects: number; models: number; textures: number;
+    colliders: number; effects: number; models: number; textures: number;
   } {
     return {
       relief: this.relief.pending,
       water: Number(this.waterLoading),
       terrain: this.terrain.pending,
       buildings: this.buildings?.pending ?? 0,
+      colliders: this.colliders?.pending ?? 0,
       trees: this.trees?.pending ?? 0,
       grass: this.grass?.pending ?? 0,
       effects: this.effects?.pending ?? 0,
@@ -403,6 +410,15 @@ export class MapWorld {
       kinds: groupModels(this.placedModels), wasm, pkg,
       onChange: () => v.requestRender(),
     });
+    this.readBuildings = async (row, col) => {
+      const infos = this.buildingsByBlock.get(row * map.blockCols + col) ?? [];
+      const models = await Promise.all(
+        infos.map(async (info) => ({ id: info.id, data: await pkg.read(buildingPath(name, info)), pose: info.edited })),
+      );
+      const missing = models.filter((m) => m.data === null).length;
+      if (missing > 0) console.warn(`[maps] ${missing} of ${models.length} building models are missing`);
+      return models.filter((m): m is typeof m & BuildingModel => m.data !== null);
+    };
     this.buildings = new BlockStreamer<BuildingBlock>({
       grid: { rows: map.blockRows, cols: map.blockCols, blockSize: map.blockSize },
       radius: OBJECT_RADIUS,
@@ -410,14 +426,7 @@ export class MapWorld {
       load: async (row, col) => {
         const infos = this.buildingsByBlock.get(row * map.blockCols + col) ?? [];
         if (infos.length === 0) return { meshes: [], textures: [], buildings: new Map() };
-        const models = await Promise.all(
-          infos.map(async (info) => ({ id: info.id, data: await pkg.read(buildingPath(name, info)), pose: info.edited })),
-        );
-        const missing = models.filter((m) => m.data === null).length;
-        if (missing > 0) console.warn(`[maps] ${missing} of ${models.length} building models are missing`);
-        const merged = await source.mergeBuildings(
-          models.filter((m): m is typeof m & BuildingModel => m.data !== null),
-        );
+        const merged = await source.mergeBuildings(await this.readBuildings!(row, col));
         for (const error of merged.errors) console.warn('[maps] Building failed:', error);
         return this.createBuildingBlock(merged, materials, infos);
       },
@@ -444,8 +453,48 @@ export class MapWorld {
       },
       onError: (e) => { console.warn('[maps] Buildings of a block failed:', e); v.requestRender(); },
     });
+    this.updateColliders();
     this.streamed = null;
     v.requestRender();
+  }
+
+  /** Draw what characters collide with. */
+  showColliders(shown: boolean): void {
+    if (this.disposed) return;
+    this.collidersShown = shown;
+    this.updateColliders();
+    this.viewer.requestRender();
+  }
+
+  private updateColliders(): void {
+    const { map, source } = this.options;
+    const { readBuildings } = this;
+    if (!this.collidersShown) {
+      this.colliders?.dispose();
+      this.colliders = null;
+    } else if (!this.colliders && readBuildings) {
+      this.colliders = new Colliders(this.THREE, {
+        grid: { rows: map.blockRows, cols: map.blockCols, blockSize: map.blockSize },
+        radius: OBJECT_RADIUS,
+        scene: this.scene,
+        load: async (row, col) => {
+          const models = await readBuildings(row, col);
+          if (models.length === 0) return [];
+          const { buildings, errors } = await source.readHulls(models);
+          for (const error of errors) console.warn('[maps] Collision failed:', error);
+          return buildings;
+        },
+        getPose: (id) => {
+          // Once it ends, `edited` has the new pose, if there is one.
+          if (this.moved?.id === id && !this.moved.ending) return this.moved.pose;
+          const info = this.buildingsById.get(id);
+          return info ? info.edited : null;
+        },
+        onChange: () => this.viewer.requestRender(),
+      });
+      // It starts to load with the next frame.
+      this.streamed = null;
+    }
   }
 
   setTheme(theme: Theme): void {
@@ -504,7 +553,10 @@ export class MapWorld {
     for (const key of new Set([...before.keys(), ...this.buildingsByBlock.keys()])) {
       const [old, now] = [before.get(key) ?? [], this.buildingsByBlock.get(key) ?? []];
       const same = old.length === now.length && old.every((b, i) => b.id === now[i].id && b.edited === now[i].edited);
-      if (!same) this.buildings?.refresh(Math.floor(key / blockCols), key % blockCols);
+      if (same) continue;
+      const [row, col] = [Math.floor(key / blockCols), key % blockCols];
+      this.buildings?.refresh(row, col);
+      this.colliders?.refresh(row, col);
     }
     this.viewer.requestRender();
   }
@@ -777,6 +829,7 @@ export class MapWorld {
     this.terrain.dispose();
     this.stopMoving();
     this.buildings?.dispose();
+    this.colliders?.dispose();
     this.trees?.dispose();
     this.grass?.dispose();
     this.effects?.dispose();
@@ -796,6 +849,7 @@ export class MapWorld {
     const [x, , z] = this.camera.view.target;
     this.updateAir();
     this.updateMoved();
+    this.colliders?.update(this.selection?.kind === 'building' ? this.selection.id : null);
 
     if (this.relief.pending > 0) {
       const { x: left, z: top } = this.camera.destination;
@@ -807,6 +861,7 @@ export class MapWorld {
       // The streamer takes the game's coordinates.
       this.terrain.moveTo(x, -z);
       this.buildings?.moveTo(x, -z);
+      this.colliders?.moveTo(x, -z);
       this.trees?.moveTo(x, z);
     }
     this.grass?.update(this.camera.object.position, this.viewer.lastDt);

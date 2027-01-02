@@ -675,6 +675,47 @@ test('agent adds and moves a model once allowed', async ({ page }) => {
   expect((await callTool(page, 'find_models')).models).toHaveLength(1);
 });
 
+test('shows colliders, which follow an edited building', async ({ page }) => {
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
+  await page.goto(gotoPath('/maps/') + '#map=hill&eye=20,140,40&target=20,60,0');
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  /** How many pixels are as blue as the box around the tower. */
+  const countBlue = () => page.getByTestId('map-canvas').locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas;
+    const context = new OffscreenCanvas(width, height).getContext('2d')!;
+    context.drawImage(canvas, 0, 0);
+    const { data } = context.getImageData(0, 0, width, height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 2] < data[i] + 60) continue;
+      count++;
+    }
+    return count;
+  });
+  const before = await countBlue();
+  const toggle = page.getByRole('button', { name: 'Colliders' });
+  await toggle.click();
+  await expect.poll(countBlue).toBeGreaterThan(before + 1000);
+
+  await page.getByRole('button', { name: /Edit/ }).click();
+  const { x, y, width, height } = (await page.getByTestId('map-canvas').boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+  const card = page.getByTestId('map-selection');
+  await expect(card).toContainText('tower');
+  const low = await countBlue();
+  // Closer to the camera.
+  await card.getByLabel('Height').fill('90');
+  await card.getByLabel('Height').press('Enter');
+  await expect(page.getByTestId('map-editor').getByRole('listitem').first()).toContainText('Changed the height');
+  await expect(page.locator('[data-settled]')).toBeVisible();
+  await expect.poll(countBlue).toBeGreaterThan(low * 1.2);
+
+  await toggle.click();
+  // One of the arrows is blue too.
+  await expect.poll(countBlue).toBeLessThan(before + 500);
+});
+
 test('drags, turns, raises and deletes a building, and the patch has it', async ({ page }) => {
   await page.addInitScript((css) => addEventListener('DOMContentLoaded', () => {
     document.head.append(Object.assign(document.createElement('style'), { textContent: css }));

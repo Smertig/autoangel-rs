@@ -180,6 +180,17 @@ export interface BuildingModel {
   pose?: BuildingPose;
 }
 
+/** Collision of a building in scene space. */
+export interface BuildingHulls {
+  id: number;
+  /** How the building stands. */
+  pose: BuildingPose;
+  /** Three points for each. */
+  triangles: Float32Array<ArrayBuffer>;
+  /** Two points for each. */
+  edges: Float32Array<ArrayBuffer>;
+}
+
 interface TreeMesh {
   positions: Float32Array<ArrayBuffer>;
   normals: Float32Array<ArrayBuffer>;
@@ -222,6 +233,6 @@ export type WorkerRequest =
   | { type: 'ground'; row: number; col: number }
   /** Light on the same square as one DDS image: at the top by day, at the bottom at night. */
   | { type: 'lights'; row: number; col: number }
-  | { type: 'buildings'; models: BuildingModel[] }
+  | { type: 'buildings' | 'hulls'; models: BuildingModel[] }
   /** Contents of an `.spt` file. */
   | { type: 'tree'; data: Uint8Array };

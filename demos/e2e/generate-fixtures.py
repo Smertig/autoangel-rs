@@ -258,11 +258,19 @@ placed.save(str(FIXTURES_DIR / "placed_npc.pck"))
 building = (REPO / "test_data" / "models" / "bmd" / "v4_litmodel_268.bmd").read_bytes()
 SCALE_AT, POS_AT = 8, 44
 assert struct.unpack_from("<3f", building, SCALE_AT) == (1, 1, 1), "Source BMD shape changed"
+assert building.endswith(b"\0" * 4) and not autoangel.read_bmd_hulls(building), "Source BMD has hulls"
+# A box 30 m high: its center, half size, minimum and maximum, flags, and planes with their distances.
+tower_hull = struct.pack("<3I", 1, 1, 0)  # hulls, and meshes of the hull
+tower_hull += struct.pack("<12f", 20, 75, 0, 10, 15, 10, 10, 60, -10, 30, 90, 10) + struct.pack("<2I", 0, 6)
+for plane in (-1, 0, 0, -10), (1, 0, 0, 30), (0, -1, 0, -60), (0, 1, 0, 90), (0, 0, -1, 10), (0, 0, 1, 10):
+    tower_hull += struct.pack("<4f?", *plane, False)
 litmodels = autoangel.PackageBuilder()
 for name, pos in {"hill\\gate": (0, 60, 0), "hill\\tower": (20, 60, 0), "valley\\hut": (0, 0, 0)}.items():
     placed_building = bytearray(building)
     struct.pack_into("<3f", placed_building, SCALE_AT, 30, 30, 30)
     struct.pack_into("<3f", placed_building, POS_AT, *pos)
+    if name == "hill\\tower":
+        placed_building[-4:] = tower_hull
     litmodels.add_file(f"litmodels\\{name}.bmd", bytes(placed_building))
 litmodels.save(str(FIXTURES_DIR / "litmodels.pck"))
 

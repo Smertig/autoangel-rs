@@ -12,6 +12,10 @@ In the PCK viewer, agents can also change files if you tick **Let agents change 
 
 With several agents, the button shows the name of the one started first.
 
+## Colliders on the maps
+
+Click **Colliders** on an open map to see what characters collide with: the convex hulls in the `.bmd` files of buildings, also of invisible ones. Clients newer than 1.5.5 may have hulls in a format that is not supported yet; such buildings are shown without them. The selected building has brighter ones. While you edit, they follow the building, and after each step they are those that the patch will have.
+
 ## Editing maps
 
 Click **Edit** on an open map to add animated models from `models.pck`, and to move, turn, raise and delete those that are already there or choose their animation. Buildings can be moved, turned, raised and deleted too, but only an agent can add them yet; trees cannot be changed. Maps opened by an invite link can be edited too, while the host keeps them open: nothing changes for the host until they apply the patch. The steps stay in the browser; **Download** gives a patch, as edits of buildings change their models in `litmodels.pck` too: apply it with **Apply it to the game folder** on the start page of the PCK viewer, in Chrome or Edge. In other browsers, run `git apply --include='maps/*' <map>.patch` in the `element` folder, then apply the same patch to `litmodels.pck` opened in the PCK viewer, which skips the files of the map.
