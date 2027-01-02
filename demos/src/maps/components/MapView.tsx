@@ -18,7 +18,7 @@ import { importBuilding } from '../import/import-building';
 import { useModelImport } from '../import/useModelImport';
 import { buildingPath, flipZ, formatLocation, type MapLocation } from '../location';
 import type { CameraView } from '../map-camera';
-import { MapWorld } from '../map-world';
+import { MapWorld, type Selection } from '../map-world';
 import { readActionNames } from '../model-actions';
 import type { Previews } from '../previews';
 import type { ArchivesState } from '../share';
@@ -49,6 +49,8 @@ const HELP = [
   ['/', 'Find a building'],
   ['H', 'Hide the panels'],
 ];
+
+const building = (id: number | null): Selection | null => (id === null ? null : { kind: 'building', id });
 
 /** Archives with the buildings and trees. */
 export interface Archives extends ArchivesState {
@@ -110,7 +112,10 @@ export function MapView({
   const [buildingsShown, setBuildingsShown] = useState(false);
   const buildingsShownRef = useRef(buildingsShown);
   buildingsShownRef.current = buildingsShown;
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  /** Anything but a building only while editing. */
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const selectedId = selection?.kind === 'building' ? selection.id : null;
+  const selectedModelId = selection?.kind === 'model' ? selection.id : null;
   const [helpOpen, setHelpOpen] = useState(false);
   const [clean, setClean] = useState(false);
   const [night, setNight] = useState(false);
@@ -159,8 +164,6 @@ export function MapView({
     async (path: string) => readActionNames(await initWasm(resolveCDN()), archives.pkg, path),
     [archives],
   );
-  /** An animated model, only while editing. */
-  const [selectedModelId, setSelectedModelId] = useState<number | null>(null);
 
   const urlTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** The address of the last frame. */
@@ -265,10 +268,8 @@ export function MapView({
   useEffect(() => { world?.setNight(Number(night)); }, [world, night]);
   useEffect(() => { world?.showColliders(collidersShown); }, [world, collidersShown]);
   useEffect(() => {
-    if (clean) world?.select(null);
-    else if (selectedId !== null) world?.select({ kind: 'building', id: selectedId });
-    else world?.select(selectedModelId === null ? null : { kind: 'model', id: selectedModelId });
-  }, [world, clean, selectedId, selectedModelId]);
+    world?.select(clean ? null : selection);
+  }, [world, clean, selection]);
 
   useEffect(() => {
     if (!world || !archives.ready) return;
@@ -282,7 +283,7 @@ export function MapView({
   useEffect(() => {
     if (!world) return;
     const id = location.id ?? null;
-    setSelectedId(id);
+    setSelection(building(id));
     if (location.view) world.camera.setView(location.view);
     else if (id !== null) world.frame(id);
   }, [world, location]);
@@ -290,21 +291,21 @@ export function MapView({
   const check = async (history: MapHistory) => { await editFiles(await initWasm(resolveCDN()), original!, history); };
   const write = async (history: MapHistory) => writeEdits(await initWasm(resolveCDN()), original!, history);
 
-  function select(id: number | null, modelId: number | null = null) {
-    setSelectedId(id);
-    setSelectedModelId(modelId);
+  function select(next: Selection | null) {
+    setSelection(next);
     if (world) {
+      const id = next?.kind === 'building' ? next.id : null;
       selectedIdRef.current = id;
       writeUrl(world.camera.view, id);
     }
   }
 
   const { dragOver, importing, importModel, dropProps } = useModelImport({
-    world: original && edits.ready ? world : null, containerRef: canvasRef, edits, check, onImported: select, onWarning,
+    world: original && edits.ready ? world : null, containerRef: canvasRef, edits, check, onImported: (id) => select(building(id)), onWarning,
   });
 
   function show(id: number) {
-    select(id);
+    select(building(id));
     world!.frame(id);
   }
 
@@ -403,7 +404,7 @@ export function MapView({
         onPointerCancel={() => { pointerRef.current = null; }}
         onPointerUp={(e) => {
           if (pointerRef.current && world && !editorRef.current?.click(e.clientX, e.clientY)) {
-            select(world.pick(e.clientX, e.clientY));
+            select(building(world.pick(e.clientX, e.clientY)));
           }
           pointerRef.current = null;
         }}
@@ -417,7 +418,7 @@ export function MapView({
             editing={edits.editing}
             onChange={(editing) => {
               edits.setEditing(editing);
-              select(selectedId);
+              select(building(selectedId));
             }}
             changed={countChanges(edits.history)}
             title="Add, move and delete animated models, move and delete buildings. The files of the game are not changed."
@@ -517,7 +518,7 @@ export function MapView({
           readActions={readActions}
           containerRef={canvasRef}
           selectedId={selectedModelId}
-          onSelect={(id) => select(null, id)}
+          onSelect={(id) => select(id === null ? null : { kind: 'model', id })}
           onError={onWarning}
           clickDistance={CLICK_DISTANCE}
         />
