@@ -1,0 +1,1 @@
+function h(o,c,s,r){const d=(c===".dds"?s:r)(o),{width:t,height:a}=d,n=d.intoRgba(),g=new ImageData(new Uint8ClampedArray(n.buffer,n.byteOffset,n.byteLength),t,a),e=document.createElement("canvas");return e.width=t,e.height=a,e.getContext("2d").putImageData(g,0,0),{canvas:e,width:t,height:a}}export{h as d};
