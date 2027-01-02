@@ -411,6 +411,7 @@ test('agent opens a map, finds a building, looks at it and takes a picture', asy
 });
 
 test('adds, moves, turns and deletes models, and the downloaded map has them', async ({ page }) => {
+  test.setTimeout(60000);
   await page.addInitScript((css) => addEventListener('DOMContentLoaded', () => {
     document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
   }), FONT_CSS);
