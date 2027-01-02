@@ -15,11 +15,15 @@ interface GalleryProps {
   loadPreview: LoadPreview;
   /** Absent when the maps do not come from a folder. */
   onChangeFolder?: () => void;
-  readingFolder?: boolean;
+  /** Progress of the folder that will replace this one. */
+  reading?: LoadProgress | null;
   error: string | null;
 }
 
-export function Gallery({ maps, loadPreview, onChangeFolder, readingFolder, error }: GalleryProps) {
+/** Whether the page reads the folder itself, so that it always knows when that ends. */
+export const isReadByPage = (reading: LoadProgress | null) => reading !== null && reading.fraction !== null;
+
+export function Gallery({ maps, loadPreview, onChangeFolder, reading = null, error }: GalleryProps) {
   const [filter, setFilter] = useState('');
   const names = [
     ...MAIN_MAPS.filter((name) => maps.includes(name)),
@@ -38,8 +42,8 @@ export function Gallery({ maps, loadPreview, onChangeFolder, readingFolder, erro
           onChange={(e) => setFilter(e.target.value)}
         />
         {onChangeFolder && (
-          <button onClick={onChangeFolder}>
-            {readingFolder ? 'Reading the folder…' : 'Change folder'}
+          <button onClick={onChangeFolder} disabled={isReadByPage(reading)}>
+            {reading?.step ?? 'Change folder'}
           </button>
         )}
       </header>

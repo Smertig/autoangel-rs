@@ -12,8 +12,8 @@ import { resolveCDN } from '../cdn';
 import { usePackageSlots } from '../pck/usePackageSlots';
 import { usePackageView } from '../pck/usePackageView';
 import { createMapsAgentTools } from './agent-tools';
-import { findClientFiles, type ClientFiles, type MapFiles } from './client-files';
-import { Gallery } from './components/Gallery';
+import { findClientFiles, readClientFolder, type ClientFiles, type MapFiles } from './client-files';
+import { Gallery, isReadByPage } from './components/Gallery';
 import { LoadingRelief } from './components/LoadingRelief';
 import { MapView, type Archives, type MapViewHandle } from './components/MapView';
 import { formatLocation, parseLocation } from './location';
@@ -50,12 +50,12 @@ interface AtlasProps {
   error: string | null;
   /** This and `share` are absent when the maps are not the user's own. */
   onChangeFolder?: () => void;
-  readingFolder?: boolean;
+  reading?: LoadProgress | null;
   share?: ReactNode;
 }
 
 /** The list of maps, or the one that the address names. */
-function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, readingFolder, share }: AtlasProps) {
+function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, reading, share }: AtlasProps) {
   const location = useMemo(() => parseLocation(hash), [hash]);
   const files = location && maps.get(location.map);
 
@@ -101,7 +101,7 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, re
           maps={[...maps.keys()]}
           loadPreview={previews.load}
           onChangeFolder={onChangeFolder}
-          readingFolder={readingFolder}
+          reading={reading}
           error={error ?? (location ? `There is no map “${location.map}” here.` : null)}
         />
       )}
@@ -135,7 +135,8 @@ function missingArchives({ packages }: ClientFiles): string | null {
 function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
   const [client, setClient] = useState<ClientFiles | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
-  const [readingFolder, setReadingFolder] = useState(false);
+  /** The fraction is known only when the page itself reads the folder, and not the browser. */
+  const [reading, setReading] = useState<LoadProgress | null>(null);
   const [archivesState, setArchivesState] = useState<ArchivesState>({ ready: false, error: null });
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -155,17 +156,22 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
     if (share.status === 'active') share.notifyManifestChanged();
   }, [share.status, share.notifyManifestChanged, client, archivesState]);
 
-  async function openFolder(files: File[]) {
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
+
+  async function openFolder(find: () => ClientFiles | Promise<ClientFiles>) {
     let found: ClientFiles;
     try {
-      found = findClientFiles(files);
+      found = await find();
       if (found.maps.size === 0) throw new Error('No maps here. Choose the folder that contains maps/.');
     } catch (e) {
       setFolderError(e instanceof Error ? e.message : String(e));
       return;
+    } finally {
+      setReading(null);
     }
     setFolderError(null);
-    slots.forEach((slot) => removeSlot(slot.pkgId));
+    slotsRef.current.forEach((slot) => removeSlot(slot.pkgId));
     setClient(found);
     setArchivesState({ ready: false, error: null });
     let error = missingArchives(found);
@@ -177,16 +183,39 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
     setArchivesState({ ready: true, error });
   }
 
+  /** Chrome does not let pages read some folders this way, such as those in Program Files. */
+  const canReadFolder = typeof window.showDirectoryPicker === 'function';
+  /** Once chosen, the input stays: its late answer must not replace a folder opened the other way. */
+  const usesInput = useRef(!canReadFolder);
   // The browser lists all files of the folder before it tells the page about the choice, which takes
   // seconds on a hard disk. Nothing tells when the picker closes, so this starts when it opens.
   // The buttons must keep working meanwhile: Firefox fires no event if its confirmation is declined.
-  const chooseFolder = () => {
+  const chooseByInput = () => {
+    usesInput.current = true;
     inputRef.current!.click();
-    setReadingFolder(true);
+    setReading({ step: 'Reading the folder…', fraction: null, bytes: 0 });
+  };
+  const chooseFolder = async () => {
+    if (usesInput.current) {
+      chooseByInput();
+      return;
+    }
+    let folder: FileSystemDirectoryHandle;
+    try {
+      folder = await window.showDirectoryPicker!({ id: 'client' });
+    } catch (e) {
+      const isCancelled = e instanceof DOMException && e.name === 'AbortError';
+      if (!isCancelled) setFolderError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    setFolderError(null);
+    setReading({ step: 'Reading the folder…', fraction: 0, bytes: 0 });
+    await openFolder(() => readClientFolder(folder, (done, maps) =>
+      setReading({ step: `Reading maps · ${done} of ${maps}`, fraction: done / maps, bytes: 0 })));
   };
   useEffect(() => {
     const input = inputRef.current!;
-    const stop = () => setReadingFolder(false);
+    const stop = () => setReading(null);
     // React has no `onCancel` for inputs.
     input.addEventListener('cancel', stop);
     return () => input.removeEventListener('cancel', stop);
@@ -204,8 +233,9 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
         onChange={(e) => {
           const chosen = [...(e.target.files ?? [])];
           e.target.value = '';
-          setReadingFolder(false);
-          if (chosen.length > 0) void openFolder(chosen);
+          setReading(null);
+          if (chosen.length === 0) return;
+          void openFolder(() => findClientFiles(chosen));
         }}
       />
       {client ? (
@@ -217,7 +247,7 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
           archives={archives}
           error={folderError}
           onChangeFolder={chooseFolder}
-          readingFolder={readingFolder}
+          reading={reading}
           share={
             <SharePanel
               share={share}
@@ -229,13 +259,14 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
       ) : (
         <main className={styles.empty}>
           <h1>World atlas</h1>
-          <button className={styles.primary} onClick={chooseFolder}>
+          <button className={styles.primary} onClick={chooseFolder} disabled={isReadByPage(reading)}>
             {opened ? `Open element to resume ${opened}` : 'Open element folder'}
           </button>
-          {readingFolder && (
-            <LoadingRelief progress={{ step: 'Reading the folder…', fraction: null, bytes: 0 }} />
-          )}
+          {reading && <LoadingRelief progress={reading} showPercent={false} />}
           <p>Files stay on this device. Choose the folder containing maps/ and .pck files.</p>
+          {canReadFolder && !reading && (
+            <button className={styles.link} onClick={chooseByInput}>Folder doesn’t open?</button>
+          )}
           {folderError && <p className={styles.error} role="alert">{folderError}</p>}
         </main>
       )}

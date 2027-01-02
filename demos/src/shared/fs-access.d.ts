@@ -43,6 +43,7 @@ interface FileSystemFileHandle {
 
 interface FileSystemDirectoryHandle {
   keys(): AsyncIterableIterator<string>;
+  values(): AsyncIterableIterator<FileSystemFileHandle | FileSystemDirectoryHandle>;
 }
 
 interface Window {

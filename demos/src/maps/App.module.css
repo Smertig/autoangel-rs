@@ -28,6 +28,17 @@
   background: var(--accent-hover);
 }
 
+.primary:disabled {
+  opacity: 0.5;
+}
+
+.link {
+  color: inherit;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+}
+
 .actions {
   position: absolute;
   display: flex;

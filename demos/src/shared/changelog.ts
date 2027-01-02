@@ -26,7 +26,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     id: '2027-01-02-maps-reading-folder',
     date: '2027-01-02',
     scope: 'maps',
-    title: 'Loading animation while the folder is read',
+    title: 'Progress while the folder is read',
+    body: 'Chrome and Edge show how many maps are read, and skip the files that maps do not need.',
   },
   {
     id: '2027-01-02-maps-agent-buildings',

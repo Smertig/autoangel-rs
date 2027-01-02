@@ -13,10 +13,12 @@ const CONTOURS = [
 interface LoadingReliefProps {
   /** Null until loading starts. */
   progress: LoadProgress | null;
+  /** Off when the step itself tells how much is done. */
+  showPercent?: boolean;
 }
 
 /** A hill drawing itself line by line while a map loads. */
-export function LoadingRelief({ progress }: LoadingReliefProps) {
+export function LoadingRelief({ progress, showPercent = true }: LoadingReliefProps) {
   const fraction = progress?.fraction ?? null;
   const percent = fraction === null ? null : Math.round(fraction * 100);
   return (
@@ -34,7 +36,7 @@ export function LoadingRelief({ progress }: LoadingReliefProps) {
       <span>{progress?.step}</span>
       <span>
         {[
-          percent !== null && `${percent}%`,
+          showPercent && percent !== null && `${percent}%`,
           progress && progress.bytes > 0 && formatSize(progress.bytes),
         ].filter(Boolean).join(' · ')}
       </span>

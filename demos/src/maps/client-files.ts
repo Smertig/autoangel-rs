@@ -16,11 +16,53 @@ export interface ClientFiles {
 
 /** Find maps and the archives they need among the files of a game folder. */
 export function findClientFiles(files: Iterable<File>): ClientFiles {
+  return sortFiles(Array.from(files, (file) => [file.webkitRelativePath || file.name, file]));
+}
+
+async function list(folder: FileSystemDirectoryHandle) {
+  const files: FileSystemFileHandle[] = [];
+  const folders = new Map<string, FileSystemDirectoryHandle>();
+  for await (const entry of folder.values()) {
+    if (entry.kind === 'file') files.push(entry);
+    else folders.set(entry.name.toLowerCase(), entry);
+  }
+  return { files, folders };
+}
+
+/**
+ * Like `findClientFiles`, but goes only into `maps/`, as an unpacked client has hundreds of thousands
+ * of other files. The folder may also be the parent of `element` or `maps` itself.
+ */
+export async function readClientFolder(
+  folder: FileSystemDirectoryHandle,
+  onProgress: (mapsRead: number, maps: number) => void,
+): Promise<ClientFiles> {
+  let root = await list(folder);
+  const element = root.folders.get('element');
+  if (element && !root.folders.has('maps')) root = await list(element);
+  const mapsFolder = root.folders.get('maps') ?? (folder.name.toLowerCase() === 'maps' ? folder : null);
+
+  const read = (path: string, handles: FileSystemFileHandle[]) => Promise.all(
+    handles.map(async (handle): Promise<[string, File]> => [path + handle.name, await handle.getFile()]),
+  );
+  const files = await read('', root.files);
+  const maps = mapsFolder ? [...(await list(mapsFolder)).folders] : [];
+  for (const [i, [name, map]] of maps.entries()) {
+    onProgress(i, maps.length);
+    const own = await list(map);
+    files.push(...await read(`maps/${name}/`, own.files));
+    const data = own.folders.get('bsdata');
+    if (data) files.push(...await read(`maps/${name}/bsdata/`, (await list(data)).files));
+  }
+  return sortFiles(files);
+}
+
+function sortFiles(files: Iterable<[path: string, file: File]>): ClientFiles {
   const found = new Map<string, MapFiles>();
   const packageFiles: File[] = [];
 
-  for (const file of files) {
-    const path = normalizePath(file.webkitRelativePath || file.name);
+  for (const [rawPath, file] of files) {
+    const path = normalizePath(rawPath);
     const map = path.match(/(?:^|\/)maps\/([^/]+)\/((?:bsdata\/)?[^/]+)$/);
     if (map) {
       const [, name, fileName] = map;
