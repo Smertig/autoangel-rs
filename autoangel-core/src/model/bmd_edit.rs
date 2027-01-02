@@ -431,8 +431,12 @@ impl Brush {
             return faces;
         }
         // Some hulls have no planes at their ends, where only the bevels along the axes stop boxes.
-        // They turn together with the hull then.
-        sides.extend(axial_sides(&self.bounds));
+        // They turn together with the hull then, and become its own planes: as bevels they would be
+        // lost the next time, and the larger bounds of the turned hull would replace them.
+        sides.extend(axial_sides(&self.bounds).map(|side| Side {
+            is_bevel: false,
+            ..side
+        }));
         faces_of(&sides, outwards, &self.bounds)
     }
 }
@@ -1039,6 +1043,27 @@ pub(crate) mod tests {
         assert!(overlaps(turned, [5.0, 3.0, -5.0], 1.0));
         assert!(!overlaps(turned, [7.5, 3.0, -7.5], 1.0));
         assert!(!overlaps(turned, [5.0, 3.0, -2.0], 1.0));
+    }
+
+    #[test]
+    fn open_hull_stays_the_same_after_several_changes() {
+        // A floor with nothing at the ends.
+        let planes = vec![side([0.0, -1.0, 0.0], 0.0), side([0.0, 1.0, 0.0], 0.2)];
+        let floor = brush(planes, [-8.0, 0.0, -2.0], [8.0, 0.2, 2.0]);
+        let turned = transform(&file(Z, &[floor]), None, Some((DIAGONAL, Y))).unwrap();
+        let grown = rescale(&turned.data, 2.0).unwrap();
+        let reach = (8.0 + 2.0) * DIAGONAL[0];
+        for (data, factor) in [(&turned.data, 1.0), (&grown.data, 2.0)] {
+            let hull = &polygons(data)[0];
+            // The corners of the turned floor and not those of its bounds.
+            for [x, _, z] in hull.faces.iter().flatten() {
+                let (x, z) = ((x - POS[0]).abs() / factor, (z - POS[2]).abs() / factor);
+                let (far, near) = (x.max(z), x.min(z));
+                assert!((far - reach).abs() < 0.001 && near < reach - 1.0, "{x} {z}");
+            }
+        }
+        // Next to the long side.
+        assert!(!overlaps(&brushes(&grown.data)[0], [5.0, 0.1, 5.0], 0.3));
     }
 
     #[test]
