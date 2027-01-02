@@ -48,6 +48,9 @@ export interface DifferContext {
   ext: string;
   leftData: Uint8Array;
   rightData: Uint8Array;
+  /** All files of each side, for formats that refer to other files. */
+  leftPkg: PackageView;
+  rightPkg: PackageView;
   wasm: AutoangelModule;
 }
 

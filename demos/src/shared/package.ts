@@ -49,14 +49,3 @@ export const EMPTY_PACKAGE_VIEW: PackageView = {
   list: () => [],
   resolveEngine: () => null,
 };
-
-/** View backed by a single in-memory file. Used by the diff viewer
- *  (each side has bytes but no index) and by hover renderers that own
- *  pre-fetched bytes. Reads other paths reject. */
-export function singleFileView(path: string, data: Uint8Array): PackageView {
-  return createPackageView({
-    getData: async () => data,
-    resolve: (p) => (p === path ? path : null),
-    list: () => [],
-  });
-}

@@ -10,7 +10,7 @@ import type { AutoangelModule } from '@shared/../types/autoangel';
 import { DiffStatus, DiffStatusValue } from '../types';
 import { LazyBoundary } from '@shared/components/LazyBoundary';
 import { findFormat, lazyFormatComponent } from '@shared/formats/registry';
-import { EMPTY_PACKAGE_VIEW, singleFileView } from '@shared/package';
+import type { PackageView } from '@shared/package';
 import styles from '../App.module.css';
 
 interface DiffPreviewProps {
@@ -18,6 +18,8 @@ interface DiffPreviewProps {
   status: DiffStatusValue;
   getLeftData: (path: string) => Promise<Uint8Array>;
   getRightData: (path: string) => Promise<Uint8Array>;
+  leftPkg: PackageView;
+  rightPkg: PackageView;
   wasm: AutoangelModule;
   onResolveStatus?: (path: string, resolved: DiffStatusValue) => void;
 }
@@ -45,18 +47,12 @@ export function DiffPreview({
   status,
   getLeftData,
   getRightData,
+  leftPkg,
+  rightPkg,
   wasm,
   onResolveStatus,
 }: DiffPreviewProps) {
   const [previewState, setPreviewState] = useState<PreviewState>({ kind: 'idle' });
-
-  // Must be before early returns to satisfy rules of hooks. format.Viewer
-  // wants a PackageView; in diff view we only have the bytes for `path`.
-  const singleData = previewState.kind === 'single' ? previewState.data : null;
-  const singlePkg = useMemo(
-    () => (singleData && path ? singleFileView(path, singleData) : EMPTY_PACKAGE_VIEW),
-    [singleData, path],
-  );
 
   const ext = path ? getExtension(path) : '';
   const loader = findFormat(ext);
@@ -136,6 +132,8 @@ export function DiffPreview({
           ext={ext}
           leftData={leftData}
           rightData={rightData}
+          leftPkg={leftPkg}
+          rightPkg={rightPkg}
           wasm={wasm}
         />
       </LazyBoundary>
@@ -150,7 +148,7 @@ export function DiffPreview({
         <Viewer
           path={path}
           ext={ext}
-          pkg={singlePkg}
+          pkg={previewState.status === DiffStatus.DELETED ? leftPkg : rightPkg}
           wasm={wasm}
         />
       </LazyBoundary>
