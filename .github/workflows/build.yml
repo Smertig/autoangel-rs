@@ -179,7 +179,12 @@ jobs:
     # `?local`, so runtime loads the pinned release from CDN. `build-demos`
     # checks the types against the same version. To test local WASM changes,
     # developers run `npm run test:e2e:local` locally.
-    name: Demos E2E Tests
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+
+    name: Demos E2E Tests (${{matrix.shard}}/${{strategy.job-total}})
     needs: changes
     if: needs.changes.outputs.demos == 'true' || needs.changes.outputs.ci == 'true'
     runs-on: ubuntu-24.04
@@ -209,13 +214,13 @@ jobs:
         run: cd demos && npx playwright install chromium
 
       - name: Run E2E tests (pinned mode)
-        run: cd demos && npx playwright test
+        run: cd demos && npx playwright test --shard=${{matrix.shard}}/${{strategy.job-total}}
 
       - name: Upload test results
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results
+          name: playwright-results-${{matrix.shard}}
           path: demos/e2e/test-results/
 
   fmt:
