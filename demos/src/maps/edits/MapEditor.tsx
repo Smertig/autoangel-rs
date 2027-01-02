@@ -151,6 +151,7 @@ export function MapEditor({
     }
   }
 
+  const isPatch = fileName.endsWith('.patch');
   return (
     <>
       <section className={`${mapStyles.panel} ${styles.editor}`} data-testid="map-editor">
@@ -166,13 +167,19 @@ export function MapEditor({
         <button
           className={`${shared.button} ${shared.primary} ${styles.download}`}
           disabled={saving || countChanges(history) === 0}
-          title={fileName.endsWith('.patch')
+          title={isPatch
             ? 'Changes both the files of the map and litmodels.pck'
             : 'Put it into the folder of the map instead of the original one'}
           onClick={() => void download()}
         >
           Download {fileName}
         </button>
+        {isPatch && (
+          <p className={styles.patchHint}>
+            Apply it to the game folder on the start page of the{' '}
+            <a href="../pck/" target="_blank" rel="noreferrer">PCK viewer</a>.
+          </p>
+        )}
       </section>
       {selected && (
         <ModelCard

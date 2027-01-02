@@ -573,6 +573,8 @@ test('drags, turns, raises and deletes a building, and the patch has it', async 
   await editor.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await position())[1]).toBeCloseTo(moved[1], 1);
 
+  await expect(editor).toHaveScreenshot('editor-patch.png', { ...SHOT, mask: [editor.locator('li time, li span:last-child')] });
+  await expect(editor.getByRole('link', { name: 'PCK viewer' })).toHaveAttribute('href', '../pck/');
   const [file] = await Promise.all([
     page.waitForEvent('download'), page.getByRole('button', { name: 'Download hill.patch' }).click(),
   ]);
