@@ -75,3 +75,34 @@ test('a model is pasted in versions of the packages, and a corrected version is 
   await expect(window).toContainText('The same file is already there (');
   await expect(window).not.toContainText('Ready (');
 });
+
+test('files of a model are converted in place, and undone', async ({ page }) => {
+  await page.addStyleTag({ content: FONT_CSS });
+  await openPackages(page, [NEWER]);
+  await openFile(page, ECM);
+  const open = page.getByRole('button', { name: 'Convert model' });
+  const window = page.getByTestId('convert-model');
+
+  await open.click();
+  await expect(window).toContainText('Choose an older version to preview the changes.');
+  await expect(window.locator('canvas')).toHaveCount(1);
+  await expect(window).toHaveScreenshot('convert-start.png', shot(window));
+  await choice(window, 'GFX').selectOption('95');
+  await expect(window.locator('canvas')).toHaveCount(2);
+  await expect(window).toHaveScreenshot('convert-preview.png', shot(window));
+  await window.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('button', { name: 'enable' }).click();
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await open.click();
+  await choice(window, 'GFX').selectOption('95');
+  await expect(window).toContainText('Used by 1 other model');
+  await expect(window).toHaveScreenshot('convert-edit.png', shot(window));
+  await window.getByRole('button', { name: 'Convert 1 file' }).click();
+  await expect(window).toBeHidden();
+  await expect(steps(page).first()).toContainText('Converted 1 file for npc.ecm');
+  expect(await versionOf(page, GFX)).toMatch(/: 95$/);
+
+  await steps(page).last().click();
+  await expect.poll(() => versionOf(page, GFX)).toMatch(/: 103$/);
+});

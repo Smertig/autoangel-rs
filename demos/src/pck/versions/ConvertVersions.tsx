@@ -1,4 +1,5 @@
 import { lazy, useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { LazyBoundary } from '@shared/components/LazyBoundary';
 import { loadPart } from '@shared/util/load-part';
 import type { AutoangelModule } from '../../types/autoangel';
@@ -62,12 +63,14 @@ interface ConvertVersionsProps {
   conversions: readonly Conversion[];
   /** Shown under the versions. */
   notes: readonly string[];
+  /** What else to show under a file. */
+  describe?: (path: string) => ReactNode;
 }
 
 /** Chooses versions to convert files of a model to, and shows what becomes of it. */
 export function ConvertVersions({
   wasm, modelPath, files, formats, newest, targets, detected = {}, saved = {}, onChange,
-  conversions, notes,
+  conversions, notes, describe,
 }: ConvertVersionsProps) {
   const converted = useMemo(
     () => (conversions.length > 0 ? withConverted(files, conversions) : null),
@@ -76,6 +79,7 @@ export function ConvertVersions({
   const failed = conversions.filter((c) => 'error' in c);
   const lossy = conversions.filter((c) => 'lost' in c && c.lost.length > 0);
   const lossless = conversions.filter((c) => 'lost' in c && c.lost.length === 0);
+  const usedBy = (path: string) => describe && <div className={styles.usedBy}>{describe(path)}</div>;
 
   return (
     <section className={styles.block} aria-label="Target versions">
@@ -104,12 +108,17 @@ export function ConvertVersions({
           </FileGroup>
           <FileGroup title="Files with known data loss" files={lossy} mark={versionsMark} open={lossy.length <= MAX_OPEN}>
             {(c) => 'lost' in c && (
-              <div className={styles.lost} title={c.lost.map((l) => `${l.field}: ${l.value}`).join('\n')}>
-                {describeLosses(c.lost)}
-              </div>
+              <>
+                <div className={styles.lost} title={c.lost.map((l) => `${l.field}: ${l.value}`).join('\n')}>
+                  {describeLosses(c.lost)}
+                </div>
+                {usedBy(c.path)}
+              </>
             )}
           </FileGroup>
-          <FileGroup title="Files with no known data loss" files={lossless} mark={versionsMark} open={false} />
+          <FileGroup title="Files with no known data loss" files={lossless} mark={versionsMark} open={false}>
+            {(c) => usedBy(c.path)}
+          </FileGroup>
         </div>
       )}
     </section>

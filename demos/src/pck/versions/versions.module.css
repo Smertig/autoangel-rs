@@ -37,7 +37,8 @@
   font: inherit;
 }
 
-.note {
+.note,
+.usedBy {
   color: var(--text-muted);
 }
 
