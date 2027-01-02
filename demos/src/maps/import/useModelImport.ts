@@ -7,6 +7,7 @@ import { createBuilding, newId, type MapHistory } from '../edits/types';
 import type { MapEditsApi } from '../edits/useMapEdits';
 import { flipZ } from '../location';
 import type { MapWorld } from '../map-world';
+import { findPatch } from '../usePatchDrop';
 import { importBuilding } from './import-building';
 
 interface ModelImportOptions {
@@ -16,12 +17,14 @@ interface ModelImportOptions {
   edits: Pick<MapEditsApi, 'change'>;
   /** Fails if the map cannot be written with these edits. */
   check: (history: MapHistory) => Promise<void>;
+  /** The page takes dropped patches itself, see `usePatchDrop`. */
+  takesPatches: boolean;
   onImported: (id: number) => void;
   onWarning: (message: string) => void;
 }
 
 /** Adds `.fbx` and `.obj` models to the map as buildings, also when they are dropped on it. */
-export function useModelImport({ world, containerRef, edits, check, onImported, onWarning }: ModelImportOptions) {
+export function useModelImport({ world, containerRef, edits, check, takesPatches, onImported, onWarning }: ModelImportOptions) {
   const [dragOver, setDragOver] = useState(false);
   const [importing, setImporting] = useState(false);
   const closedRef = useRef<AbortSignal>(AbortSignal.abort());
@@ -76,9 +79,9 @@ export function useModelImport({ world, containerRef, edits, check, onImported, 
     },
     onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false); },
     onDrop: (e: DragEvent) => {
-      if (!world) return;
-      e.preventDefault();
       setDragOver(false);
+      if (!world || (takesPatches && findPatch(e.dataTransfer.files))) return;
+      e.preventDefault();
       void importModel([...e.dataTransfer.files], { clientX: e.clientX, clientY: e.clientY });
     },
   };

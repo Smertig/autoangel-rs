@@ -69,6 +69,7 @@ interface MapViewProps {
   call: CallWorker;
   /** See `MapEditor`. */
   onApplyPatch?: (patch: File) => Promise<void>;
+  onChoosePatch?: () => void;
   /** The host of shared maps is not reachable now. */
   connectionError: string | null;
   /** Something failed that does not prevent using the map. */
@@ -85,8 +86,8 @@ export interface MapViewHandle {
 }
 
 export function MapView({
-  location, files, archives: clientArchives, previews, editId, addable, call, onApplyPatch, connectionError, onWarning,
-  onMove, ref,
+  location, files, archives: clientArchives, previews, editId, addable, call, onApplyPatch, onChoosePatch, connectionError,
+  onWarning, onMove, ref,
 }: MapViewProps) {
   const name = location.map;
   const theme = useTheme();
@@ -302,7 +303,8 @@ export function MapView({
   }
 
   const { dragOver, importing, importModel, dropProps } = useModelImport({
-    world: original && edits.ready ? world : null, containerRef: canvasRef, edits, check, onImported: (id) => select(building(id)), onWarning,
+    world: original && edits.ready ? world : null, containerRef: canvasRef, edits, check,
+    takesPatches: onChoosePatch !== undefined, onImported: (id) => select(building(id)), onWarning,
   });
 
   function show(id: number) {
@@ -428,7 +430,8 @@ export function MapView({
 
       {(dragOver || importing) && (
         <div className={`${styles.panel} ${styles.importing}`} role="status">
-          {importing ? 'Importing the model…' : 'Drop an .fbx or .obj model with its textures'}
+          {importing ? 'Importing the model…'
+            : `Drop an .fbx or .obj model with its textures${onChoosePatch ? ', or a .patch' : ''}`}
         </div>
       )}
 
@@ -514,6 +517,7 @@ export function MapView({
           modelFiles={addable.models}
           ofHost={typeof original.ecwld === 'string'}
           onApplyPatch={onApplyPatch}
+          onChoosePatch={onChoosePatch}
           onImport={importModel}
           readActions={readActions}
           containerRef={canvasRef}

@@ -1,3 +1,4 @@
+import { HintAction } from '@shared/components/HintAction';
 import { HistoryCard } from '@shared/components/HistoryCard';
 import { HistoryRail } from '@shared/components/HistoryRail';
 import type { Session } from '../history/store';
@@ -21,12 +22,15 @@ interface StartPageProps {
   onResume: (session: Session) => void;
   /** Open a session where it was left. */
   onOpenSession: (session: Session) => void;
+  /** Opens a window that applies a patch file to the game folder. */
+  onChoosePatch: () => void;
   /** Absent if no maps are open. */
   onBack?: () => void;
 }
 
 export function StartPage({
-  addressMap, history, reading, error, onChooseFolder, onChooseByInput, onResume, onOpenSession, onBack,
+  addressMap, history, reading, error, onChooseFolder, onChooseByInput, onResume, onOpenSession, onChoosePatch,
+  onBack,
 }: StartPageProps) {
   const last = onBack ? null : history?.last;
   const isBusy = isReadByPage(reading);
@@ -62,6 +66,7 @@ export function StartPage({
         {onChooseByInput && !reading && (
           <button className={styles.link} onClick={onChooseByInput}>Folder doesn’t open?</button>
         )}
+        <HintAction question="Have a patch?" action="Apply it to the game folder" onClick={onChoosePatch} />
         {onBack && <button className={styles.link} onClick={onBack}>Back to maps</button>}
         {error && <p className={styles.error} role="alert">{error}</p>}
       </main>

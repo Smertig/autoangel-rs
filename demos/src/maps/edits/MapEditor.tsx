@@ -1,5 +1,6 @@
 import type { AnimatedModel, Effect } from 'autoangel';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from 'react';
+import { HintAction } from '@shared/components/HintAction';
 import { EditSteps } from '@shared/edits/EditSteps';
 import shared from '@shared/edits/edits.module.css';
 import { downloadBlob } from '@shared/util/download';
@@ -42,6 +43,8 @@ interface MapEditorProps {
   ofHost: boolean;
   /** Opens a window that applies a patch to the game folder; absent if this page cannot. */
   onApplyPatch?: (patch: File) => Promise<void>;
+  /** Opens a window that applies a patch file to the game folder; absent if the maps are not the user's own. */
+  onChoosePatch?: () => void;
   /** Adds a model of another program. */
   onImport: (files: File[]) => Promise<void>;
   /** Names of the actions of an `.ecm` file. */
@@ -59,8 +62,8 @@ interface MapEditorProps {
 
 /** Shows the map with its edits, and the tools to change it, while it is mounted. */
 export function MapEditor({
-  world, original, name, write, edits, modelFiles, ofHost, onApplyPatch, onImport, readActions, containerRef, selection, onSelect,
-  onError, clickDistance, clean, ref,
+  world, original, name, write, edits, modelFiles, ofHost, onApplyPatch, onChoosePatch, onImport, readActions, containerRef, selection,
+  onSelect, onError, clickDistance, clean, ref,
 }: MapEditorProps) {
   const { history, add, goTo } = edits;
   const fileName = `${name}.patch`;
@@ -248,10 +251,12 @@ export function MapEditor({
         </div>
         {hasChanges && !onApplyPatch && (
           <p className={styles.patchHint}>
-            {ofHost ? 'Send it to the host, who can apply it' : 'Apply it'} to the game folder on the start page of the{' '}
-            <a href="../pck/" target="_blank" rel="noreferrer">PCK viewer</a>.
+            {ofHost ? 'Send it to the host, who can apply it' : 'Apply it in Chrome or Edge'} to the game folder on the{' '}
+            <a href="../maps/" target="_blank" rel="noreferrer">start page of the maps</a>.
           </p>
         )}
+        {/* The edits would not be shown on the map that the patch changes, as they are for its old files. */}
+        {onChoosePatch && !hasChanges && <HintAction question="Have a patch?" action="Apply it" onClick={onChoosePatch} />}
       </section>
       {models.selected && (
         <ModelCard
