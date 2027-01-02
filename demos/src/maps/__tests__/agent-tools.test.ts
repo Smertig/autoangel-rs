@@ -173,6 +173,7 @@ function setupEdits() {
     },
     original: [HORSE],
     modelFiles: ['models/npc/狮子/lion.ecm', 'models/npc/cat.ecm'],
+    readActions: async (path: string) => (path.includes('lion') ? ['跳', '站立'] : path.includes('cat') ? [] : ['rest', 'run']),
   };
   shown.edits = edits;
   shown.getGroundHeight = async (x, z) => (Math.abs(x) <= 50 && Math.abs(z) <= 50 ? x : null);
@@ -205,9 +206,9 @@ describe('tools that change maps', () => {
       // It was 3 meters below the ground.
       { action: 'change', id: 40, x: 15 },
     )).toEqual({ models: [
-      { id: -1, path: 'models/npc/狮子/lion.ecm', position: [20, 20, 30], turn: 270 },
-      { id: -2, path: 'models/npc/cat.ecm', position: [21, 80, 30], turn: 0 },
-      { id: 40, path: 'models/马/horse.ecm', position: [15, 12, 4], turn: 90 },
+      { id: -1, path: 'models/npc/狮子/lion.ecm', position: [20, 20, 30], turn: 270, animation: '站立', animations: ['跳', '站立'] },
+      { id: -2, path: 'models/npc/cat.ecm', position: [21, 80, 30], turn: 0, animation: null, animations: [] },
+      { id: 40, path: 'models/马/horse.ecm', position: [15, 12, 4], turn: 90, animation: 'rest', animations: ['rest', 'run'] },
     ] });
     expect(await call('list_maps')).toMatchObject({ openMap: { edits: {
       editing: false, changesAllowed: true, changedModels: 3, lastStep: { title: 'Did it', byAgent: true },
@@ -218,7 +219,16 @@ describe('tools that change maps', () => {
     expect(models()).toHaveLength(3);
   });
 
+  it('choose the animation', async () => {
+    const { change } = setupEdits();
+    expect(await change(
+      { action: 'add', path: 'models/npc/狮子/lion.ecm', x: 20, z: 30, animation: '跳' },
+      { action: 'change', id: 40, animation: 'run' },
+    )).toMatchObject({ models: [{ id: -1, animation: '跳' }, { id: 40, position: [10, 7, 4], animation: 'run' }] });
+  });
+
   it.each([
+    ['an unknown animation', { action: 'change', id: 40, animation: 'fly' }, 'no animation "fly". It has: rest, run.'],
     ['an unknown file', { action: 'add', path: 'models/dog.ecm', x: 1, z: 1 }, 'no model file "models/dog.ecm"'],
     ['no place', { action: 'add', path: 'models/npc/cat.ecm', x: 1 }, 'needs path, x and z'],
     ['a place outside', { action: 'add', path: 'models/npc/cat.ecm', x: 51, z: 1 }, 'outside of the map'],

@@ -10,6 +10,7 @@ import { countChanges, heading, type MapStep } from './edits/types';
 import type { MapEditsApi } from './edits/useMapEdits';
 import { buildingPath, flipZ } from './location';
 import type { CameraView } from './map-camera';
+import { playedAction } from './model-actions';
 import type { BuildingInfo, Vec3 } from './worker-protocol';
 
 /** The map shown in the page, once its ground is there. */
@@ -35,6 +36,8 @@ export interface ShownMap {
     original: readonly AnimatedModel[];
     /** Empty until the archives have loaded. */
     modelFiles: readonly string[];
+    /** Names of the actions of an `.ecm` file. */
+    readActions: (path: string) => Promise<string[]>;
   } | null;
   /** Whether the surroundings of the camera are loading, or it still moves. */
   isBusy(): boolean;
@@ -363,7 +366,8 @@ function createEditTools(
       description: 'Add, change or delete animated models of the open map, all as one step of the edit history, or '
         + 'none of them if any change is not possible. Buildings and trees cannot be changed. The files on the disk '
         + 'stay as they are: the user downloads the changed map. Undone steps, which the user could redo, are dropped. '
-        + 'Returns the added and changed models, with IDs of the added ones.',
+        + 'Returns the added and changed models, with IDs of the added ones, the animations they have and the one '
+        + 'they play, null if they stand still.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -389,6 +393,11 @@ function createEditTools(
                   type: 'number',
                   description: 'Where the model looks, in degrees: 0 is +z, 90 is +x. For "add" it is 0 by default.',
                 },
+                animation: {
+                  type: 'string',
+                  description: 'What the model plays all the time: one of its animations, which the result lists. '
+                    + 'If absent, an added model rests or stands, and a changed one plays the same as before.',
+                },
               },
               required: ['action'],
             },
@@ -401,17 +410,23 @@ function createEditTools(
         const { title, changes } = input as unknown as { title: string; changes: AgentModelChange[] };
         checkAllowed(mayEdit());
         const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
-        const { api, original, modelFiles, getGroundHeight, getMap } = await waitForEdits();
+        const { api, original, modelFiles, readActions, getGroundHeight, getMap } = await waitForEdits();
         let planned: MapStep['changes'] = [];
         await api.change(async (history) => {
-          planned = await planModelChanges(changes, history, { original, modelFiles, getGroundHeight });
+          planned = await planModelChanges(changes, history, { original, modelFiles, readActions, getGroundHeight });
           // All of this took time, in which the user may have taken the permission back or left the map.
           checkAllowed(mayEdit());
           if (getMap()?.edits?.original !== original) throw new Error('The map was closed before the change was made.');
           signal.throwIfAborted();
           return addStep(history, { at: Date.now(), title: toStepTitle(title), changes: planned, byAgent: true });
         });
-        return { models: planned.flatMap(({ model }) => (model ? [describeModel(model)] : [])) };
+        const models = planned.flatMap(({ model }) => model ?? []);
+        return {
+          models: await Promise.all(models.map(async (model) => {
+            const animations = await readActions(model.model_path);
+            return { ...describeModel(model), animation: playedAction(animations, model.action), animations };
+          })),
+        };
       },
     },
     createUndoTool<MapStep>(mayEdit, async (make) => (await waitForEdits()).api.change(make)),

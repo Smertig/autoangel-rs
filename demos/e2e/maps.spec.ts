@@ -432,6 +432,12 @@ test('adds, moves, turns and deletes models, and the downloaded map has them', a
   expect(moved[0]).toBeLessThan(placed[0] - 1);
   expect(page.url()).toBe(url);
 
+  await expect(card.getByLabel('Animation')).toHaveValue('');
+  await card.getByLabel('Animation').selectOption('stand');
+  await expect(steps.first()).toContainText('Changed the animation of npc.ecm');
+  await editor.getByRole('button', { name: 'Undo' }).click();
+  await expect(card.getByLabel('Animation')).toHaveValue('');
+
   await card.getByLabel('Turn').fill('90');
   await expect(steps.first()).toContainText('Turned npc.ecm');
   await card.getByLabel('Height').fill(String(moved[1] + 3));

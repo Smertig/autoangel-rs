@@ -15,6 +15,8 @@ const lion: AnimatedModel = {
 beforeAll(() => { HTMLElement.prototype.setPointerCapture = () => {}; });
 afterEach(cleanup);
 
+const readActions = async (path: string) => (path.includes('cat') ? ['跑', '站立'] : ['run', 'rest']);
+
 /** A flat map, a pixel in a meter, where every click hits the lion. */
 function setup(name: string) {
   let groundLoads = Promise.resolve();
@@ -40,7 +42,7 @@ function setup(name: string) {
         {edits.editing && (
           <MapEditor
             ref={editor} world={world as unknown as MapWorld} original={[lion]} file={file} edits={edits}
-            modelFiles={['models/cat.ecm']} containerRef={canvas}
+            modelFiles={['models/cat.ecm']} readActions={readActions} containerRef={canvas}
             selectedId={selected} onSelect={select} onError={(message) => { throw new Error(message); }} clickDistance={5}
           />
         )}
@@ -54,8 +56,9 @@ function setup(name: string) {
     ));
   });
   const shown = () => (world.setModels.mock.lastCall![0] as AnimatedModel[]).map((m) => [m.export_id, ...m.pos]);
+  const actions = () => (world.setModels.mock.lastCall![0] as AnimatedModel[]).map((m) => m.action);
   return {
-    pointer, shown, editor,
+    pointer, shown, actions, editor,
     toggle: async () => fireEvent.click(await screen.findByText('Toggle')),
     holdGround: () => { let go = () => {}; groundLoads = new Promise((resolve) => { go = resolve; }); return () => go(); },
   };
@@ -107,7 +110,7 @@ it('does not bring back a model deleted while its new place is found', async () 
 });
 
 it('adds one model by a double click', async () => {
-  const { shown, toggle, editor } = setup('place');
+  const { shown, actions, toggle, editor } = setup('place');
   await toggle();
   fireEvent.change(screen.getByPlaceholderText('Add model'), { target: { value: 'cat' } });
   fireEvent.click(screen.getByText('cat.ecm'));
@@ -115,6 +118,19 @@ it('adds one model by a double click', async () => {
   act(() => { editor.current!.click(10, 20); });
   await waitFor(() => expect(steps()).toEqual(['Added cat.ecm', 'Original map']));
   expect(shown()).toEqual([[7, 0, 0, 0], [-1, 10, 0, -20]]);
+  // It has no default action, so it would freeze without this one.
+  expect(actions()).toEqual(['', '站立']);
+});
+
+it('changes the animation of a model', async () => {
+  const { actions, toggle } = setup('animation');
+  await toggle();
+  const field = await screen.findByLabelText<HTMLSelectElement>('Animation');
+  expect([...field.options].map((o) => o.text)).toEqual(['None', 'run', 'rest']);
+  fireEvent.change(field, { target: { value: 'run' } });
+  await waitFor(() => expect(steps()).toEqual(['Changed the animation of lion.ecm', 'Original map']));
+  expect(actions()).toEqual(['run']);
+  expect([field.value, ...[...field.options].map((o) => o.text)]).toEqual(['run', 'run', 'rest']);
 });
 
 it('keeps showing the next drag while the last one is saved', async () => {

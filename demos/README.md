@@ -14,7 +14,7 @@ With several agents, the button shows the name of the one started first.
 
 ## Editing maps
 
-Click **Edit** on an open map to add animated models from `models.pck`, and to move, turn, raise and delete those that are already there. Buildings and trees cannot be changed yet. The steps stay in the browser; **Download** gives the changed `.ecwld`, which replaces the one in the folder of the map.
+Click **Edit** on an open map to add animated models from `models.pck`, and to move, turn, raise and delete those that are already there or choose their animation. Buildings and trees cannot be changed yet. The steps stay in the browser; **Download** gives the changed `.ecwld`, which replaces the one in the folder of the map.
 
 ## GFX support in the PCK viewer
 

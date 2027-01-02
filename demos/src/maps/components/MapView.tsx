@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { EditToggle } from '@shared/edits/EditToggle';
 import type { PackageView } from '@shared/package';
 import { formatSize } from '@shared/util/files';
@@ -14,6 +14,7 @@ import { useMapEdits } from '../edits/useMapEdits';
 import { buildingPath, flipZ, formatLocation, type MapLocation } from '../location';
 import type { CameraView } from '../map-camera';
 import { MapWorld } from '../map-world';
+import { readActionNames } from '../model-actions';
 import type { Previews } from '../previews';
 import type { ArchivesState } from '../share';
 import { useTheme } from '../useTheme';
@@ -113,6 +114,10 @@ export function MapView({ location, files, archives, previews, call, connectionE
   const edits = useMapEdits(sceneFile, onWarning);
   const modelFiles = useMemo(
     () => (archives.ready ? archives.pkg.list('models/').filter((path) => /\.ecm$/i.test(path)) : []),
+    [archives],
+  );
+  const readActions = useCallback(
+    async (path: string) => readActionNames(await initWasm(resolveCDN()), archives.pkg, path),
     [archives],
   );
   /** An animated model, only while editing. */
@@ -277,7 +282,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
         models: edits.editing ? currentModels(map.models, edits.history) : map.models,
         selectedModelId,
         getModelBounds: (id) => world.modelBounds(id),
-        edits: edits.ready ? { api: edits, original: map.models, modelFiles } : null,
+        edits: edits.ready ? { api: edits, original: map.models, modelFiles, readActions } : null,
         isBusy: () =>
           !buildingsShownRef.current || world.camera.active || Object.values(world.pending).some((count) => count > 0),
         container: canvasRef.current!,
@@ -445,6 +450,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
           file={sceneFile}
           edits={edits}
           modelFiles={modelFiles}
+          readActions={readActions}
           containerRef={canvasRef}
           selectedId={selectedModelId}
           onSelect={(id) => select(null, id)}
