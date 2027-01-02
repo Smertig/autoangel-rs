@@ -89,7 +89,7 @@ it('raises and turns a building by its handles', async () => {
   await waitFor(() => expect(titles()).toEqual(['Changed the height of gate.bmd']));
   expect(end).toHaveBeenCalledOnce();
 
-  world.grabGizmo = () => ({ type: 'turn', move: (x) => ({ offset: [0, 0, 0], degrees: x }), end });
+  world.grabGizmo = () => ({ type: 'turn', axis: 'y', move: (x) => ({ offset: [0, 0, 0], degrees: x }), end });
   pointer('pointerdown', 0, 0);
   pointer('pointermove', 90, 0);
   pointer('pointerup', 90, 0);
@@ -99,19 +99,36 @@ it('raises and turns a building by its handles', async () => {
   // Around its middle.
   buildings()[0]!.pos.forEach((v, i) => expect(v).toBeCloseTo([10, 15, 10][i]));
 
+  world.grabGizmo = () => ({ type: 'turn', axis: 'z', move: (x) => ({ offset: [0, 0, 0], degrees: x }), end });
+  pointer('pointerdown', 0, 0);
+  pointer('pointermove', 30, 0);
+  pointer('pointerup', 30, 0);
+  await waitFor(() => expect(titles()).toHaveLength(3));
+  expect(titles()[2]).toBe('Tilted gate.bmd');
+  expect(buildings()[0]!.up[1]).toBeCloseTo(Math.cos(Math.PI / 6));
+
+  // The same button takes back the turn and the tilt, and the middle stays.
+  const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Reset rotation' });
+  const middle = world.middleAt(7, buildings()[0]!);
+  fireEvent.click(button);
+  await waitFor(() => expect(titles()).toHaveLength(4));
+  expect(buildings()[0]).toMatchObject({ dir: [0, 0, 1], up: [0, 1, 0] });
+  world.middleAt(7, buildings()[0]!).forEach((v, i) => expect(v).toBeCloseTo(middle[i]));
+  await waitFor(() => expect(button.disabled).toBe(true));
+
   // Closing the editor lets the handle go.
   pointer('pointerdown', 0, 0);
   pointer('pointermove', 30, 0);
   fireEvent.click(screen.getByText('Edit'));
-  expect(end).toHaveBeenCalledTimes(3);
+  expect(end).toHaveBeenCalledTimes(4);
   fireEvent.click(screen.getByText('Edit'));
   await screen.findByLabelText('Turn');
 
   // A click on a handle changes nothing.
   pointer('pointerdown', 0, 0);
   pointer('pointerup', 0, 0);
-  expect(end).toHaveBeenCalledTimes(4);
-  expect(titles()).toHaveLength(2);
+  expect(end).toHaveBeenCalledTimes(5);
+  expect(titles()).toHaveLength(4);
 });
 
 it('shows a dragged building at once and saves it with its height above the ground', async () => {

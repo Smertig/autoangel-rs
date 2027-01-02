@@ -115,10 +115,31 @@ export function heading({ dir, up }: Omit<BuildingPose, 'pos'>): number {
   return (Math.round((Math.atan2(x, z) * 180) / Math.PI) + 360) % 360;
 }
 
-/** Turn a model around the vertical axis. */
-export function turnTo<T extends Omit<BuildingPose, 'pos'>>(model: T, degrees: number): T {
-  const angle = ((degrees - heading(model)) * Math.PI) / 180;
+const AXES = ['x', 'y', 'z'] as const;
+export type Axis = typeof AXES[number];
+
+/** Around the vertical axis, more degrees are clockwise, seen from above. */
+function rotateVector(vector: Vec3, axis: Axis, degrees: number): Vec3 {
+  const angle = (degrees * Math.PI) / 180;
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-  const turn = ([x, y, z]: Vec3): Vec3 => [x * cos + z * sin, y, z * cos - x * sin];
-  return { ...model, dir: turn(model.dir), up: turn(model.up) };
+  const first = (AXES.indexOf(axis) + 1) % 3;
+  const second = (first + 1) % 3;
+  const rotated: Vec3 = [...vector];
+  rotated[first] = vector[first] * cos - vector[second] * sin;
+  rotated[second] = vector[first] * sin + vector[second] * cos;
+  return rotated;
+}
+
+/** Turn or tilt around an axis of the map through `center`. */
+export function rotateAround<T extends BuildingPose>(item: T, axis: Axis, degrees: number, center: Vec3): T {
+  const rotate = (vector: Vec3) => rotateVector(vector, axis, degrees);
+  const fromCenter = rotate(item.pos.map((v, i) => v - center[i]) as Vec3);
+  return {
+    ...item, pos: center.map((v, i) => v + fromCenter[i]) as Vec3, dir: rotate(item.dir), up: rotate(item.up),
+  };
+}
+
+/** Turn around the vertical axis through `center`. */
+export function turnTo<T extends BuildingPose>(item: T, degrees: number, center = item.pos): T {
+  return rotateAround(item, 'y', degrees - heading(item), center);
 }

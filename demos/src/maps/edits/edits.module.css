@@ -130,6 +130,23 @@
   text-align: right;
 }
 
+.reset {
+  padding: 0 4px;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text-muted);
+  background: none;
+  border: 0;
+}
+
+.reset:hover:enabled {
+  color: var(--accent);
+}
+
+.reset:disabled {
+  opacity: 0.35;
+}
+
 .hint {
   margin-bottom: 10px;
   font-size: 12px;

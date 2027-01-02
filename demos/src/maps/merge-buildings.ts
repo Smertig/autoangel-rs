@@ -21,6 +21,21 @@ function basis(model: BmdModel): [Vec3, Vec3, Vec3] {
   return [right, up, dir];
 }
 
+/** The middle of the bounds of a model, with its scale but before it is turned and moved. */
+function middleOf({ meshes, scale }: BmdModel): Vec3 {
+  const [min, max] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+  for (const { positions, indices } of meshes) {
+    if (indices.length === 0) continue;
+    for (const position of positions) {
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], position[k]);
+        max[k] = Math.max(max[k], position[k]);
+      }
+    }
+  }
+  return min.map((v, k) => ((v + max[k]) / 2) * scale[k]) as Vec3;
+}
+
 /** Bake the transforms of buildings into their vertices and join meshes by texture. */
 export function mergeBuildings(
   models: BuildingModel[],
@@ -49,6 +64,7 @@ export function mergeBuildings(
         const { pos, dir, up } = model;
         boxes.set(id, {
           id, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], pose: { pos, dir, up },
+          middle: middleOf(model),
         });
       }
     }

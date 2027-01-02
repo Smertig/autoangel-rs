@@ -71,7 +71,7 @@ export function ModelCard({ model, readActions, onPreview, onChange, onFrame, on
         <dd>{position} <CopyButton text={position} title="Copy position" /></dd>
         <dt>Path</dt>
         <dd>{path} <CopyButton text={path} /></dd>
-        <PoseFields name={name} item={model} onPreview={onPreview} onChange={onChange} />
+        <PoseFields name={name} item={model} center={({ pos }) => pos} onPreview={onPreview} onChange={onChange} />
         <AnimationField
           path={path}
           action={model.action}
@@ -79,7 +79,7 @@ export function ModelCard({ model, readActions, onPreview, onChange, onFrame, on
           onChange={(action) => onChange(`Changed the animation of ${name}`, (before) => ({ ...before, action }))}
         />
       </dl>
-      <p className={styles.hint}>Drag the model over the map, or use its arrows and ring.</p>
+      <p className={styles.hint}>Drag the model over the map, or use its arrows and rings.</p>
       <div className={styles.cardActions}>
         <button className={mapStyles.frame} onClick={onFrame}>Frame</button>
         <button

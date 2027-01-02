@@ -11,20 +11,10 @@ import { describeBuilding } from './agentBuildings';
 import { gizmoDragged } from './gizmoDrag';
 import { onGround, SurfaceDrag } from './placing';
 import { PoseFields } from './PoseFields';
-import { buildingChanges, heading, turnTo, type MapHistory } from './types';
+import { buildingChanges, type MapHistory } from './types';
 import type { MapEditsApi } from './useMapEdits';
 import { usePreview } from './usePreview';
 import { useSurfaceDrag } from './useSurfaceDrag';
-
-/** Turns a building around a point of the map rather than its origin, which may be far from it. */
-export function turnAround(building: EditedBuilding, degrees: number, [centerX, , centerZ]: Vec3): EditedBuilding {
-  const turned = turnTo(building, degrees);
-  const angle = ((degrees - heading(building)) * Math.PI) / 180;
-  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
-  const [x, y, z] = building.pos;
-  const [right, forward] = [x - centerX, z - centerZ];
-  return { ...turned, pos: [centerX + right * cos + forward * sin, y, centerZ + forward * cos - right * sin] };
-}
 
 interface BuildingEditorProps {
   world: MapWorld;
@@ -102,18 +92,17 @@ export function BuildingEditor({
       .catch((e) => onError(e instanceof Error ? e.message : String(e)));
   }
 
-  /** In the game's coordinates. */
+  /** It turns around it rather than its origin, which may be far away. In the game's coordinates. */
   const middle = (building: EditedBuilding): Vec3 => {
     const at = world.middleAt(id, building);
     return at ? flipZ(at) : building.pos;
   };
-  const turn = (building: EditedBuilding, degrees: number) => turnAround(building, degrees, middle(building));
 
   useSurfaceDrag({ world, containerRef, clickDistance, onError }, (e) => {
     if (!shown || !canDrag()) return null;
     const gizmo = world.grabGizmo(e);
     if (gizmo && gizmo !== 'middle') {
-      return gizmoDragged({ drag: gizmo, item: shown, name, turn, show, save, startSaving });
+      return gizmoDragged({ drag: gizmo, item: shown, name, center: middle, show, save, startSaving });
     }
     if (!gizmo) {
       if (world.pick(e.clientX, e.clientY) !== id) return null;
@@ -148,8 +137,8 @@ export function BuildingEditor({
       building={shown ? { ...building, pos: flipZ(shown.pos) } : building}
       onFrame={() => world.frame(id)}
       onClose={onClose}
-      fields={shown && <PoseFields name={name} item={shown} turn={turn} onPreview={show} onChange={change} />}
-      hint={shown && 'Drag the building over the map, or use its arrows and ring.'}
+      fields={shown && <PoseFields name={name} item={shown} center={middle} onPreview={show} onChange={change} />}
+      hint={shown && 'Drag the building over the map, or use its arrows and rings.'}
       actions={<button className={`${shared.button} ${shared.danger}`} onClick={remove}>Delete</button>}
     />
   );
