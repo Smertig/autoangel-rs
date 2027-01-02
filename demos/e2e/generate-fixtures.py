@@ -254,10 +254,16 @@ for name in npc.file_list():
 placed.save(str(FIXTURES_DIR / "placed_npc.pck"))
 
 # --- Buildings of a map (maps.spec.ts) ---
+# Plates of 18 m instead of 0.6 m, where the map of map-fixture.ts has them.
 building = (REPO / "test_data" / "models" / "bmd" / "v4_litmodel_268.bmd").read_bytes()
+SCALE_AT, POS_AT = 8, 44
+assert struct.unpack_from("<3f", building, SCALE_AT) == (1, 1, 1), "Source BMD shape changed"
 litmodels = autoangel.PackageBuilder()
-for name in ["hill\\gate", "hill\\tower", "valley\\hut"]:
-    litmodels.add_file(f"litmodels\\{name}.bmd", building)
+for name, pos in {"hill\\gate": (0, 60, 0), "hill\\tower": (20, 60, 0), "valley\\hut": (0, 0, 0)}.items():
+    placed_building = bytearray(building)
+    struct.pack_into("<3f", placed_building, SCALE_AT, 30, 30, 30)
+    struct.pack_into("<3f", placed_building, POS_AT, *pos)
+    litmodels.add_file(f"litmodels\\{name}.bmd", bytes(placed_building))
 litmodels.save(str(FIXTURES_DIR / "litmodels.pck"))
 
 # --- Model with broken links (pck-model-download.spec.ts) ---

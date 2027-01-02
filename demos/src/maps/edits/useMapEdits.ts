@@ -14,10 +14,10 @@ export interface MapEditsApi {
   /** Adds the step that `make` returns for the steps before it, if any. Returns whether nothing failed. */
   add: (make: (history: MapHistory) => Omit<MapStep, 'at'> | null) => Promise<boolean>;
   /**
-   * Starts editing and saves what `make` returns. No other change is made while it runs. Unlike
-   * the others, fails instead of showing the error.
+   * Saves what `make` returns; `startEditing` then also shows it. No other change is made while it
+   * runs. Unlike the others, fails instead of showing the error.
    */
-  change: (make: (history: MapHistory) => Promise<MapHistory>) => Promise<void>;
+  change: (make: (history: MapHistory) => Promise<MapHistory>, startEditing?: boolean) => Promise<void>;
   /** Undo or redo steps until `position` of them are in effect. */
   goTo: (position: number) => Promise<boolean>;
 }
@@ -84,13 +84,13 @@ export function useMapEdits(
   );
 
   const change = useCallback<MapEditsApi['change']>(
-    (make) => run(async () => {
+    (make, startEditing = false) => run(async () => {
       askToKeep();
       const prev = getCurrent();
       const next = await make(prev);
       if (fileIdRef.current !== fileId) throw new Error('The map was closed before the change was made.');
       const saved = await saveEdits(prev, next);
-      setEditing(true);
+      if (startEditing) setEditing(true);
       return saved;
     }),
     [run, getCurrent, fileId],

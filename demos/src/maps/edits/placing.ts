@@ -3,6 +3,16 @@ import type { Vec3 } from '../worker-protocol';
 
 type Surfaces = Pick<MapWorld, 'surfaceAt' | 'floorUnder' | 'groundHeight' | 'toPage'>;
 
+/** For what is not put on buildings. */
+export function onGround(world: Pick<MapWorld, 'groundAtPage' | 'groundUnder' | 'groundHeight' | 'toPage'>): Surfaces {
+  return {
+    surfaceAt: (clientX, clientY) => world.groundAtPage(clientX, clientY),
+    floorUnder: (point) => world.groundUnder(point),
+    groundHeight: (x, z) => world.groundHeight(x, z),
+    toPage: (point) => world.toPage(point),
+  };
+}
+
 /** The exact place for a surface found in low detail; null outside of the map. In scene space. */
 async function exactPoint(world: Surfaces, { point: [x, y, z], isGround }: Surface): Promise<Vec3 | null> {
   const height = await world.groundHeight(x, z);

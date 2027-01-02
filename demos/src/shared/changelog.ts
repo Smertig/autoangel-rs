@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-02-maps-buildings-by-hand',
+    date: '2027-01-02',
+    scope: 'maps',
+    title: 'Drag, turn, raise and delete buildings',
+    body: 'Click a building while editing a map.',
+  },
+  {
     id: '2027-01-02-maps-agent-buildings',
     date: '2027-01-02',
     scope: 'maps',

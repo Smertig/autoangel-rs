@@ -28,7 +28,7 @@ export function mergeBuildings(
 ): MergedBuildings {
   const byTexture = new Map<string, Array<{ id: number; model: BmdModel; mesh: Mesh }>>();
   const errors: string[] = [];
-  const boxes = new Map<number, { id: number; min: Vec3; max: Vec3 }>();
+  const boxes = new Map<number, MergedBuildings['boxes'][number]>();
 
   for (const { id, data, pose } of models) {
     let model: BmdModel;
@@ -46,7 +46,10 @@ export function mergeBuildings(
       if (same) same.push({ id, model, mesh });
       else byTexture.set(texture, [{ id, model, mesh }]);
       if (!boxes.has(id)) {
-        boxes.set(id, { id, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] });
+        const { pos, dir, up } = model;
+        boxes.set(id, {
+          id, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], pose: { pos, dir, up },
+        });
       }
     }
   }

@@ -8,6 +8,7 @@ import type { CallWorker } from '../App';
 import { resolveCDN } from '../../cdn';
 import { initWasm } from '../../wasm';
 import type { MapFiles } from '../client-files';
+import { BuildingEditor } from '../edits/BuildingEditor';
 import { MapEditor, type MapEditorHandle } from '../edits/MapEditor';
 import { countChanges, currentBuildings, currentModels, type MapHistory } from '../edits/types';
 import { useMapEdits } from '../edits/useMapEdits';
@@ -271,6 +272,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
     else if (id !== null) world.frame(id);
   }, [world, location]);
 
+  const check = async (history: MapHistory) => { await editFiles(await initWasm(resolveCDN()), original!, history); };
   const write = async (history: MapHistory) => writeEdits(await initWasm(resolveCDN()), original!, history);
 
   function select(id: number | null, modelId: number | null = null) {
@@ -308,7 +310,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
         getModelBounds: (id) => world.modelBounds(id),
         edits: edits.ready && original ? {
           api: edits, original, modelFiles, readActions, buildingFiles, readBuilding,
-          check: async (history) => { await editFiles(await initWasm(resolveCDN()), original, history); },
+          check,
         } : null,
         isBusy: () =>
           !buildingsShownRef.current || world.camera.active || Object.values(world.pending).some((count) => count > 0),
@@ -401,7 +403,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
               select(selectedId);
             }}
             changed={countChanges(edits.history)}
-            title="Add, move and delete animated models. The files on your disk are not changed."
+            title="Add, move and delete animated models, move and delete buildings. The files on your disk are not changed."
           />
         )}
       </div>
@@ -486,7 +488,24 @@ export function MapView({ location, files, archives, previews, call, connectionE
           clickDistance={CLICK_DISTANCE}
         />
       )}
-      {selected && world && (
+      {selected && world && map && edits.editing && original && (
+        <BuildingEditor
+          key={selected.id}
+          world={world}
+          map={name}
+          building={selected}
+          original={map.buildings.find((b) => b.id === selected.id)}
+          edits={edits}
+          readModel={readBuilding}
+          check={check}
+          containerRef={canvasRef}
+          clickDistance={CLICK_DISTANCE}
+          canDrag={() => !editorRef.current?.isPlacing()}
+          onClose={() => select(null)}
+          onError={onWarning}
+        />
+      )}
+      {selected && world && !edits.editing && (
         <BuildingCard
           name={basename(selected.path.replace(/\\/g, '/'))}
           path={buildingPath(name, selected)}

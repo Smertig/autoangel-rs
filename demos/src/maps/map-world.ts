@@ -7,6 +7,7 @@ import type { AutoangelModule } from '../types/autoangel';
 import { Backdrop, createGrid, gridHeight } from './backdrop';
 import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
+import { BuildingPreview, poseChange } from './building-preview';
 import { sketchBuildings, type PaperUniforms } from './building-sketch';
 import { Effects } from './effects';
 import { MapCamera, type CameraView } from './map-camera';
@@ -29,7 +30,7 @@ import type { WaterRect } from './water-rects';
 import { TreeWind } from './wind';
 import { Daylight } from './zones';
 import type {
-  BuildingInfo, BuildingModel, GrassPatch, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
+  BuildingInfo, BuildingModel, BuildingPose, GrassPatch, GroundData, MapOverview, MergedBuildings, TerrainBlockData, TreeData, Vec3,
 } from './worker-protocol';
 
 const TERRAIN_RADIUS = 700;
@@ -106,8 +107,26 @@ interface TerrainMesh {
 interface BuildingBlock {
   meshes: ThreeModule.Mesh[];
   textures: string[];
-  /** Bounds of its buildings. */
-  boxes: Map<number, ThreeModule.Box3>;
+  buildings: Map<number, BuiltBuilding>;
+}
+
+/** A building in the meshes of a block. */
+interface BuiltBuilding {
+  box: ThreeModule.Box3;
+  pose: BuildingPose;
+  /** See `BuildingInfo`. */
+  edited: BuildingInfo['edited'];
+  meshes: ThreeModule.Mesh[];
+}
+
+/** A building that is being moved. */
+interface MovedBuilding {
+  id: number;
+  pose: BuildingPose;
+  /** It is shown there only until its block has loaded again, if it has to. */
+  ending: boolean;
+  /** Absent until its block loads. Stays when the building leaves the block for another one, which is still loading. */
+  shown: { built: BuiltBuilding; preview: BuildingPreview } | null;
 }
 
 /** The point to look at first: the building nearest to the middle of the densest quarter. */
@@ -127,6 +146,10 @@ export function findCenter(buildings: BuildingInfo[]): Vec3 | null {
   const [x, z] = [mean(0), mean(2)];
   const distance = (b: BuildingInfo) => Math.hypot(b.pos[0] - x, b.pos[2] - z);
   return densest.reduce((a, b) => (distance(b) < distance(a) ? b : a)).pos;
+}
+
+function toBounds(box: ThreeModule.Box3 | undefined): { min: Vec3; max: Vec3 } | null {
+  return box ? { min: box.min.toArray(), max: box.max.toArray() } : null;
 }
 
 export class MapWorld {
@@ -154,7 +177,9 @@ export class MapWorld {
   private buildingsById: Map<number, BuildingInfo>;
   /** The buildings by the number of their block. */
   private buildingsByBlock: Map<number, BuildingInfo[]>;
-  private readonly boxes = new Map<number, ThreeModule.Box3>();
+  /** Those in loaded blocks. */
+  private readonly built = new Map<number, BuiltBuilding>();
+  private moved: MovedBuilding | null = null;
   private readonly buildingMeshes = new Set<ThreeModule.Object3D>();
   private buildings: BlockStreamer<BuildingBlock> | null = null;
   private materials: BuildingMaterials[] = [];
@@ -378,7 +403,7 @@ export class MapWorld {
       concurrency: 4,
       load: async (row, col) => {
         const infos = this.buildingsByBlock.get(row * map.blockCols + col) ?? [];
-        if (infos.length === 0) return { meshes: [], textures: [], boxes: new Map() };
+        if (infos.length === 0) return { meshes: [], textures: [], buildings: new Map() };
         const models = await Promise.all(
           infos.map(async (info) => ({ id: info.id, data: await pkg.read(buildingPath(name, info)), pose: info.edited })),
         );
@@ -388,14 +413,15 @@ export class MapWorld {
           models.filter((m): m is typeof m & BuildingModel => m.data !== null),
         );
         for (const error of merged.errors) console.warn('[maps] Building failed:', error);
-        return this.createBuildingBlock(merged, materials);
+        return this.createBuildingBlock(merged, materials, infos);
       },
       show: (block) => {
         for (const mesh of block.meshes) {
           this.scene.add(mesh);
           this.buildingMeshes.add(mesh);
         }
-        block.boxes.forEach((box, id) => this.boxes.set(id, box));
+        block.buildings.forEach((building, id) => this.built.set(id, building));
+        this.updateMoved();
         v.requestRender();
       },
       dispose: (block) => {
@@ -406,7 +432,8 @@ export class MapWorld {
         }
         block.textures.forEach((path) => materials.release(path));
         // A moved building may already be in another block.
-        block.boxes.forEach((box, id) => { if (this.boxes.get(id) === box) this.boxes.delete(id); });
+        block.buildings.forEach((building, id) => { if (this.built.get(id) === building) this.built.delete(id); });
+        this.updateMoved();
         v.requestRender();
       },
       onError: (e) => { console.warn('[maps] Buildings of a block failed:', e); v.requestRender(); },
@@ -443,7 +470,7 @@ export class MapWorld {
 
   frame(id: number): void {
     const building = this.buildingsById.get(id);
-    if (building) this.frameBox(this.boxes.get(id), building.pos, 90);
+    if (building) this.frameBox(this.buildingBox(id), building.pos, 90);
   }
 
   frameModel(id: number): void {
@@ -474,6 +501,49 @@ export class MapWorld {
       if (!same) this.buildings?.refresh(Math.floor(key / blockCols), key % blockCols);
     }
     this.viewer.requestRender();
+  }
+
+  /**
+   * Show a building in another pose while it is being changed. With null it goes back, or stays
+   * until its block has loaded again if `setBuildings` has moved it there.
+   */
+  previewBuilding(id: number, pose: BuildingPose | null): void {
+    if (this.disposed) return;
+    if (pose) {
+      if (this.moved?.id !== id) this.stopMoving();
+      this.moved = { id, pose, ending: false, shown: this.moved?.shown ?? null };
+      this.updateMoved();
+    } else if (this.moved?.id === id) this.moved.ending = true;
+    this.viewer.requestRender();
+  }
+
+  private updateMoved(): void {
+    const { moved } = this;
+    if (!moved) return;
+    const built = this.built.get(moved.id);
+    const info = this.buildingsById.get(moved.id);
+    if (moved.ending && (built ? built.edited === info?.edited : !info)) {
+      this.stopMoving();
+      return;
+    }
+    if (built && moved.shown?.built !== built) {
+      this.hideMoved();
+      moved.shown = { built, preview: new BuildingPreview(this.THREE, this.scene, this.materials[0], moved.id, built.meshes) };
+    }
+    moved.shown?.preview.place(poseChange(this.THREE, moved.shown.built.pose, moved.pose));
+  }
+
+  private stopMoving(): void {
+    this.hideMoved();
+    this.moved = null;
+  }
+
+  private hideMoved(): void {
+    const { moved } = this;
+    if (!moved?.shown) return;
+    // A block that is out of date is about to be replaced, and until then has the building in its old place.
+    moved.shown.preview.dispose(moved.shown.built.edited === this.buildingsById.get(moved.id)?.edited);
+    moved.shown = null;
   }
 
   private groupByBlock(buildings: readonly BuildingInfo[]): Map<number, BuildingInfo[]> {
@@ -507,14 +577,26 @@ export class MapWorld {
 
   /** Bounds of a building in scene space; null unless it is loaded. */
   bounds(id: number): { min: Vec3; max: Vec3 } | null {
-    const box = this.boxes.get(id);
-    return box ? { min: box.min.toArray(), max: box.max.toArray() } : null;
+    return toBounds(this.buildingBox(id));
+  }
+
+  /** The middle of a building in scene space, if it stood so; null unless it is loaded. */
+  middleAt(id: number, pose: BuildingPose): Vec3 | null {
+    return this.boxAt(id, pose)?.getCenter(new this.THREE.Vector3()).toArray() ?? null;
+  }
+
+  private buildingBox(id: number): ThreeModule.Box3 | undefined {
+    return this.moved?.id === id ? this.boxAt(id, this.moved.pose) : this.built.get(id)?.box;
+  }
+
+  private boxAt(id: number, pose: BuildingPose): ThreeModule.Box3 | undefined {
+    const built = this.built.get(id) ?? (this.moved?.id === id ? this.moved.shown?.built : undefined);
+    return built?.box.clone().applyMatrix4(poseChange(this.THREE, built.pose, pose));
   }
 
   /** The same for an animated model. */
   modelBounds(id: number): { min: Vec3; max: Vec3 } | null {
-    const box = this.modelBox(id);
-    return box ? { min: box.min.toArray(), max: box.max.toArray() } : null;
+    return toBounds(this.modelBox(id));
   }
 
   /** Height of the ground in full detail, also far from the camera; null outside of the map. */
@@ -570,6 +652,19 @@ export class MapWorld {
     return { x: rect.left + ((point.x + 1) / 2) * rect.width, y: rect.top + ((1 - point.y) / 2) * rect.height };
   }
 
+  /** The ground, in low detail, under a point of the page, also behind buildings. */
+  groundAtPage(clientX: number, clientY: number): Surface | null {
+    const { ray } = this.rayAt(clientX, clientY);
+    const { width, length } = this.options.map;
+    const distance = this.camera.groundDistance(ray.origin, ray.direction, 3 * Math.max(width, length));
+    return distance === null ? null : { point: ray.at(distance, new this.THREE.Vector3()).toArray(), isGround: true };
+  }
+
+  /** The ground, in low detail, at a point of the map. */
+  groundUnder([x, , z]: Vec3): Surface {
+    return { point: [x, this.camera.groundAt(x, z), z], isGround: true };
+  }
+
   private rayAt(clientX: number, clientY: number): ThreeModule.Raycaster {
     const { THREE } = this;
     const rect = this.viewer.renderer.domElement.getBoundingClientRect();
@@ -586,7 +681,7 @@ export class MapWorld {
 
   private hitBuilding(raycaster: ThreeModule.Raycaster): ThreeModule.Intersection | undefined {
     // Only meshes close to the ray are tested by triangle, so this stays cheap.
-    return raycaster.intersectObjects([...this.buildingMeshes], false)[0];
+    return raycaster.intersectObjects([...this.buildingMeshes, ...(this.moved?.shown?.preview.meshes ?? [])], false)[0];
   }
 
   /** The nearest building or ground on a ray. */
@@ -602,7 +697,7 @@ export class MapWorld {
 
   /** Bounds of a loaded building in CSS pixels of the container; null when it is not visible. */
   screenRect(id: number): ScreenRect | null {
-    return this.boxRect(this.boxes.get(id));
+    return this.boxRect(this.buildingBox(id));
   }
 
   /** The same for an animated model. */
@@ -634,6 +729,7 @@ export class MapWorld {
     this.relief.dispose();
     this.gestures.dispose();
     this.terrain.dispose();
+    this.stopMoving();
     this.buildings?.dispose();
     this.trees?.dispose();
     this.grass?.dispose();
@@ -651,6 +747,7 @@ export class MapWorld {
 
     const [x, , z] = this.camera.view.target;
     this.updateAir();
+    this.updateMoved();
 
     if (this.relief.pending > 0) {
       const { x: left, z: top } = this.camera.destination;
@@ -767,8 +864,11 @@ export class MapWorld {
     return mesh;
   }
 
-  private createBuildingBlock(merged: MergedBuildings, materials: BuildingMaterials): BuildingBlock {
+  private createBuildingBlock(
+    merged: MergedBuildings, materials: BuildingMaterials, infos: readonly BuildingInfo[],
+  ): BuildingBlock {
     const { THREE } = this;
+    const edited = new Map(infos.map((info) => [info.id, info.edited]));
     const meshes = merged.parts.map((part) => {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(part.positions, 3));
@@ -779,13 +879,16 @@ export class MapWorld {
       geometry.setIndex(new THREE.BufferAttribute(part.indices, 1));
       const mesh = new THREE.Mesh(geometry, materials.acquire(part.texture) as ThreeModule.Material);
       mesh.userData.owners = part.owners;
+      mesh.userData.texture = part.texture;
       return mesh;
     });
     return {
       meshes,
       textures: merged.parts.map((part) => part.texture),
-      boxes: new Map(merged.boxes.map(({ id, min, max }) =>
-        [id, new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max))])),
+      buildings: new Map(merged.boxes.map(({ id, min, max, pose }) => [id, {
+        box: new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)),
+        pose, edited: edited.get(id), meshes,
+      }])),
     };
   }
 }
