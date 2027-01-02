@@ -104,7 +104,11 @@ pub struct Tree {
 
 /// A `.gfx` effect: fire, smoke, a waterfall, etc.
 #[apply(bindable)]
+#[derive(PartialEq, Deserialize)]
+#[cfg_attr(feature = "wasm", tsify(from_wasm_abi))]
 pub struct Effect {
+    /// Unique among all objects of the map.
+    pub export_id: u32,
     /// `.gfx` path relative to `gfx\`.
     pub gfx_path: String,
     pub pos: [f32; 3],
@@ -119,6 +123,8 @@ pub struct Effect {
     pub alpha: f32,
     /// When the game shows it: 0 is by day, 1 is at night, 2 is always.
     pub valid_time: u32,
+    /// Flag of the scene editor for turning the effect off far away.
+    pub attenuation: bool,
 }
 
 /// A model with a skeleton: a windmill, a school of fish, etc.
@@ -443,7 +449,7 @@ impl BlockLayout {
             let (effect, size) = read_effect(ecwld, at, version)
                 .await
                 .wrap_err_with(|| format!("Effect at {at}"))?;
-            effects.push((read_u32(ecwld, at).await?, effect));
+            effects.push((at as usize..(at + size) as usize, effect));
             at += size;
         }
 
@@ -471,6 +477,7 @@ impl BlockLayout {
         }
         Ok(BlockTail {
             effects,
+            effect_bytes: self.effects as usize..models_start as usize,
             models,
             model_bytes,
             critters,
@@ -482,7 +489,8 @@ impl BlockLayout {
 }
 
 pub(super) struct BlockTail {
-    pub effects: Vec<(u32, Effect)>,
+    pub effects: Vec<(Range<usize>, Effect)>,
+    pub effect_bytes: Range<usize>,
     pub models: Vec<(Range<usize>, AnimatedModel)>,
     pub model_bytes: Range<usize>,
     pub critters: Range<u64>,
@@ -495,7 +503,7 @@ impl BlockTail {
     pub fn inline_ids(&self) -> impl Iterator<Item = u32> + '_ {
         self.effects
             .iter()
-            .map(|(id, _)| *id)
+            .map(|(_, effect)| effect.export_id)
             .chain(self.models.iter().map(|(_, model)| model.export_id))
             .chain(self.sounds.iter().map(|(id, _)| *id))
     }
@@ -659,6 +667,7 @@ async fn read_effect<R: DataReader>(
     };
     let (gfx_path, path_size) = read_astring(&ecwld.get(offset + size..)?).await?;
     let effect = Effect {
+        export_id: read_u32(ecwld, offset).await?,
         gfx_path,
         scale: read_f32(ecwld, offset + 4).await?,
         pos: read_vec3(ecwld, offset + 8).await?,
@@ -675,6 +684,10 @@ async fn read_effect<R: DataReader>(
         alpha: match version {
             ..12 => 1.0,
             _ => read_f32(ecwld, offset + 52).await?,
+        },
+        attenuation: match version {
+            ..12 => true,
+            _ => ecwld.get_at(offset + 56, 1)?.as_le::<u8>().await? != 0,
         },
     };
     Ok((effect, size + path_size))
@@ -840,12 +853,14 @@ mod tests {
             assert_eq!(effects.len(), 2);
             assert_eq!(effects[0].gfx_path, "fire.gfx");
             let effect = &effects[1];
+            assert_eq!(effect.export_id, 9);
             assert_eq!(effect.gfx_path, "town\\smoke.gfx");
             assert_eq!(effect.pos, [1.0, 2.0, 3.0]);
             assert_eq!(effect.dir, [0.0, 0.0, 1.0]);
             assert_eq!(effect.up, [0.0, 1.0, 0.0]);
             assert_eq!((effect.scale, effect.speed), (1.5, speed));
             assert_eq!((effect.valid_time, effect.alpha), (valid_time, alpha));
+            assert!(effect.attenuation);
         }
     }
 

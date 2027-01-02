@@ -79,7 +79,7 @@ wasm-bindgen bindings exposing `autoangel-core` as an npm package. Uses `default
 - **`pck.rs`** — `PackageConfig`, `PckPackage`, `PckBuilder`
 - **`patch.rs`** — `PatchBuilder`, `Patch`
 - **`model.rs`** — model loaders (ecm/gfx/ski/smd/bon/stck/bmd/mox) returning the tsify-derived JS types from `autoangel-core::model`; trees (spt) expose typed arrays
-- **`map.rs`** — map scene, terrain, ground, water and grass loaders, replacement of animated models; terrain blocks and masks expose typed arrays
+- **`map.rs`** — map scene, terrain, ground, water and grass loaders, replacement of animated models and effects; terrain blocks and masks expose typed arrays
 - **`image.rs`** — DDS / TGA decode helpers (used by demos for texture preview)
 - **`file_reader.rs`** — JS `File`/`Blob`-backed `DataSource` for browser uploads
 - **`tests/test.ts`** — TypeScript tests (requires `wasm-pack build --target nodejs --out-dir pkg-node --out-name autoangel` and `npm ci` first)

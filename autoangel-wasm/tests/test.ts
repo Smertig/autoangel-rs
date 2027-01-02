@@ -29,6 +29,7 @@ import {
   transformBmd,
   parseMapScene,
   replaceAnimatedModels,
+  replaceEffects,
   editBuildings,
   parseMox,
   parseTerrain,
@@ -39,6 +40,7 @@ import {
   parseSkeleton,
   parseSmd,
   type AnimatedModel,
+  type Effect,
   type FileEntry,
 } from "../pkg-node/autoangel.js";
 
@@ -1577,12 +1579,18 @@ describe("map files", () => {
     assert.throws(() => areas.read(1, 2, 16));
   });
 
-  it("adds and removes animated models", () => {
+  // A map of one block without objects.
+  const emptyMap = () => {
     const header = new Array<number>(29).fill(0);
     header.splice(0, 9, 0x45435744, 12, float(64), float(64), float(64), 32, 1, 1, 1);
     header.splice(9, 2, 164, 164); // kinds of trees and grass, after the only block
     const ecwld = words(...header, 120, ...new Array<number>(11).fill(0));
     const ecbsd = words(0x42534446, 12, ...new Array<number>(16).fill(0));
+    return { ecwld, ecbsd };
+  };
+
+  it("adds and removes animated models", () => {
+    const { ecwld, ecbsd } = emptyMap();
     const lion: AnimatedModel = {
       export_id: 0, model_path: "models\\狮子.ecm", action: "", pos: [1, 2, 3],
       dir: [0, 0, 1], up: [0, 1, 0], scale: 1,
@@ -1592,6 +1600,22 @@ describe("map files", () => {
     assert.deepEqual(parseMapScene(added, ecbsd).animated_models, [{ ...lion, export_id: 1 }]);
     assert.deepEqual(replaceAnimatedModels(added, []), ecwld);
     assert.throws(() => replaceAnimatedModels(ecwld, [{ ...lion, pos: [99, 0, 0] }]), /outside of the map/);
+  });
+
+  it("adds, moves and removes effects", () => {
+    const { ecwld, ecbsd } = emptyMap();
+    const fire: Effect = {
+      export_id: 0, gfx_path: "场景\\篝火.gfx", pos: [1, 2, 3], dir: [0, 0, 1], up: [0, 1, 0],
+      scale: 1.5, speed: 0.5, alpha: 0.25, valid_time: 1, attenuation: true,
+    };
+
+    const added = replaceEffects(ecwld, [fire]);
+    const stored = parseMapScene(added, ecbsd).effects;
+    assert.deepEqual(stored, [{ ...fire, export_id: 1 }]);
+    const moved: Effect = { ...stored[0], pos: [4, 5, 6] };
+    assert.deepEqual(parseMapScene(replaceEffects(added, [moved]), ecbsd).effects, [moved]);
+    assert.deepEqual(replaceEffects(added, []), ecwld);
+    assert.throws(() => replaceEffects(ecwld, [{ ...fire, pos: [99, 0, 0] }]), /outside of the map/);
   });
 
   // A collision-only cube: one convex hull and no meshes.
