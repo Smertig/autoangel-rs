@@ -1,7 +1,8 @@
 //! Changes of objects on a map. Everything else in the file stays as it is, byte for byte.
 
 use super::scene::{
-    AnimatedModel, BlockLayout, BlockTail, DATA_REF_SIZE, SCENE_HEADER_SIZE, read_scene_version,
+    AnimatedModel, BlockLayout, BlockTail, DATA_REF_SIZE, Effect, SCENE_HEADER_SIZE,
+    read_scene_version,
 };
 use super::{read_u32, read_vec3};
 use crate::model::common::read_count;
@@ -78,6 +79,68 @@ impl InlineObject for AnimatedModel {
     }
 }
 
+impl InlineObject for Effect {
+    const NAME: &str = "Effect";
+    const COUNT_OFFSET: u64 = 24;
+
+    fn export_id(&self) -> u32 {
+        self.export_id
+    }
+
+    fn path(&self) -> &str {
+        &self.gfx_path
+    }
+
+    fn pose(&self) -> [[f32; 3]; 3] {
+        [self.pos, self.dir, self.up]
+    }
+
+    fn take_from(tail: BlockTail) -> (Range<usize>, Vec<(Range<usize>, Self)>) {
+        (tail.effect_bytes, tail.effects)
+    }
+
+    fn check(&self, version: u32) -> Result<()> {
+        if ![self.scale, self.speed, self.alpha]
+            .iter()
+            .all(|value| value.is_finite())
+        {
+            bail!("The scale, speed and opacity must be numbers");
+        }
+        if self.valid_time > 2 {
+            bail!("The time must be 0, 1 or 2");
+        }
+        for (since, is_default, name) in [
+            (6, self.speed == 1.0, "speed"),
+            (8, self.valid_time == 2, "time"),
+            (12, self.alpha == 1.0, "opacity"),
+            (12, self.attenuation, "attenuation"),
+        ] {
+            if version < since && !is_default {
+                bail!("Maps of version {version} do not store the {name} of effects");
+            }
+        }
+        Ok(())
+    }
+
+    fn write(&self, export_id: u32, version: u32) -> Result<Vec<u8>> {
+        let mut record = export_id.to_le_bytes().to_vec();
+        put_floats(&mut record, &[self.scale]);
+        put_floats(&mut record, self.pose().as_flattened());
+        if version >= 6 {
+            put_floats(&mut record, &[self.speed]);
+        }
+        if version >= 8 {
+            record.extend(self.valid_time.to_le_bytes());
+        }
+        if version >= 12 {
+            put_floats(&mut record, &[self.alpha]);
+            record.extend(u32::from(self.attenuation).to_le_bytes());
+        }
+        put_text(&mut record, &self.gfx_path)?;
+        Ok(record)
+    }
+}
+
 /// Replacement of one list of records in a block.
 struct BlockRecords {
     block: u64,
@@ -103,6 +166,15 @@ pub async fn replace_animated_models<R: DataReader>(
     models: &[AnimatedModel],
 ) -> Result<Vec<u8>> {
     replace_objects(ecwld, models).await
+}
+
+/// Make a copy of an `.ecwld` that has `effects` instead of its effects, matched like models in
+/// [`replace_animated_models`].
+pub async fn replace_effects<R: DataReader>(
+    ecwld: &DataSource<R>,
+    effects: &[Effect],
+) -> Result<Vec<u8>> {
+    replace_objects(ecwld, effects).await
 }
 
 async fn replace_objects<R: DataReader, T: InlineObject>(
@@ -521,5 +593,81 @@ mod tests {
         assert!(error(emoji).contains("not in GBK"));
         let twice = [models[0].clone(), models[0].clone()];
         assert!(replace(&ecwld, &twice).is_err());
+    }
+
+    fn replace_effects(ecwld: &[u8], effects: &[Effect]) -> Result<Vec<u8>> {
+        let ecwld = DataSource::from_bytes(ecwld.to_vec());
+        pollster::block_on(super::replace_effects(&ecwld, effects))
+    }
+
+    /// Effects of a scene and everything else in it.
+    fn split_effects(mut scene: MapScene) -> (Vec<Effect>, String) {
+        let effects = std::mem::take(&mut scene.effects);
+        (effects, format!("{scene:?}"))
+    }
+
+    /// A scene whose effects have different IDs and are in the block of their position.
+    fn effect_scene(version: u32) -> (Vec<u8>, Vec<u8>, Vec<Effect>) {
+        let (mut ecwld, ecbsd) = scene_files(version, 12);
+        let record = [9u32.to_le_bytes(), 1.5f32.to_le_bytes()].concat();
+        for id in [21, 31] {
+            let at = ecwld.windows(8).position(|w| w == record).unwrap();
+            put_at(&mut ecwld, at, id);
+        }
+        let (effects, _) = split_effects(parse(&ecwld, &ecbsd));
+        (ecwld, ecbsd, effects)
+    }
+
+    #[test]
+    fn changes_nothing_for_the_same_effects() {
+        for version in VERSIONS {
+            let (ecwld, _, effects) = effect_scene(version);
+            assert_eq!(replace_effects(&ecwld, &effects).unwrap(), ecwld);
+        }
+    }
+
+    #[test]
+    fn moves_adds_and_removes_effects() {
+        for version in VERSIONS {
+            let (ecwld, ecbsd, effects) = effect_scene(version);
+            let moved = Effect {
+                pos: [-4.0, 1.0, 2.0],
+                dir: [1.0, 0.0, 0.0],
+                attenuation: version < 12,
+                ..effects[1].clone()
+            };
+            let copy = Effect {
+                export_id: 0,
+                gfx_path: "场景\\篝火.gfx".into(),
+                ..effects[0].clone()
+            };
+            let edited = replace_effects(&ecwld, &[moved.clone(), copy.clone()]).unwrap();
+            let (stored, rest) = split_effects(parse(&edited, &ecbsd));
+            // The greatest ID of the scene is that of its zone.
+            let copy = Effect {
+                export_id: 78,
+                ..copy
+            };
+            assert_eq!(stored, [moved, copy]);
+            assert_eq!(rest, split_effects(parse(&ecwld, &ecbsd)).1);
+        }
+    }
+
+    #[test]
+    fn rejects_effects_that_cannot_be_stored() {
+        let error = |version: u32, change: fn(&mut Effect)| {
+            let (ecwld, _, mut effects) = effect_scene(version);
+            change(&mut effects[0]);
+            format!("{:?}", replace_effects(&ecwld, &effects).unwrap_err())
+        };
+        assert!(error(12, |e| e.export_id = 5).contains("no effect 5"));
+        assert!(error(12, |e| e.up = [0.0, 1.0, 1.0]).contains("perpendicular"));
+        assert!(error(12, |e| e.alpha = f32::NAN).contains("must be numbers"));
+        assert!(error(12, |e| e.valid_time = 3).contains("must be 0, 1 or 2"));
+        assert!(error(12, |e| e.pos[0] = 99.0).contains("outside of the map"));
+        assert!(error(5, |e| e.speed = 2.0).contains("do not store the speed"));
+        assert!(error(7, |e| e.valid_time = 0).contains("do not store the time"));
+        assert!(error(9, |e| e.alpha = 0.5).contains("do not store the opacity"));
+        assert!(error(9, |e| e.attenuation = false).contains("do not store the attenuation"));
     }
 }

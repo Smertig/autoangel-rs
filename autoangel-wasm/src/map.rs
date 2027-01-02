@@ -24,6 +24,17 @@ pub fn replace_animated_models(
         .map_err(|e| crate::format_error(&e))
 }
 
+/// Make a copy of an `.ecwld` file that has `effects` instead of its effects.
+///
+/// Effects are matched by `export_id`. Those that are not in `effects` are removed, and those with
+/// the ID 0 are added with new IDs. The rest of the file stays the same.
+#[wasm_bindgen(js_name = "replaceEffects")]
+pub fn replace_effects(ecwld: Vec<u8>, effects: Vec<scene::Effect>) -> Result<Vec<u8>, JsError> {
+    let ecwld = DataSource::from_bytes(ecwld);
+    pollster::block_on(scene_edit::replace_effects(&ecwld, &effects))
+        .map_err(|e| crate::format_error(&e))
+}
+
 /// Add, move and delete buildings of a map. Existing buildings keep their IDs. Without edits
 /// the files are only checked and returned as they are.
 #[wasm_bindgen(js_name = "editBuildings")]
