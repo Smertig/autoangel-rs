@@ -11,6 +11,7 @@ import React, {
 import { resolveCDN } from '../cdn';
 import { initWasm } from '../wasm';
 import type { AutoangelModule } from '@shared/../types/autoangel';
+import { useDemoFile } from '@shared/hooks/useDemoFile';
 import { useWorker } from '@shared/hooks/useWorker';
 import { useDividerDrag } from '@shared/hooks/useDividerDrag';
 import { useWorkerInit } from '@shared/hooks/useWorkerInit';
@@ -23,7 +24,9 @@ import { createPackageView, type PackageView } from '@shared/package';
 import { normalizePath } from '@shared/util/path';
 import { bytesEqual } from '@shared/util/bytes';
 import type { KeyConfig } from '@shared/components/KeysPanel';
+import { DEMO_PACKAGE } from '../pck/demo-package';
 import type { EntryInfo } from '../pck/worker-protocol';
+import { DEMO_DIFF_PATH, makeDemoVersions } from './demo-packages';
 import {
   DiffStatus,
   DiffStatusValue,
@@ -362,11 +365,12 @@ export function App() {
 
   // --- Load package ---
 
-  async function loadPackage(side: 'left' | 'right', files: File[]) {
+  /** Resolves to whether the package was opened; if not, the error is shown. */
+  async function loadPackage(side: 'left' | 'right', files: File[]): Promise<boolean> {
     const { pck: pckFile, pkxFiles } = classifyFiles(files);
     if (!pckFile) {
       dispatch({ type: 'SET_ERROR', message: 'No .pck file found.' });
-      return;
+      return false;
     }
 
     const customKeys = side === 'left' ? leftKeys : rightKeys;
@@ -405,8 +409,10 @@ export function App() {
         fileName: `${label} (${formatSize(totalSize)})`,
         files,
       });
+      return true;
     } catch (e: unknown) {
       dispatch({ type: 'SET_ERROR', message: e instanceof Error ? e.message : String(e) });
+      return false;
     }
   }
 
@@ -599,6 +605,40 @@ export function App() {
     scheduleStatusUpdate();
   }
 
+  // --- Demo data ---
+
+  const { download: downloadDemo, cancel: cancelDemo, isDownloading: isDemoLoading } = useDemoFile(DEMO_PACKAGE);
+
+  // The user may open files while the demo data is still being prepared.
+  const openingRef = useRef(0);
+
+  async function handleLoadDemo() {
+    if (!wasm) return;
+    const opening = ++openingRef.current;
+    dispatch({ type: 'SET_ERROR', message: null });
+    try {
+      const demo = await downloadDemo();
+      if (!demo) return;
+      const versions = await makeDemoVersions(wasm, demo);
+      if (opening !== openingRef.current) return;
+      const opened = await Promise.all([
+        loadPackage('left', [versions.left]),
+        loadPackage('right', [versions.right]),
+      ]);
+      if (opening !== openingRef.current || opened.includes(false)) return;
+      dispatch({ type: 'SELECT_FILE', path: DEMO_DIFF_PATH });
+      await startComparison();
+    } catch (e: unknown) {
+      dispatch({ type: 'SET_ERROR', message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  function handleLoadFiles(side: 'left' | 'right', files: File[]) {
+    cancelDemo();
+    openingRef.current++;
+    void loadPackage(side, files);
+  }
+
   // --- New compare ---
 
   function handleNewCompare() {
@@ -761,7 +801,10 @@ export function App() {
         <ChooserPanel
           left={left}
           right={right}
-          onLoadFiles={loadPackage}
+          onLoadFiles={handleLoadFiles}
+          demoDisabled={!wasm || isDemoLoading}
+          isDemoLoading={isDemoLoading}
+          onLoadDemo={handleLoadDemo}
           onCompare={startComparison}
           compareEnabled={left.loaded && right.loaded}
           dimmed={phase === 'comparing'}

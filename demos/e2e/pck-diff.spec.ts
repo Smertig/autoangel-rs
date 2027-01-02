@@ -156,3 +156,26 @@ test('downloads patches in both directions, which git applies', async ({ page })
   expect(swapped.name).toBe('right-to-left.diff');
   expect(readFileSync(swapped.path)).toEqual(readFileSync(back.path));
 });
+
+test('compares two versions of the demo data', async ({ page }) => {
+  await page.getByRole('button', { name: 'Load demo data' }).click();
+
+  const stats = page.locator('[class*="summaryStats"]');
+  await expect(stats).toContainText('1 added', { timeout: 15000 });
+  await expect(stats).toContainText('1 deleted');
+  await expect(stats).toContainText('2 modified');
+  await expect(stats).toContainText('4 unchanged');
+  await expect(stats).not.toContainText('pending');
+  // The changed model is open, with the other files of its side.
+  await expect(page.getByText('Animations (16)')).toHaveCount(2, { timeout: 15000 });
+});
+
+test('reads the right sides when packages are opened after a swap', async ({ page }) => {
+  const loadDemo = page.getByRole('button', { name: 'Load demo data' });
+  await loadDemo.click();
+  await page.getByRole('button', { name: 'Swap' }).click({ timeout: 15000 });
+  await page.getByRole('button', { name: 'New Compare' }).click();
+  await loadDemo.click();
+  await page.locator('[data-path$="changes.txt"]').click({ timeout: 15000 });
+  await expect(page.getByText('The flower is yellow now.')).toBeVisible({ timeout: 15000 });
+});

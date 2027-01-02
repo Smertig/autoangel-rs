@@ -1,4 +1,5 @@
 import { DropZone } from '@shared/components/DropZone';
+import { HintAction } from '@shared/components/HintAction';
 import { KeysPanel } from '@shared/components/KeysPanel';
 import type { KeyConfig } from '@shared/components/KeysPanel';
 import type { SideState } from '../types';
@@ -8,6 +9,9 @@ interface ChooserPanelProps {
   left: SideState;
   right: SideState;
   onLoadFiles: (side: 'left' | 'right', files: File[]) => void;
+  demoDisabled: boolean;
+  isDemoLoading: boolean;
+  onLoadDemo: () => void;
   onCompare: () => void;
   compareEnabled: boolean;
   dimmed?: boolean;
@@ -75,6 +79,9 @@ export function ChooserPanel({
   left,
   right,
   onLoadFiles,
+  demoDisabled,
+  isDemoLoading,
+  onLoadDemo,
   onCompare,
   compareEnabled,
   dimmed,
@@ -121,6 +128,14 @@ export function ChooserPanel({
       >
         Compare
       </button>
+      <div className={styles.chooserHint}>
+        <HintAction
+          question="No game files?"
+          action={isDemoLoading ? 'Loading demo data…' : 'Load demo data'}
+          disabled={demoDisabled}
+          onClick={onLoadDemo}
+        />
+      </div>
     </header>
   );
 }
