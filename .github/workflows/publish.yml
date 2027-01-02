@@ -46,11 +46,12 @@ jobs:
       - name: Create tag
         id: make_tag
         if: ${{ steps.check_tag.outputs.tag_exists == 'false' }}
-        uses: mathieudutour/github-tag-action@v6.2
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          custom_tag: ${{ steps.extract_version.outputs.version }}
-          tag_prefix: 'v'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ steps.extract_version.outputs.version }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA"
+          echo "new_tag=$TAG" >> "$GITHUB_OUTPUT"
 
   build-wheels:
     needs: bump_tag
