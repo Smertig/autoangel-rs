@@ -56,6 +56,18 @@
 
             </li>
             <li>
+                    <a class="class" href="#BmdBuilder">BmdBuilder</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="function" href="#BmdBuilder.add_mesh">add_mesh</a>
+                        </li>
+                        <li>
+                                <a class="function" href="#BmdBuilder.build">build</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
                     <a class="class" href="#BmdHull">BmdHull</a>
                             <ul class="memberlist">
                         <li>
@@ -2411,6 +2423,77 @@ This should work for you, if you don't use exotic game version (otherwise, you s
     <a class="headerlink" href="#Animation.bone_tracks"></a>
     
     
+
+                            </div>
+                </section>
+                <section id="BmdBuilder">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">BmdBuilder</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#BmdBuilder"></a>
+    
+            <div class="docstring"><p>Makes a building model from triangles. It has no collision, stands at the origin and looks
+along Z: give it to <code><a href="#AddBuilding">AddBuilding</a></code> or <code><a href="#transform_bmd">transform_bmd</a></code> to put it elsewhere.</p>
+</div>
+
+
+                            <div id="BmdBuilder.add_mesh" class="classattr">
+                                <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">add_mesh</span><span class="signature pdoc-code multiline">(<span class="param">	<span class="bp">self</span>,</span><span class="param">	<span class="n">texture_map</span><span class="p">:</span> <span class="nb">str</span>,</span><span class="param">	<span class="n">positions</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]</span>,</span><span class="param">	<span class="n">normals</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]</span>,</span><span class="param">	<span class="n">uvs</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]</span>,</span><span class="param">	<span class="n">day_colors</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span>,</span><span class="param">	<span class="n">night_colors</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span>,</span><span class="param">	<span class="n">indices</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span>,</span><span class="param">	<span class="n">two_sided</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span></span><span class="return-annotation">) -> <span class="kc">None</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#BmdBuilder.add_mesh"></a>
+    
+            <div class="docstring"><p>Add triangles with one texture. All lists have an item for each vertex, except for <code>indices</code>.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>texture_map</strong>:  Path as the game takes it, e.g. <code>building\textures\wall.dds</code>.</li>
+<li><strong>positions</strong>:  Places of the vertices.</li>
+<li><strong>normals</strong>:  Normals of the vertices.</li>
+<li><strong>uvs</strong>:  Coordinates on the texture; <code>(0, 0)</code> is its upper left corner.</li>
+<li><strong>day_colors</strong>:  Light by day, <code>0xAARRGGBB</code>; the color times two multiplies the texture's.</li>
+<li><strong>night_colors</strong>:  The same at night.</li>
+<li><strong>indices</strong>:  Three for each triangle, clockwise seen from its front.</li>
+<li><strong>two_sided</strong>:  Whether the triangles are also seen from behind.</li>
+</ul>
+
+<h6 id="raises">Raises</h6>
+
+<ul>
+<li><strong>Exception</strong>:  If the lists do not match each other or have wrong values.</li>
+</ul>
+</div>
+
+
+                            </div>
+                            <div id="BmdBuilder.build" class="classattr">
+                                <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">build</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span></span><span class="return-annotation">) -> <span class="nb">bytes</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#BmdBuilder.build"></a>
+    
+            <div class="docstring"><p>Content of the <code>.bmd</code> file with the meshes that were added.</p>
+
+<h6 id="raises">Raises</h6>
+
+<ul>
+<li><strong>Exception</strong>:  If there are no meshes.</li>
+</ul>
+</div>
+
 
                             </div>
                 </section>
