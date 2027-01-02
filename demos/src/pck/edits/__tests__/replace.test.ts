@@ -108,8 +108,9 @@ it('lists old files that cannot be deleted', async () => {
 
 it.each<[what: string, name: string, file: File | null, keepOld: boolean, message: string]>([
   ['the package is not there', 'a.pck', null, false, 'There is no a.pck'],
-  ['the package is another one', 'a.pck', new File(['x'], 'a.pck'), false, 'is not the open one'],
+  ['the package is another one', 'a.pck', new File(['x'], 'a.pck'), false, 'is not the one that was read'],
   ['there is a copy from an interrupted replacement', 'a.pck.autoangel-old', new File([], ''), false, 'left from an earlier'],
+  ['there is such a copy in another case', 'a.pck.AUTOANGEL-NEW', new File([], ''), false, 'left from an earlier'],
   ['there is a copy of the user', 'A.pck.bak', new File([], ''), true, 'There is already A.pck.bak'],
 ])('changes nothing when %s', async (_, name, file, keepOld, message) => {
   const { packages, folder } = setUp();
@@ -127,7 +128,7 @@ it('changes nothing when a package is changed by something else meanwhile', asyn
     onProgress: (p) => {
       if (p.stage === 'checking') folder.set('a.pck', other);
     },
-  })).rejects.toThrow('has changed since it was opened');
+  })).rejects.toThrow('is not the one that was read');
   expect([...folder.keys()].sort()).toEqual(['a.pck', 'a.pck.txt', 'b.pck']);
   expect(folder.get('a.pck')).toBe(other);
 });

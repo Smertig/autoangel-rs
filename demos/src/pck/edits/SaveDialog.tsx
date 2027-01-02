@@ -5,9 +5,9 @@ import { getHandles } from '../history/idb';
 import { fileFingerprint } from '../history/types';
 import { countLabel } from '@shared/edits/EditToggle';
 import { NEW_SUFFIX, OLD_SUFFIX } from './replace';
-import type { PackageToSave } from './save';
+import { packageSize, type PackageToSave } from './save';
 import type { SaveTarget } from './save-worker';
-import { KeptFilesOptions, SavingWindow, useSaving, type KeptFiles } from './saving';
+import { KeptFilesOptions, SavingWindow, UndeletedFiles, useSaving, type KeptFiles } from './saving';
 import styles from './edits.module.css';
 
 interface SaveDialogProps {
@@ -100,9 +100,7 @@ export function SaveDialog({ cdn, packages, downloadUndo, onReplaced, onClose }:
     </label>
   );
 
-  const sizeOf = ({ pckFile, pkxFiles }: PackageToSave) =>
-    [pckFile, ...pkxFiles].reduce((n, f) => n + f.size, 0);
-  const totalSize = packages.reduce((n, p) => n + sizeOf(p), 0);
+  const totalSize = packages.reduce((n, p) => n + packageSize(p), 0);
   const changes = countLabel(packages.reduce((n, p) => n + p.changes.length, 0));
 
   switch (state.phase) {
@@ -130,7 +128,7 @@ export function SaveDialog({ cdn, packages, downloadUndo, onReplaced, onClose }:
               <li key={pkg.pckFile.name}>
                 <span>{[pkg.pckFile, ...pkg.pkxFiles].map((f) => f.name).join(' + ')}</span>
                 <span>{countLabel(pkg.changes.length)}</span>
-                <span>{formatSize(sizeOf(pkg))}</span>
+                <span>{formatSize(packageSize(pkg))}</span>
               </li>
             ))}
           </ul>
@@ -177,9 +175,7 @@ export function SaveDialog({ cdn, packages, downloadUndo, onReplaced, onClose }:
           <div className={styles.savedText}>
             {files.join(', ')} in <b>{savedTo}</b>. They open and have {changes}, as expected.
           </div>
-          {state.undeleted.length > 0 && (
-            <div className={styles.saveError}>Could not delete the old files, do it yourself: {state.undeleted.join(', ')}.</div>
-          )}
+          <UndeletedFiles names={state.undeleted} />
           {!replace && (
             <div className={styles.saveHint}>
               To use them in the game, close it and copy {files.length === 1 ? 'the file' : `all ${files.length} files`} to the client.

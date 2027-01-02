@@ -78,6 +78,12 @@ export function partNames(pckName: string, count: number): string[] {
     i === 0 ? pckName : `${stem}.pkx${i === 1 ? '' : i - 1}`);
 }
 
+export const packageConfig = (wasm: AutoangelModule, keys: KeyConfig | null) =>
+  keys ? wasm.PackageConfig.withKeys(keys.key1, keys.key2, keys.guard1, keys.guard2) : undefined;
+
+export const packageSize = ({ pckFile, pkxFiles }: PackageToSave): number =>
+  [pckFile, ...pkxFiles].reduce((n, f) => n + f.size, 0);
+
 /** Write an edited copy of a package and check it. Returns names of its files without `suffix`. */
 export async function savePackage(
   wasm: AutoangelModule,
@@ -91,8 +97,7 @@ export async function savePackage(
 ): Promise<string[]> {
   signal.throwIfAborted();
   // The library takes ownership of a config, so each call needs its own.
-  const config = () =>
-    keys ? wasm.PackageConfig.withKeys(keys.key1, keys.key2, keys.guard1, keys.guard2) : undefined;
+  const config = () => packageConfig(wasm, keys);
   const open = (pck: File, pkx: File[]): Promise<PckPackage> =>
     wasm.PckPackage.openFile(pck, { pkxFiles: pkx, config: config() });
 
@@ -174,7 +179,7 @@ export async function savePackage(
 function sourceError(e: unknown): unknown {
   // A file that was opened cannot be read after it has changed on the disk.
   return /NotReadableError|NotFoundError/.test(String(e))
-    ? new Error('The open packages were changed on the disk. Open them again.')
+    ? new Error('The packages were changed on the disk. Open them again.')
     : e;
 }
 

@@ -110,3 +110,14 @@ export function PatchFiles<Step>({ choice: { groups, accepted, setAccepted }, im
     </div>
   );
 }
+
+/** The description of a patch, folded to its first line. */
+export function PatchDescription({ text }: { text: string | undefined }) {
+  if (!text) return null;
+  return (
+    <details className={styles.patchDescription}>
+      <summary>{text.split('\n')[0]}</summary>
+      <pre>{text}</pre>
+    </details>
+  );
+}

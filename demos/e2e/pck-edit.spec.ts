@@ -525,7 +525,7 @@ test('nothing is left of packages that could not be saved', async ({ page }) => 
   await page.getByRole('button', { name: /Save packages/ }).click();
   await page.getByRole('button', { name: /Choose a folder/ }).click();
   const window = page.getByTestId('save-packages');
-  await expect(window).toContainText('The open packages were changed on the disk.');
+  await expect(window).toContainText('The packages were changed on the disk.');
   expect(await savedFiles(page)).toEqual({});
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(steps(page)).toHaveCount(2);
@@ -563,4 +563,73 @@ test('looks of the actions and the history', async ({ page }) => {
   await page.mouse.move(0, 0);
   await expect(currentStep(page)).toContainText('Added');
   await expect(history).toHaveScreenshot('history-undone.png', SHOT);
+});
+
+test('a patch is applied to the game folder, in packages and outside of them', async ({ page }) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pck-client-'));
+  const git = (...args: string[]) => execFileSync('git', ['-C', dir, ...args]);
+  const write = (name: string, data: Buffer | string) => {
+    mkdirSync(path.join(dir, path.dirname(name)), { recursive: true });
+    writeFileSync(path.join(dir, name), data);
+  };
+  await openPackages(page, [CONFIGS]);
+  const text = await readFile(page, TEXT);
+  await page.reload();
+  git('init', '-q');
+  write(TEXT, text);
+  write('maps/a33/a33.ecwld', Buffer.from('\0world'));
+  git('add', '.');
+  write(TEXT, 'changed');
+  write('maps/a33/a33.ecwld', Buffer.from('\0changed world'));
+  write('maps/a33/new.txt', 'added');
+  git('add', '-N', '.');
+  const patch = path.join(mkdtempSync(path.join(tmpdir(), 'pck-client-')), 'house.patch');
+  writeFileSync(patch, git('diff', '--binary', '--full-index'));
+
+  await page.evaluate(async (pck) => {
+    const root = await navigator.storage.getDirectory();
+    const put = async (folder: FileSystemDirectoryHandle, name: string, data: Uint8Array<ArrayBuffer>) => {
+      const writable = await (await folder.getFileHandle(name, { create: true })).createWritable();
+      await writable.write(data);
+      await writable.close();
+    };
+    await put(root, 'configs.pck', Uint8Array.from(atob(pck), (c) => c.charCodeAt(0)));
+    const maps = await root.getDirectoryHandle('maps', { create: true });
+    await put(await maps.getDirectoryHandle('a33', { create: true }), 'a33.ecwld', new TextEncoder().encode('\0world'));
+  }, readFileSync(CONFIGS).toString('base64'));
+  await useTestFolder(page);
+  const mapFiles = () => page.evaluate(async () => {
+    const maps = await (await navigator.storage.getDirectory()).getDirectoryHandle('maps');
+    const folder = await maps.getDirectoryHandle('a33');
+    const out: Record<string, string> = {};
+    for await (const name of folder.keys()) out[name] = await (await (await folder.getFileHandle(name)).getFile()).text();
+    return out;
+  });
+
+  const window = page.getByTestId('client-patch');
+  const applyPatch = async (file: string) => {
+    await page.getByRole('button', { name: 'Apply it to the game folder' }).click();
+    await page.getByTestId('client-patch-input').setInputFiles(file);
+    await window.getByRole('button', { name: /Choose a folder/ }).click();
+    await expect(window.getByRole('list', { name: 'Ready' }).locator('li')).toHaveCount(3);
+    const download = page.waitForEvent('download');
+    await window.getByRole('button', { name: 'Apply to 3 files' }).click();
+    const undo = await (await download).path();
+    await expect(window).toContainText('The patch is applied');
+    await window.getByRole('button', { name: 'Done' }).click();
+    return undo;
+  };
+  const undo = await applyPatch(patch);
+  expect(await mapFiles()).toEqual({ 'a33.ecwld': '\0changed world', 'new.txt': 'added' });
+
+  // The downloaded patch restores the files.
+  await applyPatch(undo);
+  expect(await mapFiles()).toEqual({ 'a33.ecwld': '\0world' });
+  await page.evaluate(() => {
+    window.showOpenFilePicker = async () =>
+      [await (await navigator.storage.getDirectory()).getFileHandle('configs.pck')];
+  });
+  await page.getByTestId('empty-drop-panel').click();
+  await expect(page.locator('footer')).toContainText('1 package');
+  expect(await readFile(page, TEXT)).toEqual(text);
 });

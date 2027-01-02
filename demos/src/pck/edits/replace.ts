@@ -1,12 +1,17 @@
 import type { AutoangelModule } from '../../types/autoangel';
+import { isMissing } from './folders';
 import { assertUniqueNames, errorText, savePackage, type PackageToSave, type SaveOptions } from './save';
 
 /** Ends of the names that new files have until they are checked, and old ones until they are deleted. */
 export const NEW_SUFFIX = '.autoangel-new';
 export const OLD_SUFFIX = '.autoangel-old';
 
+/** Whether a file with this name is one of those written or renamed by `replaceFiles`. */
+export const isTemporary = (name: string) =>
+  [NEW_SUFFIX, OLD_SUFFIX].some((suffix) => name.toLowerCase().endsWith(suffix));
+
 export interface Replaced {
-  /** Names of the files of each package. */
+  /** Names of the files of each package, then of the others. */
   files: string[][];
   /** Old files that could not be deleted. */
   undeleted: string[];
@@ -43,12 +48,12 @@ export interface RenameJournal {
 async function assertSameFiles({ folder, old }: Replacement) {
   for (const open of old) {
     const file = await folder.getFileHandle(open.name).then((h) => h.getFile(), (e) => {
-      if (e instanceof DOMException && e.name === 'NotFoundError') return null;
+      if (isMissing(e)) return null;
       throw e;
     });
-    if (!file) throw new Error(`There is no ${open.name} in the folder ${folder.name}. Choose the one it was opened from.`);
+    if (!file) throw new Error(`There is no ${open.name} in the folder ${folder.name}. It was moved, or this is another folder.`);
     if (file.size !== open.size || file.lastModified !== open.lastModified) {
-      throw new Error(`${open.name} in the folder ${folder.name} is not the open one, or has changed since it was opened.`);
+      throw new Error(`${open.name} in the folder ${folder.name} is not the one that was read: it has changed, or this is another folder.`);
     }
   }
 }
@@ -102,7 +107,7 @@ export async function replaceFiles(
     for (const name of await listFolder(replacement.folder)) {
       const fullName = replacement.path + name;
       // The only copy of a package may be among them.
-      if (name.endsWith(NEW_SUFFIX) || name.endsWith(OLD_SUFFIX)) {
+      if (isTemporary(name)) {
         throw new Error(`${fullName} is left from an earlier replacement. Delete it, but if the file without this ending is missing, rename it back.`);
       }
       if (keepOld && name.toLowerCase().endsWith('.bak') && isOld(replacement, name.slice(0, -'.bak'.length))) {
@@ -124,7 +129,7 @@ export async function replaceFiles(
       await assertSameFiles(replacement);
       const taken = (await listFolder(replacement.folder)).find((name) =>
         !isOld(replacement, name) && files[i].some((n) => n.toLowerCase() === name.toLowerCase()));
-      if (taken) throw new Error(`${replacement.path}${taken} is in the folder but is not open. Open it with its package.`);
+      if (taken) throw new Error(`${replacement.path}${taken} has appeared in the folder, or was not opened with its package.`);
     }
 
     onProgress({ stage: 'replacing', file: '' });
@@ -134,6 +139,13 @@ export async function replaceFiles(
       ...replacements.flatMap(({ folder, path }, i) =>
         files[i].map((name) => ({ folder, path, from: name + NEW_SUFFIX, to: name }))),
     ];
+    // E.g. a new `a.bak` and the old `a` that is kept as `a.bak`.
+    const targets = new Set<string>();
+    for (const { path, to } of renames) {
+      const target = (path + to).toLowerCase();
+      if (targets.has(target)) throw new Error(`Two files would be named ${path}${to}. Do not keep the old files.`);
+      targets.add(target);
+    }
     isJournalOpen = journal !== undefined;
     await journal?.begin(renames.map(({ path, from, to }) => ({ path, from, to })));
     for (const rename of renames) {

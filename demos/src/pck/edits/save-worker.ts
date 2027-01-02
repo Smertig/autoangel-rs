@@ -1,12 +1,15 @@
 /// <reference lib="webworker" />
 
 import type { AutoangelModule } from '../../types/autoangel';
-import { replacePackages } from './replace';
+import { replaceInClient, type DiskChange } from './clientFolder';
+import { replacePackages, type Replaced } from './replace';
 import { errorText, savePackages, type PackageToSave, type SaveOptions, type SaveProgress } from './save';
 
 export type SaveTarget =
   | { kind: 'new'; parent: FileSystemDirectoryHandle; /** Name of the new folder. */ name: string }
-  | { kind: 'replace'; folder: FileSystemDirectoryHandle; keepOld: boolean };
+  | { kind: 'replace'; folder: FileSystemDirectoryHandle; keepOld: boolean }
+  /** `packages` and other `files` in the folder of the game. */
+  | { kind: 'client'; folder: FileSystemDirectoryHandle; files: DiskChange[]; keepOld: boolean };
 
 export type SaveRequest =
   | {
@@ -24,6 +27,22 @@ export type SaveEvent =
   | { type: 'cancelled' }
   | { type: 'error'; message: string };
 
+async function save(
+  wasm: AutoangelModule,
+  packages: PackageToSave[],
+  target: SaveTarget,
+  options: SaveOptions,
+): Promise<Replaced> {
+  switch (target.kind) {
+    case 'new':
+      return { files: await savePackages(wasm, packages, target.parent, target.name, options), undeleted: [] };
+    case 'replace':
+      return replacePackages(wasm, packages, target.folder, target.keepOld, options);
+    case 'client':
+      return replaceInClient(wasm, packages, target.files, target.folder, target.keepOld, options);
+  }
+}
+
 const abort = new AbortController();
 const post = (event: SaveEvent) => self.postMessage(event);
 
@@ -40,10 +59,7 @@ self.onmessage = async ({ data }: MessageEvent<SaveRequest>) => {
       signal: abort.signal,
       onProgress: (progress) => post({ type: 'progress', ...progress }),
     };
-    const saved = target.kind === 'replace'
-      ? await replacePackages(wasm, packages, target.folder, target.keepOld, options)
-      : { files: await savePackages(wasm, packages, target.parent, target.name, options), undeleted: [] };
-    post({ type: 'saved', ...saved });
+    post({ type: 'saved', ...await save(wasm, packages, target, options) });
   } catch (e) {
     const isCancelled = abort.signal.aborted && e === abort.signal.reason;
     post(isCancelled ? { type: 'cancelled' } : { type: 'error', message: errorText(e) });
