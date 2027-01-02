@@ -4,6 +4,7 @@ import { createPatch, type PatchedFile } from '@shared/util/create-patch';
 import { basename, normalizePath } from '@shared/util/path';
 import type { AutoangelModule } from '../../types/autoangel';
 import { fetchMapFile } from '../client-files';
+import { bmdTransform } from '../game-space';
 import { buildingPath } from '../location';
 import type { BuildingInfo } from '../worker-protocol';
 import { buildingChanges, countModelChanges, currentModels, modelsToWrite, type MapHistory } from './types';
@@ -59,11 +60,12 @@ export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history:
   }
   const edits = await Promise.all([...changed].map(async ([id, building]): Promise<BuildingEdit> => {
     if (!building) return { type: 'delete', export_id: id };
-    const { file, pos, dir, up, reflect, refract } = building;
+    const { file, reflect, refract } = building;
+    const transform = bmdTransform(building);
     const bmd = await readModel(file);
-    if (id < 0) return { type: 'add', path: newPath(file), bmd, pos, orientation: { dir, up }, reflect, refract };
+    if (id < 0) return { type: 'add', path: newPath(file), bmd, ...transform, reflect, refract };
     const new_path = owners.get(normalizePath(file))! > 1 ? newPath(file) : undefined;
-    return { type: 'move', export_id: id, bmd, pos, orientation: { dir, up }, new_path };
+    return { type: 'move', export_id: id, bmd, ...transform, new_path };
   }));
   // Maps of some versions can only have their models changed.
   const edited = edits.length > 0 ? wasm.editBuildings(world, ecbsd, edits) : { ecwld: world, ecbsd, bmds: [] };

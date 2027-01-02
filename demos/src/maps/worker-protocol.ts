@@ -9,6 +9,8 @@ export interface BuildingPose {
   pos: Vec3;
   dir: Vec3;
   up: Vec3;
+  /** How many times larger than in its `.bmd`, which may scale it too; 1 if absent. */
+  size?: number;
 }
 
 /** A building that was added or changed in the editor. */
@@ -170,7 +172,7 @@ export interface MergedBuildings {
   parts: MergedPart[];
   /**
    * Bounds of each building, and how it stands. `middle` is that of the model itself before it is
-   * placed, so that it stays at the same point of the building however it is turned.
+   * resized and placed, so that it stays at the same point of the building however it is turned.
    */
   boxes: Array<{ id: number; min: Vec3; max: Vec3; pose: BuildingPose; middle: Vec3 }>;
   errors: string[];

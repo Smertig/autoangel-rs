@@ -29,7 +29,14 @@ function setup(name: string, { check = async () => {}, canDrag = true }: {
     pick: () => 7,
     pickModel: () => null,
     grabGizmo: (): GizmoDrag | null => null,
-    middleAt: (_: number, { pos: [x, y, z], dir }: EditedBuilding): Vec3 => [x + MIDDLE * dir[2], y, -(z - MIDDLE * dir[0])],
+    middleAt: (_: number, { pos: [x, y, z], dir, size = 1 }: EditedBuilding): Vec3 =>
+      [x + MIDDLE * size * dir[2], y, -(z - MIDDLE * size * dir[0])],
+    /** Its bottom is a meter below its origin. */
+    boundsAt: (id: number, building: EditedBuilding) => {
+      const middle = world.middleAt(id, building);
+      const { size = 1 } = building;
+      return { min: middle.map((v) => v - size) as Vec3, max: middle.map((v) => v + size) as Vec3 };
+    },
     groundAtPage: (x: number, z: number) => ({ point: [x, 0, z], isGround: true }),
     groundUnder: ([x, , z]: Vec3) => ({ point: [x, 0, z], isGround: true }),
     groundHeight: async () => 0,
@@ -180,6 +187,36 @@ it('shows the degrees as they were entered, also past a right angle', async () =
   enter(fields[2], '-20');
   await waitFor(() => expect(titles()).toHaveLength(2));
   expect(shown()).toEqual([100, 0, -20]);
+});
+
+it('resizes a building that stays on the ground', async () => {
+  const { open, preview, titles, buildings } = setup('size');
+  await open();
+  const size = screen.getByLabelText<HTMLInputElement>('Size, %');
+  expect(size.value).toBe('100');
+  const enter = (value: string) => {
+    fireEvent.input(size, { target: { value } });
+    act(() => { size.dispatchEvent(new Event('change', { bubbles: true })); });
+  };
+  fireEvent.input(size, { target: { value: '300' } });
+  // The middle stays 10 meters to the east, and the bottom 2 meters above zero.
+  expect(preview()).toEqual([-20, 5, 0]);
+  enter('200');
+  await waitFor(() => expect(titles()).toEqual(['Resized gate.bmd']));
+  expect(buildings()[0]).toMatchObject({ pos: [-10, 4, 0], size: 2 });
+
+  enter('100');
+  await waitFor(() => expect(titles()).toHaveLength(2));
+  expect(buildings()[0]).toMatchObject({ pos: [0, 3, 0], size: 1 });
+  fireEvent.input(size, { target: { value: '0' } });
+  expect(size.value).toBe('0');
+  enter('66.67');
+  await waitFor(() => expect(titles()).toHaveLength(3));
+  expect(buildings()[0]!.size).toBeCloseTo(0.6667, 6);
+  expect(size.value).toBe('66.67');
+  enter('0');
+  await waitFor(() => expect(titles()).toHaveLength(4));
+  expect(buildings()[0]!.size).toBe(0.01);
 });
 
 it('deletes a building', async () => {

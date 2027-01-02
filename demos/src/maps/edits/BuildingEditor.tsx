@@ -1,5 +1,5 @@
 import type { BmdModel } from 'autoangel';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { addStep } from '@shared/edits/history';
 import shared from '@shared/edits/edits.module.css';
 import { basename } from '@shared/util/path';
@@ -8,13 +8,18 @@ import { buildingPath, flipZ } from '../location';
 import type { MapWorld } from '../map-world';
 import type { BuildingInfo, EditedBuilding, Vec3 } from '../worker-protocol';
 import { describeBuilding } from './agentBuildings';
+import fields from './edits.module.css';
 import { gizmoDragged } from './gizmoDrag';
+import { NumberInput } from './NumberInput';
 import { onGround, SurfaceDrag } from './placing';
 import { PoseFields } from './PoseFields';
-import { buildingChanges, type MapHistory } from './types';
+import { buildingChanges, footOf, resize, type MapHistory } from './types';
 import type { MapEditsApi } from './useMapEdits';
 import { usePreview } from './usePreview';
 import { useSurfaceDrag } from './useSurfaceDrag';
+
+/** Smaller buildings would be hard to find and select again. */
+const MIN_PERCENT = 1;
 
 interface BuildingEditorProps {
   world: MapWorld;
@@ -42,6 +47,7 @@ export function BuildingEditor({
   world, map, building, original, edits, readModel, check, containerRef, clickDistance, canDrag, onClose, onError,
 }: BuildingEditorProps) {
   const { id } = building;
+  const sizeId = useId();
   const name = basename(buildingPath(map, building));
   const { preview, show, startSaving } = usePreview<EditedBuilding>();
   /** `original` with what only its model tells. */
@@ -97,6 +103,9 @@ export function BuildingEditor({
     const at = world.middleAt(id, building);
     return at ? flipZ(at) : building.pos;
   };
+  /** It is resized from there, so that it stays on the ground. */
+  const foot = (building: EditedBuilding): Vec3 => footOf(world.boundsAt(id, building)) ?? building.pos;
+  const scale = (building: EditedBuilding, percent: number) => resize(building, percent / 100, foot(building));
 
   useSurfaceDrag({ world, containerRef, clickDistance, onError }, (e) => {
     if (!shown || !canDrag()) return null;
@@ -137,7 +146,22 @@ export function BuildingEditor({
       building={shown ? { ...building, pos: flipZ(shown.pos) } : building}
       onFrame={() => world.frame(id)}
       onClose={onClose}
-      fields={shown && <PoseFields name={name} item={shown} center={middle} onPreview={show} onChange={change} />}
+      fields={shown && (
+        <>
+          <PoseFields name={name} item={shown} center={middle} onPreview={show} onChange={change} />
+          <dt><label htmlFor={sizeId}>Size, %</label></dt>
+          <dd className={fields.field}>
+            <NumberInput
+              id={sizeId}
+              step={1}
+              value={Number(((shown.size ?? 1) * 100).toFixed(4))}
+              // The beginning of a number may be too small.
+              onPreview={(percent) => { if (percent >= MIN_PERCENT) show(scale(shown, percent)); }}
+              onChange={(percent) => change(`Resized ${name}`, (before) => scale(before, Math.max(MIN_PERCENT, percent)))}
+            />
+          </dd>
+        </>
+      )}
       hint={shown && 'Drag the building over the map, or use its arrows and rings.'}
       actions={<button className={`${shared.button} ${shared.danger}`} onClick={remove}>Delete</button>}
     />

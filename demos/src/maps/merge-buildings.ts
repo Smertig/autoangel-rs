@@ -21,7 +21,7 @@ function basis(model: BmdModel): [Vec3, Vec3, Vec3] {
   return [right, up, dir];
 }
 
-/** The middle of the bounds of a model, with its scale but before it is turned and moved. */
+/** The middle of the bounds of a model, with the scale in its file but before it is resized, turned and moved. */
 function middleOf({ meshes, scale }: BmdModel): Vec3 {
   const [min, max] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   for (const { positions, indices } of meshes) {
@@ -41,14 +41,15 @@ export function mergeBuildings(
   models: BuildingModel[],
   parse: (data: Uint8Array) => BmdModel,
 ): MergedBuildings {
-  const byTexture = new Map<string, Array<{ id: number; model: BmdModel; mesh: Mesh }>>();
+  const byTexture = new Map<string, Array<{ id: number; model: BmdModel; size: number; mesh: Mesh }>>();
   const errors: string[] = [];
   const boxes = new Map<number, MergedBuildings['boxes'][number]>();
 
   for (const { id, data, pose } of models) {
     let model: BmdModel;
+    const size = pose?.size ?? 1;
     try {
-      model = { ...parse(data), ...pose };
+      model = { ...parse(data), ...(pose && { pos: pose.pos, dir: pose.dir, up: pose.up }) };
     } catch (e) {
       errors.push(`#${id}: ${e instanceof Error ? e.message : e}`);
       continue;
@@ -58,12 +59,12 @@ export function mergeBuildings(
       if (mesh.indices.length === 0) continue;
       const texture = normalizePath(mesh.texture_map);
       const same = byTexture.get(texture);
-      if (same) same.push({ id, model, mesh });
-      else byTexture.set(texture, [{ id, model, mesh }]);
+      if (same) same.push({ id, model, size, mesh });
+      else byTexture.set(texture, [{ id, model, size, mesh }]);
       if (!boxes.has(id)) {
         const { pos, dir, up } = model;
         boxes.set(id, {
-          id, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], pose: { pos, dir, up },
+          id, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], pose: { pos, dir, up, size: pose?.size },
           middle: middleOf(model),
         });
       }
@@ -86,9 +87,10 @@ export function mergeBuildings(
 
     let vertex = 0;
     let index = 0;
-    for (const { id, model, mesh } of meshes) {
+    for (const { id, model, size, mesh } of meshes) {
       const [right, up, dir] = basis(model);
-      const { scale, pos } = model;
+      const { pos } = model;
+      const scale = model.scale.map((v) => v * size);
       const box = boxes.get(id)!;
       owners.push({ firstTriangle: index / 3, id });
 

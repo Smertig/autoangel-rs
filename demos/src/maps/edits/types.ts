@@ -170,3 +170,16 @@ export function turnTo<T extends BuildingPose>(item: T, degrees: number): T {
 export function turnTitle(axis: Axis, name: string): string {
   return `${axis === 'y' ? 'Turned' : 'Tilted'} ${name}`;
 }
+
+/** The middle of the bottom of a building by its bounds in scene space; in the game's coordinates. */
+export function footOf(bounds: { min: Vec3; max: Vec3 } | null): Vec3 | null {
+  if (!bounds) return null;
+  const { min, max } = bounds;
+  return flipZ([(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2]);
+}
+
+/** Make a building `size` times as large as in its file, leaving the point `foot` of it in place. */
+export function resize<T extends BuildingPose>(building: T, size: number, foot: Vec3): T {
+  const by = size / (building.size ?? 1);
+  return { ...building, size, pos: building.pos.map((v, i) => foot[i] + (v - foot[i]) * by) as Vec3 };
+}

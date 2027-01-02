@@ -5,8 +5,9 @@ import { EMPTY_PACKAGE_VIEW } from '@shared/package';
 import { normalizePath } from '@shared/util/path';
 import building from '../../../../../test_data/models/bmd/v4_litmodel_268.bmd?url&inline';
 import type { AutoangelModule } from '../../../types/autoangel';
-import { planBuildingChanges, type AgentBuildingChange } from '../agentBuildings';
-import { countChanges, createModel, currentBuildings, NO_HISTORY, type MapHistory } from '../types';
+import type { EditedBuilding } from '../../worker-protocol';
+import { measure, planBuildingChanges, type AgentBuildingChange } from '../agentBuildings';
+import { countChanges, createModel, currentBuildings, footOf, NO_HISTORY, type MapHistory } from '../types';
 import { editFiles, writeEdits, type MapToWrite } from '../write';
 
 const wasm = autoangel as unknown as AutoangelModule;
@@ -94,6 +95,7 @@ describe('buildings', () => {
     [{ action: 'change', id: 9 }, 'no building 9'],
     [{ action: 'change', id: 1, x: 500 }, 'outside of the map'],
     [{ action: 'change', id: 1, turn: NaN }, 'turn is not a valid number'],
+    [{ action: 'change', id: 1, size: 0 }, 'size has to be greater than 0'],
   ] satisfies [AgentBuildingChange, string][])('rejects %j', async (request, message) => {
     await expect(plan(NO_HISTORY, request)).rejects.toThrow(message);
   });
@@ -132,6 +134,42 @@ describe('buildings', () => {
       expect(model.pos).toEqual(pos);
       expect(model.dir[0]).toBeCloseTo(pos[0] === 30 ? 1 : 0);
     }
+  });
+
+  it('grow where they stand, also in the patch', async () => {
+    const history = await plan(
+      NO_HISTORY, { action: 'change', id: 3, size: 2 }, { action: 'add', path: PATHS[2], x: 7, z: 5, size: 3 },
+    );
+    const { scale } = autoangel.parseBmd(BUILDING);
+    const edited = currentBuildings(map.buildings, history).flatMap(({ edited }) => edited ?? []);
+    const foot = (pose: EditedBuilding) => footOf(measure(autoangel.parseBmd(BUILDING), pose))!;
+    foot(edited[0]).forEach((v, i) => expect(v).toBeCloseTo(foot({ ...edited[0], size: 1, pos: [40, 60, 0] })[i], 3));
+    expect(foot(edited[1])[1]).toBeCloseTo(7, 3);
+
+    const patch = autoangel.Patch.parse(await bytes(await writeEdits(wasm, map, history)));
+    const sizes = ['litmodels/hill/tower.bmd', 'litmodels/hill/hut_1.bmd'].map((path) =>
+      autoangel.parseBmd(patch.apply(path, path.includes('tower') ? BUILDING : undefined)!).scale[0] / scale[0]);
+    expect(sizes).toEqual([expect.closeTo(2), expect.closeTo(3)]);
+  });
+
+  it('keep their size when copied, and move though their origin is far away', async () => {
+    const readModel = async () => {
+      const model = autoangel.parseBmd(BUILDING);
+      for (const mesh of model.meshes) mesh.positions = mesh.positions.map(([x, y, z]) => [x + 100, y, z]);
+      return model;
+    };
+    const buildings = await planBuildingChanges([
+      // To stay in place, its origin would leave the map.
+      { action: 'change', id: 1, x: 10, turn: 90, size: 4 },
+      { action: 'add', path: PATHS[0], x: 20, z: 5 },
+    ], NO_HISTORY, {
+      map: 'hill', original: map.buildings.filter(({ id }) => id === 1), files: PATHS, readModel,
+      getGroundHeight: async (x) => (Math.abs(x) <= 128 ? x : null),
+    });
+    expect(buildings.map(({ building }) => building)).toMatchObject([
+      { pos: [10, expect.closeTo(70, 3), expect.closeTo(0)], size: 4, dir: [expect.closeTo(1), 0, expect.closeTo(0)] },
+      { pos: [20, expect.closeTo(80, 3), 5], size: 4 },
+    ]);
   });
 
   it('are not touched by a patch with a model', async () => {
