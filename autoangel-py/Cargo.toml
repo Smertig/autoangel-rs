@@ -1,6 +1,6 @@
 [package]
 name = "autoangel-py"
-version = "0.15.20"
+version = "0.15.21"
 authors = ["Smertig <akaraevz@mail.ru>"]
 edition = "2024"
 
