@@ -41,6 +41,8 @@ interface MapEditorProps {
   ofHost: boolean;
   /** Opens a window that applies a patch to the game folder; absent if this page cannot. */
   onApplyPatch?: (patch: File) => Promise<void>;
+  /** Adds a model of another program. */
+  onImport: (files: File[]) => Promise<void>;
   /** Names of the actions of an `.ecm` file. */
   readActions: (path: string) => Promise<string[]>;
   containerRef: RefObject<HTMLElement | null>;
@@ -54,7 +56,7 @@ interface MapEditorProps {
 
 /** Shows the map with its edits, and the tools to change it, while it is mounted. */
 export function MapEditor({
-  world, original, name, write, edits, modelFiles, ofHost, onApplyPatch, readActions, containerRef, selectedId, onSelect, onError,
+  world, original, name, write, edits, modelFiles, ofHost, onApplyPatch, onImport, readActions, containerRef, selectedId, onSelect, onError,
   clickDistance, ref,
 }: MapEditorProps) {
   const { history, add, goTo } = edits;
@@ -201,7 +203,23 @@ export function MapEditor({
     <>
       <section className={`${mapStyles.panel} ${styles.editor}`} data-testid="map-editor">
         {placing === null ? (
-          <ModelPicker paths={modelFiles} onPick={setPlacing} />
+          <>
+            <ModelPicker paths={modelFiles} onPick={setPlacing} />
+            <label className={styles.import}>
+              Import .fbx or .obj{'\u2026'}
+              <input
+                type="file"
+                multiple
+                data-testid="import-model"
+                onChange={(e) => {
+                  const files = [...e.target.files!];
+                  // The same file may be chosen again after it has changed.
+                  e.target.value = '';
+                  if (files.length > 0) void onImport(files);
+                }}
+              />
+            </label>
+          </>
         ) : (
           <div className={styles.placing}>
             <span>Click the map to place <b>{basename(placing)}</b></span>

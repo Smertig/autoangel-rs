@@ -1012,6 +1012,38 @@ test('applies the edits to the game folder, and the map opens with them', async 
   await expect(card.getByLabel('Rotation Y')).toHaveValue('90');
 });
 
+test('a model dropped on the map becomes a building, and the patch has its files', async ({ page }) => {
+  await page.goto(gotoPath('/maps/') + '#map=hill&eye=20,75,40&target=20,57,20');
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  await page.evaluate(async () => {
+    const canvas = new OffscreenCanvas(3, 5);
+    canvas.getContext('2d')!.fillRect(0, 0, 3, 5);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([
+      'mtllib tent.mtl\nv -1 0 -1\nv 1 0 -1\nv 0 2 1\nvt 0 0\nvt 1 0\nvt 0 1\nusemtl cloth\nf 1/1 2/2 3/3\n',
+    ], 'tent.obj'));
+    transfer.items.add(new File(['newmtl cloth\nmap_Kd C:\\\\art\\\\cloth.png\n'], 'tent.mtl'));
+    transfer.items.add(new File([await canvas.convertToBlob()], 'cloth.png', { type: 'image/png' }));
+    const target = document.querySelector('[data-testid="map-canvas"]')!;
+    const { x, y, width, height } = target.getBoundingClientRect();
+    const at = { dataTransfer: transfer, clientX: x + width / 2, clientY: y + height / 2, bubbles: true, cancelable: true };
+    target.dispatchEvent(new DragEvent('dragover', at));
+    target.dispatchEvent(new DragEvent('drop', at));
+  });
+  const card = page.getByTestId('map-selection');
+  await expect(card).toContainText('tent.bmd', { timeout: 15000 });
+  await card.getByLabel('Size, %').fill('300');
+  await card.getByLabel('Size, %').press('Enter');
+  await expect(page.getByTestId('map-editor')).toContainText('Resized tent.bmd', { timeout: 20000 });
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download hill.patch' }).click();
+  const patch = readFileSync(await (await download).path(), 'latin1');
+  expect([...patch.matchAll(/^diff --git a\/(\S+)/gm)].map(([, path]) => path.replace(/[0-9a-f]{12}/, 'HASH')).sort()).toEqual([
+    'building/textures/import/HASH/cloth.dds', 'litmodels/hill/tent_1.bmd', 'maps/hill/hill.ecbsd', 'maps/hill/hill.ecwld',
+  ]);
+});
+
 test('agent adds and moves buildings, and the patch has them', async ({ page }) => {
   copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
   await page.route('**/webmcp-local-relay@*/**', (route) => route.fulfill({

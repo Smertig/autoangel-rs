@@ -42,6 +42,13 @@ export async function describeBuilding(
   return { file, pos: flipZ(info.pos), dir, up, reflect: info.reflect, refract: info.refract };
 }
 
+export function checkSize(size: number | undefined): void {
+  // The model stores 32-bit numbers.
+  if (size !== undefined && !(Math.fround(size) > 0 && Number.isFinite(Math.fround(size)))) {
+    throw new Error('size has to be greater than 0 and fit a 32-bit number.');
+  }
+}
+
 /** Turns requests of an agent into changes of one step. Fails if any of them is not possible. */
 export async function planBuildingChanges(
   requests: readonly AgentBuildingChange[], history: MapHistory,
@@ -93,10 +100,7 @@ export async function planBuildingChanges(
   const planned: BuildingChange[] = [];
   for (const request of requests) {
     checkNumbers(request);
-    // The model stores 32-bit numbers.
-    if (request.size !== undefined && !(Math.fround(request.size) > 0 && Number.isFinite(Math.fround(request.size)))) {
-      throw new Error('size has to be greater than 0 and fit a 32-bit number.');
-    }
+    checkSize(request.size);
     if (request.action === 'delete') {
       const { id } = findBuilding(request.id);
       buildings.delete(id);

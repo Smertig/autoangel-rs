@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-02-maps-import-model',
+    date: '2027-01-02',
+    scope: 'maps',
+    title: 'Edit models and buildings of maps',
+    body: 'Click Edit to add, delete, move, turn and tilt them by arrows and rings, or resize buildings, also on a map shared with you; drop an .fbx or .obj model with its textures to add it as a building; see what characters collide with, then apply the edits to the game folder or download a patch.',
+  },
+  {
     id: '2027-01-02-maps-reading-folder',
     date: '2027-01-02',
     scope: 'maps',
@@ -42,13 +49,6 @@ export const CHANGELOG: ChangelogEntry[] = [
     scope: 'pck-diff',
     title: 'Compare models in 3D',
     body: 'Models show with their textures and animations from each package.',
-  },
-  {
-    id: '2027-01-02-maps-agent-buildings',
-    date: '2027-01-02',
-    scope: 'maps',
-    title: 'Edit models and buildings of maps',
-    body: 'Click Edit to add, delete, move, turn and tilt them by arrows and rings, or resize buildings, also on a map shared with you, see what characters collide with, then apply the edits to the game folder or download a patch.',
   },
   {
     id: '2027-01-02-maps-selection-outline',
