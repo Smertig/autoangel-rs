@@ -50,7 +50,7 @@ describe('useMapEdits', () => {
       const slow = result.current.change(async (history) => {
         await new Promise((resolve) => setTimeout(resolve, 20));
         return addStep(history, { at: 0, ...step('agent')() });
-      });
+      }, true);
       await Promise.all([slow, result.current.add(step('user'))]);
     });
     expect(result.current.history.steps.map(({ title }) => title)).toEqual(['agent', 'user']);

@@ -22,6 +22,8 @@ export interface MapEditorHandle {
   click(clientX: number, clientY: number): boolean;
   /** Returns whether there was something to stop. */
   cancel(): boolean;
+  /** Whether the next click places a model. */
+  isPlacing(): boolean;
 }
 
 interface MapEditorProps {
@@ -119,6 +121,7 @@ export function MapEditor({
       setPlacing(null);
       return placing !== null;
     },
+    isPlacing: () => placing !== null,
   }));
 
   useSurfaceDrag({ world, containerRef, clickDistance, onError }, (e) => {

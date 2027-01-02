@@ -14,7 +14,7 @@ With several agents, the button shows the name of the one started first.
 
 ## Editing maps
 
-Click **Edit** on an open map to add animated models from `models.pck`, and to move, turn, raise and delete those that are already there or choose their animation. Buildings can be changed only by an agent yet, and trees not at all. The steps stay in the browser; **Download** gives the changed `.ecwld`, which replaces the one in the folder of the map. If buildings are changed, it gives a patch instead, as their models in `litmodels.pck` change too: run `git apply --include='maps/*' <map>.patch` in the `element` folder, then apply the same patch to `litmodels.pck` in the PCK viewer, which skips the files of the map.
+Click **Edit** on an open map to add animated models from `models.pck`, and to move, turn, raise and delete those that are already there or choose their animation. Buildings can be moved, turned, raised and deleted too, but only an agent can add them yet; trees cannot be changed. The steps stay in the browser; **Download** gives the changed `.ecwld`, which replaces the one in the folder of the map. If buildings are changed, it gives a patch instead, as their models in `litmodels.pck` change too: run `git apply --include='maps/*' <map>.patch` in the `element` folder, then apply the same patch to `litmodels.pck` in the PCK viewer, which skips the files of the map.
 
 ## GFX support in the PCK viewer
 

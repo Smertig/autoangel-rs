@@ -168,7 +168,8 @@ export interface MergedPart {
 
 export interface MergedBuildings {
   parts: MergedPart[];
-  boxes: Array<{ id: number; min: Vec3; max: Vec3 }>;
+  /** Bounds of each building, and how it stands. */
+  boxes: Array<{ id: number; min: Vec3; max: Vec3; pose: BuildingPose }>;
   errors: string[];
 }
 

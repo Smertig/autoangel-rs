@@ -30,6 +30,16 @@ export function measure(model: BmdModel, pose: EditedBuilding): { min: Vec3; max
   return mergeBuildings([{ id: 0, data: new Uint8Array(), pose }], () => model).boxes[0] ?? null;
 }
 
+/** A building as it is, with what only its model tells. */
+export async function describeBuilding(
+  map: string, info: BuildingInfo, readModel: PlanBuildingsOptions['readModel'],
+): Promise<EditedBuilding> {
+  if (info.edited) return info.edited;
+  const file = buildingPath(map, info);
+  const { dir, up } = await readModel(file);
+  return { file, pos: flipZ(info.pos), dir, up, reflect: info.reflect, refract: info.refract };
+}
+
 /** Turns requests of an agent into changes of one step. Fails if any of them is not possible. */
 export async function planBuildingChanges(
   requests: readonly AgentBuildingChange[], history: MapHistory,
@@ -46,13 +56,6 @@ export async function planBuildingChanges(
     return building;
   }
 
-  async function describe(info: BuildingInfo): Promise<EditedBuilding> {
-    if (info.edited) return info.edited;
-    const file = buildingPath(map, info);
-    const { dir, up } = await readModel(file);
-    return { file, pos: flipZ(info.pos), dir, up, reflect: info.reflect, refract: info.refract };
-  }
-
   async function add({ path, x, z, turn, y }: AgentBuildingChange): Promise<EditedBuilding> {
     if (path === undefined || x === undefined || z === undefined) throw new Error('"add" needs path, x and z.');
     const file = filesByPath.get(normalizePath(path));
@@ -61,7 +64,7 @@ export async function planBuildingChanges(
 
     const same = [...buildings.values()].find((info) => normalizePath(buildingPath(map, info)) === normalizePath(file));
     if (same) {
-      const building = await describe(same);
+      const building = await describeBuilding(map, same, readModel);
       return place({ ...building, pos: await movePos(building.pos, { x, y, z }, groundAt) });
     }
     const ground = await groundAt(x, z);
@@ -72,7 +75,7 @@ export async function planBuildingChanges(
   }
 
   async function change({ id, turn, ...place }: AgentBuildingChange): Promise<EditedBuilding> {
-    const building = await describe(findBuilding(id));
+    const building = await describeBuilding(map, findBuilding(id), readModel);
     const moved = { ...building, pos: await movePos(building.pos, place, groundAt) };
     return turn === undefined ? moved : turnTo(moved, turn);
   }

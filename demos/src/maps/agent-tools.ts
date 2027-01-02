@@ -391,7 +391,7 @@ function createEditTools(
       }
       signal.throwIfAborted();
       return next;
-    });
+    }, true);
     return edits;
   }
 
@@ -534,6 +534,6 @@ function createEditTools(
         return { buildings: result };
       },
     },
-    createUndoTool<MapStep>(mayEdit, async (make) => (await waitForEdits()).api.change(make)),
+    createUndoTool<MapStep>(mayEdit, async (make) => (await waitForEdits()).api.change(make, true)),
   ];
 }

@@ -520,6 +520,73 @@ test('agent adds and moves a model once allowed', async ({ page }) => {
   expect((await callTool(page, 'find_models')).models).toHaveLength(1);
 });
 
+test('drags, turns, raises and deletes a building, and the patch has it', async ({ page }) => {
+  await page.addInitScript((css) => addEventListener('DOMContentLoaded', () => {
+    document.head.append(Object.assign(document.createElement('style'), { textContent: css }));
+  }), FONT_CSS);
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
+  // From above the tower, to the south.
+  await page.goto(gotoPath('/maps/') + '#map=hill&eye=20,140,40&target=20,60,0');
+  await page.getByTestId('maps-folder').setInputFiles(folder);
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  const editor = page.getByTestId('map-editor');
+  const card = page.getByTestId('map-selection');
+  const steps = editor.getByRole('listitem');
+  const position = async () => (await card.locator('dd').nth(1).innerText()).split(',').map(parseFloat);
+  const { x: left, y: top, width, height } = (await page.getByTestId('map-canvas').boundingBox())!;
+  const [x, y] = [left + width / 2, top + height / 2];
+
+  await page.mouse.click(x, y);
+  await expect(card).toContainText('tower');
+  await expect(card.getByRole('button', { name: 'Delete' })).toBeHidden();
+  await page.getByRole('button', { name: /Edit/ }).click();
+  await expect(card.getByLabel('Turn')).toBeVisible();
+  await expect(card).toHaveScreenshot('building-card.png', SHOT);
+
+  const url = page.url();
+  const placed = await position();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 100, y + 20, { steps: 4 });
+  // It moves at once.
+  await expect.poll(async () => (await position())[0]).toBeLessThan(placed[0] - 5);
+  await page.mouse.up();
+  await expect(steps.first()).toContainText('Moved tower');
+  expect(page.url()).toBe(url);
+  const moved = await position();
+
+  // It is found where it is now, not where it was.
+  await page.keyboard.press('Escape');
+  await expect(card).toBeHidden();
+  await page.mouse.click(x, y);
+  await expect(card).toBeHidden();
+  await page.mouse.click(x + 100, y + 20);
+  await expect(card).toContainText('tower');
+  expect(await position()).toEqual(moved);
+
+  await card.getByLabel('Turn').fill('90');
+  await expect(steps.first()).toContainText('Turned tower');
+  await expect(card.getByText('°')).toHaveText('90°');
+  await card.getByLabel('Height').fill(String(moved[1] + 3));
+  await card.getByLabel('Height').press('Enter');
+  await expect(steps.first()).toContainText('Changed the height of tower');
+  await editor.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await position())[1]).toBeCloseTo(moved[1], 1);
+
+  const [file] = await Promise.all([
+    page.waitForEvent('download'), page.getByRole('button', { name: 'Download hill.patch' }).click(),
+  ]);
+  expect(readFileSync(await file.path(), 'latin1')).toContain('b/litmodels/hill/tower.bmd');
+
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await expect(card).toBeHidden();
+  await expect(steps.first()).toContainText('Deleted tower');
+  await expect(page.locator('footer')).not.toContainText('Loading');
+  await page.mouse.click(x + 100, y + 20);
+  // The other building was under it.
+  await expect(card).toContainText('gate');
+});
+
 test('agent adds and moves buildings, and the patch has them', async ({ page }) => {
   copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
   await page.route('**/webmcp-local-relay@*/**', (route) => route.fulfill({
@@ -556,9 +623,9 @@ test('agent adds and moves buildings, and the patch has them', async ({ page }) 
     expect(patch).toContain(`diff --git a/${changed} b/${changed}`);
   }
 
-  // The original map has them in their old places; in the fixture, the model is not where the map says.
+  // The original map has them in their old places.
   await page.getByRole('button', { name: 'Original', exact: true }).click();
   await expect(page.getByTestId('map-selection')).toBeHidden();
-  await expect.poll(async () => (await bounds(2))?.min[2] ?? NaN).toBeCloseTo(145.7, 0);
+  await expect.poll(async () => (await bounds(2))?.min[2] ?? NaN).toBeCloseTo(-9.5, 0);
   expect((await callTool(page, 'undo_change'))).toEqual({ undone: 'Build a hut' });
 });

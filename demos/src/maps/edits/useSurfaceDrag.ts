@@ -52,7 +52,7 @@ export function useSurfaceDrag(
       if (up.pointerId !== e.pointerId) return;
       listeners.abort();
       const stop = startSaving();
-      drop().catch((error) => onError(String(error))).finally(stop);
+      drop().catch((error) => onError(error instanceof Error ? error.message : String(error))).finally(stop);
     }, options);
     // Without `pointerup` before it, the browser has taken the pointer away.
     container.addEventListener('lostpointercapture', (lost) => {

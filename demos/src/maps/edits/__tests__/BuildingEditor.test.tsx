@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+import 'fake-indexeddb/auto';
+import type { BmdModel } from 'autoangel';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useMemo } from 'react';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+import type { MapWorld } from '../../map-world';
+import type { BuildingInfo, EditedBuilding, Vec3 } from '../../worker-protocol';
+import { BuildingEditor } from '../BuildingEditor';
+import { currentBuildings, heading, type MapHistory } from '../types';
+import { useMapEdits } from '../useMapEdits';
+
+/** In scene space, as buildings of maps are. */
+const gate: BuildingInfo = { id: 7, path: 'gate.bmd', pos: [0, 3, 0], reflect: true, refract: false };
+/** Its origin is 10 meters to the west of its middle. */
+const MIDDLE = 10;
+const original = [gate];
+
+beforeAll(() => { HTMLElement.prototype.setPointerCapture = () => {}; });
+afterEach(cleanup);
+
+/** A flat map, a pixel in a meter, where every click hits the gate. */
+function setup(name: string, { check = async () => {}, canDrag = true }: {
+  check?: (history: MapHistory) => Promise<void>; canDrag?: boolean;
+} = {}) {
+  const world = {
+    previewBuilding: vi.fn(),
+    pick: () => 7,
+    pickModel: () => null,
+    middleAt: (_: number, { pos: [x, y, z], dir }: EditedBuilding): Vec3 => [x + MIDDLE * dir[2], y, -(z - MIDDLE * dir[0])],
+    groundAtPage: (x: number, z: number) => ({ point: [x, 0, z], isGround: true }),
+    groundUnder: ([x, , z]: Vec3) => ({ point: [x, 0, z], isGround: true }),
+    groundHeight: async () => 0,
+    toPage: ([x, , z]: Vec3) => ({ x, y: z }),
+    camera: { interrupt: () => {} },
+  };
+  const file = new File(['x'], `${name}.ecwld`);
+  const canvas = { current: document.body.appendChild(document.createElement('div')) };
+  const errors: string[] = [];
+  let now: readonly BuildingInfo[] = [];
+  let history: MapHistory;
+  const readModel = async () => ({ dir: [0, 0, 1], up: [0, 1, 0] }) as unknown as BmdModel;
+  function Page() {
+    const edits = useMapEdits(file, (message) => { throw new Error(message); });
+    now = useMemo(() => currentBuildings(original, edits.history), [edits.history]);
+    history = edits.history;
+    return (
+      <>
+        <button aria-pressed={edits.editing} onClick={() => edits.setEditing(!edits.editing)}>{edits.ready ? 'Edit' : 'Wait'}</button>
+        {edits.editing && now.map((building) => (
+          <BuildingEditor
+            key={building.id} world={world as unknown as MapWorld} map="hill" building={building} original={gate}
+            edits={edits} readModel={readModel} check={check} containerRef={canvas} clickDistance={5}
+            canDrag={() => canDrag} onClose={() => {}} onError={(message) => errors.push(message)}
+          />
+        ))}
+      </>
+    );
+  }
+  render(<Page />);
+  return {
+    errors,
+    open: async () => {
+      fireEvent.click(await screen.findByText('Edit'));
+      await screen.findByLabelText('Turn');
+    },
+    pointer: (type: string, x: number, y: number) => act(() => {
+      canvas.current.dispatchEvent(Object.assign(
+        new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }), { pointerId: 1, isPrimary: true },
+      ));
+    }),
+    preview: () => (world.previewBuilding.mock.lastCall![1] as EditedBuilding | null)?.pos ?? null,
+    titles: () => history.steps.map((step) => step.title),
+    buildings: () => now.map((building) => building.edited),
+  };
+}
+
+it('shows a dragged building at once and saves it with its height above the ground', async () => {
+  const { open, pointer, preview, titles, buildings } = setup('drag');
+  await open();
+  pointer('pointerdown', 4, 0);
+  pointer('pointermove', 34, 20);
+  // The scene has Z negated.
+  expect(preview()).toEqual([30, 3, -20]);
+  expect(titles()).toEqual([]);
+  pointer('pointerup', 34, 20);
+  await waitFor(() => expect(titles()).toEqual(['Moved gate.bmd']));
+  expect(buildings()).toEqual([
+    { file: 'litmodels/hill/gate.bmd', pos: [30, 3, -20], dir: [0, 0, 1], up: [0, 1, 0], reflect: true, refract: false },
+  ]);
+  await waitFor(() => expect(preview()).toBeNull());
+});
+
+it('turns a building around its middle', async () => {
+  const { open, preview, titles, buildings } = setup('turn');
+  await open();
+  const turn = screen.getByLabelText<HTMLInputElement>('Turn');
+  for (const degrees of ['30', '60', '90']) fireEvent.input(turn, { target: { value: degrees } });
+  const expected = [expect.closeTo(MIDDLE), 3, expect.closeTo(MIDDLE)];
+  expect(preview()).toEqual(expected);
+  act(() => { turn.dispatchEvent(new Event('change', { bubbles: true })); });
+  await waitFor(() => expect(titles()).toEqual(['Turned gate.bmd']));
+  const [turned] = buildings();
+  expect([turned!.pos, heading(turned!)]).toEqual([expected, 90]);
+});
+
+it('deletes a building', async () => {
+  const { open, titles, buildings } = setup('delete');
+  await open();
+  fireEvent.click(screen.getByText('Delete'));
+  await waitFor(() => expect(titles()).toEqual(['Deleted gate.bmd']));
+  expect(buildings()).toEqual([]);
+});
+
+it('puts a building back if the map cannot be written with it', async () => {
+  const { open, pointer, preview, titles, errors } = setup('check', {
+    check: async () => { throw new Error('Unsupported version'); },
+  });
+  await open();
+  pointer('pointerdown', 4, 0);
+  pointer('pointermove', 34, 20);
+  pointer('pointerup', 34, 20);
+  await waitFor(() => expect(errors).toEqual(['Unsupported version']));
+  await waitFor(() => expect(preview()).toBeNull());
+  expect(titles()).toEqual([]);
+});
+
+it('does not return to editing when a change is saved after leaving it', async () => {
+  let finish = () => {};
+  const { open, titles } = setup('leave', { check: () => new Promise((resolve) => { finish = resolve; }) });
+  await open();
+  const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+  fireEvent.click(screen.getByText('Delete'));
+  await wait();
+  fireEvent.click(screen.getByText('Edit'));
+  finish();
+  await waitFor(() => expect(titles()).toEqual(['Deleted gate.bmd']));
+  expect(screen.getByRole('button', { name: 'Edit' }).getAttribute('aria-pressed')).toBe('false');
+});
+
+it('leaves the pointer to the placing of a model', async () => {
+  const { open, pointer, preview } = setup('placing', { canDrag: false });
+  await open();
+  pointer('pointerdown', 4, 0);
+  pointer('pointermove', 34, 20);
+  expect(preview()).toBeNull();
+});
