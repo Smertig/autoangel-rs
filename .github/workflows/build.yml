@@ -153,13 +153,33 @@ jobs:
         run: cd autoangel-wasm && npx tsx --test tests/test.ts
 
   build-demos:
-    # Runs in the default "pinned" mode: demos' `test:e2e` script uses
-    # `tsconfig.published.json` (types from `node_modules/autoangel`,
-    # the pinned published version) and playwright navigates without
-    # `?local`, so runtime loads the pinned release from CDN. To test
-    # local WASM changes, developers run `npm run test:e2e:local`
-    # locally after bumping the demos pin.
-    name: Demos Build & E2E Tests
+    name: Demos Build
+    needs: changes
+    if: needs.changes.outputs.demos == 'true' || needs.changes.outputs.ci == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: cd demos && npm ci
+
+      - name: Check types (pinned mode)
+        run: cd demos && npx tsc --noEmit -p tsconfig.published.json
+
+      - name: Build demos (production bundle)
+        if: ${{ !cancelled() }}
+        run: cd demos && npx vite build
+
+  test-demos:
+    # Runs in the default "pinned" mode: playwright navigates without
+    # `?local`, so runtime loads the pinned release from CDN. `build-demos`
+    # checks the types against the same version. To test local WASM changes,
+    # developers run `npm run test:e2e:local` locally.
+    name: Demos E2E Tests
     needs: changes
     if: needs.changes.outputs.demos == 'true' || needs.changes.outputs.ci == 'true'
     runs-on: ubuntu-24.04
@@ -188,11 +208,8 @@ jobs:
       - name: Install Playwright browsers
         run: cd demos && npx playwright install chromium
 
-      - name: Build demos (production bundle)
-        run: cd demos && npx vite build
-
       - name: Run E2E tests (pinned mode)
-        run: cd demos && npm run test:e2e
+        run: cd demos && npx playwright test
 
       - name: Upload test results
         if: failure()
