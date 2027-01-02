@@ -168,11 +168,11 @@ The script compares the merge base with `origin/master` to the working tree (`--
 
 User-visible changes surface inside each demo via the sparkle button in `NavBar`, backed by `demos/src/shared/changelog.ts`. The `CHANGELOG` array is hand-edited; first-time visitors get a silent localStorage init so they don't see a dot for historical entries.
 
-**When to add an entry.** Whenever a commit changes something a user opening the demo would *notice*: new feature, new supported file format, changed UX behavior, perceptible perf win, fix for a visibly wrong thing. Add the entry in the same commit as the change when convenient, otherwise as a follow-up. Don't add entries for changes that aren't user-visible (see "What to skip" below).
+**When to add an entry.** Whenever a commit changes something a user opening the demo would *notice*: new feature, new supported file format, changed UX behavior, perceptible perf win, fix for a visibly wrong thing. First look at the entries of the last few days: if one is on the same subject, rewrite it to cover the new change instead of adding another (see "Grouping"). Change the changelog in the same commit as the change when convenient, otherwise as a follow-up. Don't add entries for changes that aren't user-visible (see "What to skip" below).
 
 When adding a new entry:
 
-- **`id`** — stable slug, unique forever. Convention: `YYYY-MM-DD-short-slug`. Don't reuse or rewrite ids; they're the seen-marker keys.
+- **`id`** — stable slug, unique forever. Convention: `YYYY-MM-DD-short-slug`. They're the seen-marker keys: a rewritten entry keeps its id, and when several are merged, the result keeps the id of the newest one in its scope.
 - **`scope`** — one of `'elements' | 'pck' | 'pck-diff' | 'maps' | 'shared'`. Use a demo's scope when the change only affects that demo. Use `'shared'` only when the change touches more than one demo (NavBar, theme, FOUC fix, cross-cutting perf). Model viewer / GFX runtime / particle simulation live inside the pck demo → scope `'pck'`.
 - **`title`** — sentence case, no terminal period, ≤60 chars. Pick **one** of these grammatical shapes per entry and don't mix:
   - **Noun phrase** announcing the feature: *"Persistent PCK session history"*, *"3D particle simulation"*.
@@ -182,7 +182,7 @@ When adding a new entry:
 
 **Voice & tone:** terse, factual, no marketing words ("amazing", "blazing", "now powerful"). Plain English over abstractions: prefer concrete verbs like "render", "open", "remember" over abstractions like "polish", "overhaul", "first-class", "native". Numbers beat adjectives. Domain jargon (ECM, GFX, PCK, decal, ski, smd) is fine — the audience is technical.
 
-**Grouping:** bundle same-day related work into one entry. *"Animation list polish"* covering resize + filter + slider + scrubber beats four fragmented bullets. Split only when the work hits genuinely different surfaces.
+**Grouping:** users should see a few meaningful entries, not one per pull request. Keep one entry per subject, such as editing maps or AI agents, and rewrite it as the work goes on for several days; update its `date` too. Small fixes of a demo share one entry. *"Animation list polish"* covering resize + filter + slider + scrubber beats four fragmented bullets. It is fine that someone who has read the old text sees it changed, or sees old entries marked as new.
 
 **What to skip:** refactors, dependency bumps, test infra, CI, doc-only changes, single-line cosmetic fixes, internal helper extractions. The changelog is for users, not commit-log archaeology.
 
