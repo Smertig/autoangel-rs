@@ -3,21 +3,24 @@ import type { PackageView } from '@shared/package';
 import { createPatch, type PatchedFile } from '@shared/util/create-patch';
 import { basename, normalizePath } from '@shared/util/path';
 import type { AutoangelModule } from '../../types/autoangel';
+import { fetchMapFile } from '../client-files';
 import { buildingPath } from '../location';
 import type { BuildingInfo } from '../worker-protocol';
 import { buildingChanges, countModelChanges, currentModels, modelsToWrite, type MapHistory } from './types';
 
-/** The map as it is on the disk. */
+/** The map without the edits. */
 export interface MapToWrite {
   name: string;
-  ecwld: File;
-  ecbsd: File;
+  ecwld: File | string;
+  ecbsd: File | string;
   models: readonly AnimatedModel[];
   buildings: readonly BuildingInfo[];
   pkg: PackageView;
+  /** Of all maps; `pkg` of a host does not know which files it has. */
+  buildingFiles: readonly string[];
 }
 
-const readFile = async (file: File) => new Uint8Array(await file.arrayBuffer());
+const readFile = async (file: File | string) => new Uint8Array(await (await fetchMapFile(file)).arrayBuffer());
 
 /** Writes the map with the edits in effect, and gives the files that differ, by paths in the client's folder. */
 export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history: MapHistory): Promise<PatchedFile[]> {
@@ -29,13 +32,15 @@ export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history:
 
   const changed = buildingChanges(history);
   const folder = `litmodels/${name}/`;
-  const taken = new Set(map.buildings.map((building) => normalizePath(buildingPath(name, building))));
-  const isTaken = (path: string) => taken.has(path) || pkg.resolve(path) !== null;
+  const taken = new Set([
+    ...map.buildings.map((building) => buildingPath(name, building)),
+    ...map.buildingFiles,
+  ].map(normalizePath));
   /** A free name for a copy of a model, in the folder of the map. */
   const newPath = (file: string): string => {
     const stem = basename(normalizePath(file)).replace(/\.bmd$/, '');
     let number = 1;
-    while (isTaken(`${folder}${stem}_${number}.bmd`)) number++;
+    while (taken.has(`${folder}${stem}_${number}.bmd`)) number++;
     const path = `${stem}_${number}.bmd`;
     taken.add(folder + path);
     return path;

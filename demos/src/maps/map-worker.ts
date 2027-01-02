@@ -6,7 +6,7 @@
 import type { MapScene, WaterArea } from 'autoangel';
 import type { AutoangelModule } from '../types/autoangel';
 import { normalizePath } from '@shared/util/path';
-import type { MapFiles } from './client-files';
+import { fetchMapFile, type MapFiles } from './client-files';
 import { readBody, responseSize } from '@shared/share/relay';
 import { groupEffects } from './effect-kinds';
 import { type GroundSquare, overlap, scatterGrass } from './grass-scatter';
@@ -54,8 +54,7 @@ class CountedFiles {
   async read(name: string, onFraction?: OnFraction): Promise<Uint8Array> {
     const file = this.files.get(name.toLowerCase());
     if (!file) throw new Error(`${name} is missing`);
-    const response = typeof file === 'string' ? await fetch(file) : new Response(file);
-    if (!response.ok) throw new Error(`${name}: the host replied ${response.status}`);
+    const response = await fetchMapFile(file).catch((e: Error) => { throw new Error(`${name}: ${e.message}`); });
     const size = typeof file === 'string' ? responseSize(response) : file.size;
     let before = 0;
     return readBody(response, (received) => {

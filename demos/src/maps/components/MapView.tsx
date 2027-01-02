@@ -7,7 +7,7 @@ import type { ShownMap } from '../agent-tools';
 import type { CallWorker } from '../App';
 import { resolveCDN } from '../../cdn';
 import { initWasm } from '../../wasm';
-import type { MapFiles } from '../client-files';
+import type { AddableFiles, MapFiles } from '../client-files';
 import { BuildingEditor } from '../edits/BuildingEditor';
 import { MapEditor, type MapEditorHandle } from '../edits/MapEditor';
 import { countChanges, currentBuildings, currentModels, type MapHistory } from '../edits/types';
@@ -57,6 +57,10 @@ interface MapViewProps {
   files: MapFiles;
   archives: Archives;
   previews: Previews;
+  /** What the edits are kept by; null if the map cannot be edited. */
+  editId: string | null;
+  /** Null while it is loading. */
+  addable: AddableFiles | null;
   call: CallWorker;
   /** The host of shared maps is not reachable now. */
   connectionError: string | null;
@@ -71,7 +75,9 @@ export interface MapViewHandle {
   getShownMap(): ShownMap | null;
 }
 
-export function MapView({ location, files, archives, previews, call, connectionError, onWarning, ref }: MapViewProps) {
+export function MapView({
+  location, files, archives, previews, editId, addable, call, connectionError, onWarning, ref,
+}: MapViewProps) {
   const name = location.map;
   const theme = useTheme();
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -102,11 +108,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
   const [night, setNight] = useState(false);
   const [nightLoading, setNightLoading] = useState(false);
 
-  const [sceneFile, sharedFile] = ['ecwld', 'ecbsd'].map((ext) => {
-    const file = files.get(`${name}.${ext}`);
-    return file instanceof File ? file : null;
-  });
-  const edits = useMapEdits(sceneFile, sharedFile, onWarning);
+  const edits = useMapEdits(editId, onWarning);
   /** As they are shown. */
   const buildings = useMemo(
     () => (map && edits.editing ? currentBuildings(map.buildings, edits.history) : map?.buildings ?? []),
@@ -120,24 +122,22 @@ export function MapView({ location, files, archives, previews, call, connectionE
 
   /** What the edits are applied to; null while it cannot be edited. */
   const original = useMemo<MapToWrite | null>(
-    () => map && sceneFile && sharedFile && {
-      name, ecwld: sceneFile, ecbsd: sharedFile, models: map.models, buildings: map.buildings, pkg: archives.pkg,
+    () => map && addable && {
+      name,
+      ecwld: files.get(`${name}.ecwld`)!,
+      ecbsd: files.get(`${name}.ecbsd`)!,
+      models: map.models,
+      buildings: map.buildings,
+      pkg: archives.pkg,
+      buildingFiles: addable.buildings,
     },
-    [map, name, sceneFile, sharedFile, archives],
-  );
-  const buildingFiles = useMemo(
-    () => (archives.ready ? archives.pkg.list('litmodels/').filter((path) => /\.bmd$/i.test(path)) : []),
-    [archives],
+    [map, name, files, archives, addable],
   );
   const readBuilding = useCallback(async (path: string) => {
     const [wasm, data] = await Promise.all([initWasm(resolveCDN()), archives.pkg.read(path)]);
     if (!data) throw new Error(`The archives have no ${path}.`);
     return wasm.parseBmd(data);
   }, [archives]);
-  const modelFiles = useMemo(
-    () => (archives.ready ? archives.pkg.list('models/').filter((path) => /\.ecm$/i.test(path)) : []),
-    [archives],
-  );
   const readActions = useCallback(
     async (path: string) => readActionNames(await initWasm(resolveCDN()), archives.pkg, path),
     [archives],
@@ -299,8 +299,8 @@ export function MapView({ location, files, archives, previews, call, connectionE
         models: edits.editing ? currentModels(map.models, edits.history) : map.models,
         selectedModelId,
         getModelBounds: (id) => world.modelBounds(id),
-        edits: edits.ready && original ? {
-          api: edits, original, modelFiles, readActions, buildingFiles, readBuilding,
+        edits: edits.ready && original && addable ? {
+          api: edits, original, modelFiles: addable.models, readActions, buildingFiles: addable.buildings, readBuilding,
           check,
         } : null,
         isBusy: () =>
@@ -385,7 +385,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
       <div className={`${styles.panel} ${styles.title}`}>
         <a href={formatLocation(null)}>‹ Maps</a>
         <h1>{name}</h1>
-        {world && edits.ready && (
+        {world && original && edits.ready && (
           <EditToggle
             editing={edits.editing}
             onChange={(editing) => {
@@ -393,7 +393,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
               select(selectedId);
             }}
             changed={countChanges(edits.history)}
-            title="Add, move and delete animated models, move and delete buildings. The files on your disk are not changed."
+            title="Add, move and delete animated models, move and delete buildings. The files of the game are not changed."
           />
         )}
       </div>
@@ -461,7 +461,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
           {HELP.map(([key, action]) => <div key={key}><dt>{key}</dt><dd>{action}</dd></div>)}
         </dl>
       )}
-      {map && world && edits.editing && original && (
+      {map && world && edits.editing && original && addable && (
         <MapEditor
           ref={editorRef}
           world={world}
@@ -469,7 +469,8 @@ export function MapView({ location, files, archives, previews, call, connectionE
           name={name}
           write={write}
           edits={edits}
-          modelFiles={modelFiles}
+          modelFiles={addable.models}
+          ofHost={typeof original.ecwld === 'string'}
           readActions={readActions}
           containerRef={canvasRef}
           selectedId={selectedModelId}

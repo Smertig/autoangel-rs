@@ -34,7 +34,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2027-01-02',
     scope: 'maps',
     title: 'Edit models and buildings of maps',
-    body: 'Click Edit to move and turn them by arrows and a ring, delete them or add models; an AI agent can also add buildings.',
+    body: 'Click Edit to add, delete, move and turn them by arrows and a ring, also on a map shared with you, then download a patch for the game folder.',
   },
   {
     id: '2027-01-02-maps-selection-outline',
