@@ -1,7 +1,6 @@
 import { memo } from 'react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import { HistoryCard } from '@shared/components/HistoryCard';
 import { formatSize } from '@shared/util/files';
-import { relativeTime } from '@shared/util/time';
 import { countLabel } from '@shared/edits/EditToggle';
 import type { Session } from '../history/types';
 import styles from './SessionCard.module.css';
@@ -35,56 +34,18 @@ function exploredHint(session: Session): string {
 export const SessionCard = memo(function SessionCard({
   session, changed, onOpen, onRemove,
 }: SessionCardProps) {
-  const now = Date.now();
   const count = session.files.length;
+  const packages = `${count} ${count === 1 ? 'package' : 'packages'}`;
   const namesLine = session.files.map((f) => f.pckName).join(' \u00b7 ');
-  const sizeBytes = totalSize(session);
-
-  function handleRemove(e: MouseEvent) {
-    e.stopPropagation();
-    onRemove(session.id);
-  }
-
-  function handleKey(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onOpen(session);
-    }
-  }
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      className={styles.card}
-      onClick={() => onOpen(session)}
-      onKeyDown={handleKey}
-      title={`Reopen ${count === 1 ? namesLine : `${count} packages`} (${formatSize(sizeBytes)})`}
-      data-testid="session-card"
-    >
-      <div className={styles.titleRow}>
-        <span className={styles.title}>{namesLine}</span>
-        <button
-          type="button"
-          className={styles.remove}
-          onClick={handleRemove}
-          title="Forget this session"
-          aria-label="Forget session"
-        >
-          {'\u00d7'}
-        </button>
-      </div>
-      <div className={styles.metaRow}>
-        <span className={styles.meta}>
-          {count} {count === 1 ? 'package' : 'packages'}
-          {' \u00b7 '}
-          <span title={new Date(session.lastUsedAt).toLocaleString()}>
-            {relativeTime(session.lastUsedAt, now)}
-          </span>
-          {changed > 0 && (
-            <span className={styles.changed}>{` \u00b7 \u270e ${countLabel(changed)}`}</span>
-          )}
-        </span>
+    <HistoryCard
+      title={namesLine}
+      tooltip={`Reopen ${count === 1 ? namesLine : packages} (${formatSize(totalSize(session))})`}
+      summary={packages}
+      lastUsedAt={session.lastUsedAt}
+      note={changed > 0 && <span className={styles.changed}>{` \u00b7 \u270e ${countLabel(changed)}`}</span>}
+      aside={
         <span className={styles.explored} title={exploredHint(session)}>
           <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden="true">
             {/* arrow up-right */}
@@ -95,7 +56,9 @@ export const SessionCard = memo(function SessionCard({
           </svg>
           <span>{session.exploredCount}</span>
         </span>
-      </div>
-    </div>
+      }
+      onOpen={() => onOpen(session)}
+      onRemove={() => onRemove(session.id)}
+    />
   );
 });
