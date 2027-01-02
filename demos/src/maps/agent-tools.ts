@@ -475,7 +475,7 @@ function createEditTools(
         + 'them if any change is not possible. An added building is a copy of a model of this or another map. Light '
         + 'and shadows are painted on buildings and do not change when they move or turn. The files on the disk stay '
         + 'as they are: the user downloads a patch. Undone steps, which the user could redo, are dropped. Returns the '
-        + 'added and changed buildings with their bounds and turns, and IDs of the added ones.',
+        + 'added and changed buildings with their bounds, turns and sizes, and IDs of the added ones.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -506,6 +506,13 @@ function createEditTools(
                   description: 'Direction of the model, in degrees: 0 is +z, 90 is +x. Stays as it is if absent; '
                     + 'then the result tells what it is, and "add" copies it.',
                 },
+                size: {
+                  type: 'number',
+                  exclusiveMinimum: 0,
+                  description: 'How many times larger than in its file, along all axes, with its collision: 1 is the '
+                    + 'size in the file. Without a position or a turn, the middle of its bottom stays in place, so '
+                    + 'the position of the origin may change. Stays as it is if absent, and "add" copies it.',
+                },
               },
               required: ['action'],
             },
@@ -526,6 +533,7 @@ function createEditTools(
             path: normalizePath(edited.file),
             position: edited.pos.map((v) => Number(v.toFixed(2))),
             turn: heading(edited),
+            size: edited.size ?? 1,
           }, measure(await readModel(edited.file), edited));
           result = await Promise.all(buildings.flatMap(({ id, building }) => (building ? [describe(id, building)] : [])));
           return { changes: [], buildings };

@@ -1,5 +1,6 @@
+import type { BmdTransform } from 'autoangel';
 import type * as ThreeModule from 'three';
-import type { Vec3 } from './worker-protocol';
+import type { BuildingPose, Vec3 } from './worker-protocol';
 
 /**
  * A scene in the game's coordinates, as its files are, while the map's scene has Z negated.
@@ -44,6 +45,11 @@ export class GameSpace {
     renderer.render(this.scene, this.eye);
     renderer.autoClear = autoClear;
   }
+}
+
+/** What puts a `.bmd` so. */
+export function bmdTransform({ pos, dir, up, size }: BuildingPose): Required<BmdTransform> {
+  return { pos, orientation: { dir, up }, scale: size ?? 1 };
 }
 
 /** Of an object at `pos` whose Z axis points along `dir`. */

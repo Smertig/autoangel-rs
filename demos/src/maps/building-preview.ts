@@ -3,10 +3,15 @@ import type { BuildingMaterials } from './building-materials';
 import { placeMatrix } from './game-space';
 import type { BuildingPose, MergedPart } from './worker-protocol';
 
+/** Of a building as it is in its file, in the game's coordinates. */
+export function buildingMatrix(THREE: typeof ThreeModule, pose: BuildingPose): ThreeModule.Matrix4 {
+  return placeMatrix(THREE, pose).scale(new THREE.Vector3().setScalar(pose.size ?? 1));
+}
+
 /** What moves a building from one pose to another, in scene space. */
 export function poseChange(THREE: typeof ThreeModule, from: BuildingPose, to: BuildingPose): ThreeModule.Matrix4 {
   const mirror = new THREE.Matrix4().makeScale(1, 1, -1);
-  return mirror.clone().multiply(placeMatrix(THREE, to)).multiply(placeMatrix(THREE, from).invert()).multiply(mirror);
+  return mirror.clone().multiply(buildingMatrix(THREE, to)).multiply(buildingMatrix(THREE, from).invert()).multiply(mirror);
 }
 
 /** The parts of a mesh's index that draw a building. */

@@ -6,7 +6,8 @@ import { mergeBuildings } from '../merge-buildings';
 import type { BuildingPose, MergedPart } from '../worker-protocol';
 
 const from: BuildingPose = { pos: [10, 20, 30], dir: [0, 0, 1], up: [0, 1, 0] };
-const to: BuildingPose = { pos: [-5, 22, 7], dir: [0.6, 0, 0.8], up: [0, 1, 0] };
+const from15: BuildingPose = { ...from, size: 1.5 };
+const to: BuildingPose = { pos: [-5, 22, 7], dir: [0.6, 0, 0.8], up: [0, 1, 0], size: 2 };
 
 /** Three buildings with one texture, the second of them at `pose`. */
 function merge(pose: BuildingPose): MergedPart {
@@ -41,7 +42,7 @@ function corners(mesh: THREE.Mesh): number[][] {
       .applyMatrix4(mesh.matrix).toArray());
 }
 
-it('shows one building of a block where it would be after the move, and puts it back', () => {
+it.each([['', from], ['resized before', from15]])('shows one building of a block where it would be after the move, and puts it back %s', (_, from) => {
   const block = createMesh(merge(from));
   const before = corners(block);
   const scene = new THREE.Scene();

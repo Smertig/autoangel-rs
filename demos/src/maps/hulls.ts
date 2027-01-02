@@ -1,4 +1,5 @@
 import type { BmdHull, BmdModel, BmdTransform } from 'autoangel';
+import { bmdTransform } from './game-space';
 import type { BuildingHulls, BuildingModel } from './worker-protocol';
 
 interface Parser {
@@ -28,9 +29,9 @@ export function readHulls(models: readonly BuildingModel[], wasm: Parser): { bui
   const errors: string[] = [];
   for (const { id, data, pose } of models) {
     try {
-      const file = pose ? wasm.transformBmd(data, { pos: pose.pos, orientation: { dir: pose.dir, up: pose.up } }) : data;
+      const file = pose ? wasm.transformBmd(data, bmdTransform(pose)) : data;
       const { pos, dir, up } = pose ?? wasm.parseBmd(data);
-      buildings.push({ id, pose: { pos, dir, up }, ...draw(wasm.parseBmdHulls(file)) });
+      buildings.push({ id, pose: { pos, dir, up, size: pose?.size }, ...draw(wasm.parseBmdHulls(file)) });
     } catch (e) {
       errors.push(`#${id}: ${e instanceof Error ? e.message : e}`);
     }

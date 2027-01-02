@@ -799,8 +799,17 @@ test('shows colliders, which follow an edited building', async ({ page }) => {
   await expect(page.locator('[data-settled]')).toBeVisible();
   await expect.poll(countBlue).toBeGreaterThan(low * 1.2);
 
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(countBlue).toBeLessThan(low * 1.1);
+  await card.getByLabel('Size, %').fill('150');
+  await card.getByLabel('Size, %').press('Enter');
+  await expect(page.getByTestId('map-editor').getByRole('listitem').first()).toContainText('Resized tower');
+  await expect(page.locator('[data-settled]')).toBeVisible();
+  await expect.poll(countBlue).toBeGreaterThan(low * 1.5);
+  await page.getByRole('button', { name: 'Undo' }).click();
+
   await toggle.click();
-  await expect.poll(countBlue).toBeLessThan(before + 500);
+  await expect.poll(countBlue).toBeLessThan(low / 10);
 });
 
 test('drags, turns, raises and deletes a building, and the patch has it', async ({ page }) => {
@@ -1016,10 +1025,10 @@ test('agent adds and moves buildings, and the patch has them', async ({ page }) 
   const { height } = await callTool(page, 'get_ground_height', { x: 30, z: 30 });
   const { buildings: [hut, tower] } = await callTool(page, 'change_buildings', { title: 'Build a hut', changes: [
     { action: 'add', path, x: 30, z: 30, turn: 90 },
-    { action: 'change', id: 2, x: 40, z: -70 },
+    { action: 'change', id: 2, x: 40, z: -70, size: 1.5 },
   ] });
   expect(hut).toMatchObject({ id: -1, path, position: [30, expect.closeTo(height, 1), 30], turn: 90 });
-  expect(tower).toMatchObject({ id: 2, position: [40, expect.any(Number), -70] });
+  expect(tower).toMatchObject({ id: 2, position: [40, expect.any(Number), -70], size: 1.5 });
   // They are drawn where the tool says.
   const bounds = async (id: number) => (await callTool(page, 'find_buildings', { query: String(id) })).buildings[0].bounds;
   await expect.poll(() => bounds(-1)).toEqual(hut.bounds);

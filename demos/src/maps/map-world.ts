@@ -7,13 +7,13 @@ import type { AutoangelModule } from '../types/autoangel';
 import { Backdrop, createGrid, gridHeight } from './backdrop';
 import { BlockStreamer } from './block-streamer';
 import { BuildingMaterials } from './building-materials';
-import { BuildingPreview, buildingRanges, poseChange } from './building-preview';
+import { BuildingPreview, buildingMatrix, buildingRanges, poseChange } from './building-preview';
 import { sketchBuildings, type PaperUniforms } from './building-sketch';
 import { Colliders } from './colliders';
 import { Effects } from './effects';
 import { MapCamera, type CameraView } from './map-camera';
 import { Fades } from './fades';
-import { GameSpace, placeMatrix } from './game-space';
+import { GameSpace } from './game-space';
 import { Gizmo, type GizmoDrag } from './gizmo';
 import { Grass } from './grass';
 import { MapGestures } from './map-gestures';
@@ -643,7 +643,12 @@ export class MapWorld {
   /** The point of a building that it turns around, in scene space, if it stood so; null unless it is loaded. */
   middleAt(id: number, pose: BuildingPose): Vec3 | null {
     const middle = this.builtOf(id)?.middle;
-    return middle ? flipZ(new this.THREE.Vector3(...middle).applyMatrix4(placeMatrix(this.THREE, pose)).toArray()) : null;
+    return middle ? flipZ(new this.THREE.Vector3(...middle).applyMatrix4(buildingMatrix(this.THREE, pose)).toArray()) : null;
+  }
+
+  /** Bounds of a building in scene space, if it stood so; null unless it is loaded. */
+  boundsAt(id: number, pose: BuildingPose): { min: Vec3; max: Vec3 } | null {
+    return toBounds(this.boxAt(id, pose));
   }
 
   private buildingBox(id: number): ThreeModule.Box3 | undefined {

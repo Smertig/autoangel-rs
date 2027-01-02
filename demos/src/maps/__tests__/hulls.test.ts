@@ -35,10 +35,10 @@ describe('readHulls', () => {
 
   it('takes the collision of an edited building from the changed file', () => {
     const transforms: BmdTransform[] = [];
-    const pose: BuildingPose = { pos: [1, 2, 3], dir: [1, 0, 0], up: [0, 1, 0] };
+    const pose: BuildingPose = { pos: [1, 2, 3], dir: [1, 0, 0], up: [0, 1, 0], size: 1.5 };
     const { buildings } = readHulls([{ id: 1, data: new Uint8Array([0]), pose }], parser(transforms));
     expect(buildings[0].pose).toEqual(pose);
-    expect(transforms).toEqual([{ pos: pose.pos, orientation: { dir: pose.dir, up: pose.up } }]);
+    expect(transforms).toEqual([{ pos: pose.pos, orientation: { dir: pose.dir, up: pose.up }, scale: 1.5 }]);
   });
 
   it('skips broken models', () => {
