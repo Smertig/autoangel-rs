@@ -1,4 +1,4 @@
-import type { AnimatedModel, BuildingEdit } from 'autoangel';
+import type { AnimatedModel, BuildingEdit, Effect } from 'autoangel';
 import type { PackageView } from '@shared/package';
 import { createPatch, type PatchedFile } from '@shared/util/create-patch';
 import { basename, normalizePath } from '@shared/util/path';
@@ -8,7 +8,9 @@ import { bmdTransform } from '../game-space';
 import { buildingPath } from '../location';
 import type { BuildingInfo } from '../worker-protocol';
 import { addedFiles, withAddedFiles } from './files';
-import { buildingChanges, countModelChanges, currentModels, modelsToWrite, type MapHistory } from './types';
+import {
+  buildingChanges, countEffectChanges, countModelChanges, currentEffects, currentModels, modelsToWrite, type MapHistory,
+} from './types';
 
 /** The map without the edits. */
 export interface MapToWrite {
@@ -16,6 +18,7 @@ export interface MapToWrite {
   ecwld: File | string;
   ecbsd: File | string;
   models: readonly AnimatedModel[];
+  effects: readonly Effect[];
   buildings: readonly BuildingInfo[];
   pkg: PackageView;
   /** Of all maps; `pkg` of a host does not know which files it has. */
@@ -28,9 +31,11 @@ const readFile = async (file: File | string) => new Uint8Array(await (await fetc
 export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history: MapHistory): Promise<PatchedFile[]> {
   const { name, pkg } = map;
   const [ecwld, ecbsd] = await Promise.all([readFile(map.ecwld), readFile(map.ecbsd)]);
-  const world = countModelChanges(history) > 0
-    ? wasm.replaceAnimatedModels(ecwld, modelsToWrite(currentModels(map.models, history)))
-    : ecwld;
+  let world: Uint8Array = ecwld;
+  if (countModelChanges(history) > 0) {
+    world = wasm.replaceAnimatedModels(world, modelsToWrite(currentModels(map.models, history)));
+  }
+  if (countEffectChanges(history) > 0) world = wasm.replaceEffects(world, [...currentEffects(map.effects, history)]);
 
   const changed = buildingChanges(history);
   const folder = `litmodels/${name}/`;
@@ -70,7 +75,7 @@ export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history:
     const new_path = owners.get(normalizePath(file))! > 1 ? newPath(file) : undefined;
     return { type: 'move', export_id: id, bmd, ...transform, new_path };
   }));
-  // Maps of some versions can only have their models changed.
+  // Maps of some versions can only have their models and effects changed.
   const result = edits.length > 0 ? wasm.editBuildings(world, ecbsd, edits) : { ecwld: world, ecbsd, bmds: [] };
 
   const files: PatchedFile[] = [

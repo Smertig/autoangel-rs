@@ -26,8 +26,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     id: '2027-01-02-maps-import-model',
     date: '2027-01-02',
     scope: 'maps',
-    title: 'Edit models and buildings of maps',
-    body: 'Click Edit to add, delete, move, turn and tilt them by arrows and rings, or resize buildings, also on a map shared with you; drop an .fbx or .obj model with its textures to add it as a building; see what characters collide with, then apply the edits to the game folder or download a patch.',
+    title: 'Edit models, buildings and effects of maps',
+    body: 'Click Edit to add, delete, move, turn and tilt them by arrows and rings, with effects picked by their markers, or resize buildings, also on a map shared with you; drop an .fbx or .obj model with its textures to add it as a building; see what characters collide with, then apply the edits to the game folder or download a patch.',
   },
   {
     id: '2027-01-02-maps-reading-folder',

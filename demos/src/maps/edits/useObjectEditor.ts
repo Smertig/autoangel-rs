@@ -19,7 +19,7 @@ interface ObjectEditorOptions<T> {
   /** Whether the pointer is not used for something else. */
   canDrag: boolean;
   /** Whether the selected one is under a point of the page, with nothing else to select before it. */
-  isUnder: (id: number, clientX: number, clientY: number) => boolean;
+  isUnder: (clientX: number, clientY: number) => boolean;
   /** Adds a step. `edit` gets the object as it is after the steps before this one. */
   save: (title: string, id: number, edit: (object: T) => T | null) => Promise<unknown>;
 }
@@ -44,7 +44,7 @@ export function useObjectEditor<T extends BuildingPose & { export_id: number }>(
     if (gizmo && gizmo !== 'middle') {
       return gizmoDragged({ drag: gizmo, item: selected, name, center: ({ pos }) => pos, show, save: saveSelected, startSaving });
     }
-    if (!gizmo && !isUnder(selected.export_id, e.clientX, e.clientY)) return null;
+    if (!gizmo && !isUnder(e.clientX, e.clientY)) return null;
     const drag = new SurfaceDrag(world, flipZ(selected.pos), e.clientX, e.clientY);
     return {
       show: (clientX, clientY) => {

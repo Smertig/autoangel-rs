@@ -1,4 +1,4 @@
-import type { AnimatedModel, Zone } from 'autoangel';
+import type { AnimatedModel, Effect, Zone } from 'autoangel';
 import type { MapFiles } from './client-files';
 import type { WaterRect } from './water-rects';
 
@@ -45,6 +45,8 @@ export interface TreeKind {
 }
 
 export interface EffectPlace {
+  /** `export_id` of the effect. */
+  id: number;
   pos: Vec3;
   /** Where the Z axis of the effect points. */
   dir: Vec3;
@@ -119,7 +121,7 @@ export interface MapOverview {
   heights: Float32Array<ArrayBuffer>;
   buildings: BuildingInfo[];
   trees: TreeKind[];
-  effects: EffectKind[];
+  effects: Effect[];
   models: AnimatedModel[];
   grass: GrassKind[];
   /** In the game's coordinates. */

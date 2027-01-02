@@ -7,6 +7,7 @@ import { allActiveFinished, elementSkipReason, spawnElementRuntime } from '@shar
 import type { GfxElementRuntime } from '@shared/components/gfx-runtime/types';
 import type { PackageView } from '@shared/package';
 import type { AutoangelModule } from '../types/autoangel';
+import { effectKey } from './effect-kinds';
 import { type GameSpace, placeMatrix } from './game-space';
 import { distanceTo, NearFiles, VIEW_DISTANCE } from './near-files';
 import type { EffectKind, EffectPlace } from './worker-protocol';
@@ -45,7 +46,10 @@ interface EffectFile {
   gfx: GfxEffect;
   elements: GfxElement[];
   assets: PreloadResult;
+  /** Of `places`. */
   effects: Effect[];
+  /** What `effects` are made from: the map may have other ones since then. */
+  places: EffectPlace[];
   inView: Playing[];
   batches: ParticleBatch[];
 }
@@ -71,7 +75,7 @@ export class Effects {
   constructor(private readonly THREE: typeof ThreeModule, private readonly options: EffectsOptions) {
     this.files = new NearFiles({
       kinds: options.kinds,
-      key: ({ path, time }) => `${path}|${time}`,
+      key: effectKey,
       load: (kind, cancelled) => this.load(kind, cancelled),
       close: (file) => this.close(file),
       onChange: options.onChange,
@@ -81,6 +85,11 @@ export class Effects {
   /** Number of files being loaded. */
   get pending(): number {
     return this.files.pending;
+  }
+
+  /** Show other effects. Those that stay, also in another place, go on playing. */
+  setKinds(kinds: EffectKind[]): void {
+    this.files.setKinds(kinds);
   }
 
   /** Whether any effect is in view. */
@@ -102,6 +111,7 @@ export class Effects {
     this.visible = 0;
     let starting = 0;
     for (const file of this.files.update(eye.position, ({ time }) => this.presence[time] > 0)) {
+      if (file.places !== file.kind.places) this.arrange(file);
       file.inView = [];
       for (const effect of file.effects) {
         const distance = distanceTo(effect.place, eye.position);
@@ -145,10 +155,31 @@ export class Effects {
       assets,
       // Lights would only matter to other scenes, and distorted air is an option of the game.
       elements: gfx.elements.filter((e) => !elementSkipReason(e) && !e.warp && e.body.kind !== 'light'),
-      effects: kind.places.map((place) => this.place(gfx, place)),
+      // The first update places the effects.
+      effects: [],
+      places: [],
       inView: [],
       batches: [],
     };
+  }
+
+  /** Put the effects of a file where the map has them now. */
+  private arrange(file: EffectFile): void {
+    const before = new Map(file.effects.map((effect) => [effect.place.id, effect]));
+    file.places = file.kind.places;
+    file.effects = file.places.map((place) => {
+      const old = before.get(place.id);
+      before.delete(place.id);
+      // While one is dragged, the others keep their vectors. Edits don't change anything but these.
+      if (old && (['pos', 'dir', 'up'] as const).every((key) => old.place[key] === place[key])) return old;
+      const effect = this.place(file.gfx, place);
+      if (old?.playing) {
+        effect.playing = old.playing;
+        effect.playing.root.matrix.copy(effect.matrix);
+      }
+      return effect;
+    });
+    before.forEach((effect) => this.stop(effect));
   }
 
   private place(gfx: GfxEffect, place: EffectPlace): Effect {

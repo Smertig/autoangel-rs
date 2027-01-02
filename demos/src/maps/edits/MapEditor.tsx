@@ -1,16 +1,19 @@
-import type { AnimatedModel } from 'autoangel';
+import type { AnimatedModel, Effect } from 'autoangel';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref, type RefObject } from 'react';
 import { EditSteps } from '@shared/edits/EditSteps';
 import shared from '@shared/edits/edits.module.css';
 import { downloadBlob } from '@shared/util/download';
 import { basename } from '@shared/util/path';
 import mapStyles from '../components/MapView.module.css';
-import type { MapWorld } from '../map-world';
+import type { MapWorld, Selection } from '../map-world';
 import { newModelAction } from '../model-actions';
+import { EffectCard } from './EffectCard';
 import { ModelCard } from './ModelCard';
 import { ModelPicker } from './ModelPicker';
 import { placeAt } from './placing';
-import { countChanges, createModel, currentModels, modelName, newId, type MapHistory } from './types';
+import {
+  countChanges, createModel, currentEffects, currentModels, effectName, modelName, newId, type MapHistory,
+} from './types';
 import type { MapEditsApi } from './useMapEdits';
 import { useObjectEditor } from './useObjectEditor';
 import styles from './edits.module.css';
@@ -26,7 +29,8 @@ export interface MapEditorHandle {
 
 interface MapEditorProps {
   world: MapWorld;
-  original: readonly AnimatedModel[];
+  /** Of the map without the edits. */
+  original: { models: readonly AnimatedModel[]; effects: readonly Effect[] };
   /** Of the map. */
   name: string;
   /** Makes a patch with the edits. */
@@ -43,18 +47,20 @@ interface MapEditorProps {
   /** Names of the actions of an `.ecm` file. */
   readActions: (path: string) => Promise<string[]>;
   containerRef: RefObject<HTMLElement | null>;
-  selectedId: number | null;
-  onSelect: (id: number | null) => void;
+  selection: Selection | null;
+  onSelect: (selection: Selection | null) => void;
   onError: (message: string) => void;
   /** A pointer that moved farther than this, in pixels, is dragging. */
   clickDistance: number;
+  /** Nothing is to be drawn over the map. */
+  clean: boolean;
   ref: Ref<MapEditorHandle>;
 }
 
 /** Shows the map with its edits, and the tools to change it, while it is mounted. */
 export function MapEditor({
-  world, original, name, write, edits, modelFiles, ofHost, onApplyPatch, onImport, readActions, containerRef, selectedId, onSelect, onError,
-  clickDistance, ref,
+  world, original, name, write, edits, modelFiles, ofHost, onApplyPatch, onImport, readActions, containerRef, selection, onSelect,
+  onError, clickDistance, clean, ref,
 }: MapEditorProps) {
   const { history, add, goTo } = edits;
   const fileName = `${name}.patch`;
@@ -65,27 +71,50 @@ export function MapEditor({
   /** Aborted when the editor is closed. */
   const closedRef = useRef<AbortSignal>(AbortSignal.abort());
 
-  const models = useMemo(() => currentModels(original, history), [original, history]);
-  const { shown, selected, show, change } = useObjectEditor<AnimatedModel>({
-    world, containerRef, clickDistance, onError, objects: models, selectedId, getName: modelName, save,
-    canDrag: placing === null,
-    isUnder: (id, clientX, clientY) => world.pickModel(clientX, clientY) === id,
+  const common = {
+    world, containerRef, clickDistance, onError, canDrag: placing === null,
+    isUnder: (clientX: number, clientY: number) => {
+      const under = world.pickAny(clientX, clientY);
+      return under?.kind === selection?.kind && under?.id === selection?.id;
+    },
+  };
+  const models = useObjectEditor<AnimatedModel>({
+    ...common,
+    objects: useMemo(() => currentModels(original.models, history), [original.models, history]),
+    selectedId: selection?.kind === 'model' ? selection.id : null,
+    getName: modelName,
+    save: (title, id, edit) => add((before) => {
+      const model = currentModels(original.models, before).find((m) => m.export_id === id);
+      return model ? { title, changes: [{ id, model: edit(model) }] } : null;
+    }),
   });
+  const effects = useObjectEditor<Effect>({
+    ...common,
+    objects: useMemo(() => currentEffects(original.effects, history), [original.effects, history]),
+    selectedId: selection?.kind === 'effect' ? selection.id : null,
+    getName: effectName,
+    save: (title, id, edit) => add((before) => {
+      const effect = currentEffects(original.effects, before).find((e) => e.export_id === id);
+      return effect ? { title, changes: [], effects: [{ id, effect: edit(effect) }] } : null;
+    }),
+  });
+  /** The marker under the pointer. */
+  const [hovered, setHovered] = useState<{ id: number; x: number; y: number } | null>(null);
+  const hoveredEffect = hovered && effects.shown.find((e) => e.export_id === hovered.id);
 
-  useEffect(() => { world.setModels(shown); }, [world, shown]);
-  useEffect(() => () => world.setModels(original), [world, original]);
+  useEffect(() => { world.setModels(models.shown); }, [world, models.shown]);
+  useEffect(() => () => world.setModels(original.models), [world, original.models]);
+  useEffect(() => { world.setEffects(effects.shown); }, [world, effects.shown]);
+  useEffect(() => () => world.setEffects(original.effects), [world, original.effects]);
+  useEffect(() => {
+    world.showMarkers(!clean);
+    return () => world.showMarkers(false);
+  }, [world, clean]);
   useEffect(() => {
     const closing = new AbortController();
     closedRef.current = closing.signal;
     return () => closing.abort();
   }, []);
-
-  function save(title: string, id: number, edit: (model: AnimatedModel) => AnimatedModel | null) {
-    return add((before) => {
-      const model = currentModels(original, before).find((m) => m.export_id === id);
-      return model ? { title, changes: [{ id, model: edit(model) }] } : null;
-    });
-  }
 
   async function place(path: string, clientX: number, clientY: number) {
     const { eye } = world.camera.view;
@@ -102,7 +131,7 @@ export function MapEditor({
       id = newId(before);
       return { title: `Added ${basename(path)}`, changes: [{ id, model: createModel(id, path, action, at, eye) }] };
     });
-    if (added && !closed.aborted) onSelect(id);
+    if (added && !closed.aborted) onSelect({ kind: 'model', id });
   }
 
   useImperativeHandle(ref, () => ({
@@ -111,9 +140,8 @@ export function MapEditor({
         place(placing, clientX, clientY).catch((e) => onError(String(e)));
         return true;
       }
-      const id = world.pickModel(clientX, clientY);
-      if (id !== null) onSelect(id);
-      return id !== null;
+      onSelect(world.pickAny(clientX, clientY));
+      return true;
     },
     cancel() {
       setPlacing(null);
@@ -124,13 +152,23 @@ export function MapEditor({
 
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
-  // Of a model or a building.
   useEffect(() => {
     const container = containerRef.current!;
     const listening = new AbortController();
-    const hover = (e: PointerEvent) => { if (e.buttons === 0) world.hoverGizmo(e.pointerType === 'touch' ? null : e); };
+    const hover = (e: PointerEvent) => {
+      const id = e.buttons === 0 ? world.hover(e.pointerType === 'touch' ? null : e) : null;
+      setHovered(id === null ? null : { id, x: e.clientX, y: e.clientY });
+    };
     for (const type of ['pointermove', 'pointerup', 'pointercancel'] as const) {
       container.addEventListener(type, hover, { signal: listening.signal });
+    }
+    // What was under the pointer goes away from it.
+    const leave = () => {
+      world.hover(null);
+      setHovered(null);
+    };
+    for (const type of ['wheel', 'pointerleave']) {
+      container.addEventListener(type, leave, { signal: listening.signal, passive: true });
     }
     return () => listening.abort();
   }, [world, containerRef]);
@@ -215,16 +253,31 @@ export function MapEditor({
           </p>
         )}
       </section>
-      {selected && (
+      {models.selected && (
         <ModelCard
-          key={selected.export_id}
-          model={selected}
+          key={models.selected.export_id}
+          model={models.selected}
           readActions={readActions}
-          onPreview={show}
-          onChange={(title, edit) => void change(title, edit)}
-          onFrame={() => world.frameModel(selected.export_id)}
+          onPreview={models.show}
+          onChange={(title, edit) => void models.change(title, edit)}
+          onFrame={() => world.frame(selection!)}
           onClose={() => onSelect(null)}
         />
+      )}
+      {effects.selected && (
+        <EffectCard
+          key={effects.selected.export_id}
+          effect={effects.selected}
+          onPreview={effects.show}
+          onChange={(title, edit) => void effects.change(title, edit)}
+          onFrame={() => world.frame(selection!)}
+          onClose={() => onSelect(null)}
+        />
+      )}
+      {hoveredEffect && !clean && (
+        <div className={styles.tooltip} role="tooltip" style={{ left: hovered!.x, top: hovered!.y }}>
+          {effectName(hoveredEffect)}
+        </div>
       )}
     </>
   );
