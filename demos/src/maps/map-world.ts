@@ -13,7 +13,7 @@ import { Colliders } from './colliders';
 import { Effects } from './effects';
 import { MapCamera, type CameraView } from './map-camera';
 import { Fades } from './fades';
-import { GameSpace } from './game-space';
+import { GameSpace, placeMatrix } from './game-space';
 import { Gizmo, type GizmoDrag } from './gizmo';
 import { Grass } from './grass';
 import { MapGestures } from './map-gestures';
@@ -113,6 +113,8 @@ interface BuildingBlock {
 interface BuiltBuilding {
   box: ThreeModule.Box3;
   pose: BuildingPose;
+  /** See `MergedBuildings`. */
+  middle: Vec3;
   /** See `BuildingInfo`. */
   edited: BuildingInfo['edited'];
   meshes: ThreeModule.Mesh[];
@@ -638,17 +640,22 @@ export class MapWorld {
     return toBounds(this.buildingBox(id));
   }
 
-  /** The middle of a building in scene space, if it stood so; null unless it is loaded. */
+  /** The point of a building that it turns around, in scene space, if it stood so; null unless it is loaded. */
   middleAt(id: number, pose: BuildingPose): Vec3 | null {
-    return this.boxAt(id, pose)?.getCenter(new this.THREE.Vector3()).toArray() ?? null;
+    const middle = this.builtOf(id)?.middle;
+    return middle ? flipZ(new this.THREE.Vector3(...middle).applyMatrix4(placeMatrix(this.THREE, pose)).toArray()) : null;
   }
 
   private buildingBox(id: number): ThreeModule.Box3 | undefined {
     return this.moved?.id === id ? this.boxAt(id, this.moved.pose) : this.built.get(id)?.box;
   }
 
+  private builtOf(id: number): BuiltBuilding | undefined {
+    return this.built.get(id) ?? (this.moved?.id === id ? this.moved.shown?.built : undefined);
+  }
+
   private boxAt(id: number, pose: BuildingPose): ThreeModule.Box3 | undefined {
-    const built = this.built.get(id) ?? (this.moved?.id === id ? this.moved.shown?.built : undefined);
+    const built = this.builtOf(id);
     return built?.box.clone().applyMatrix4(poseChange(this.THREE, built.pose, pose));
   }
 
@@ -800,7 +807,12 @@ export class MapWorld {
   private gizmoPoint(): ThreeModule.Vector3 | null {
     const { selection, THREE } = this;
     if (!this.gizmoShown || !selection) return null;
-    if (selection.kind === 'building') return this.buildingBox(selection.id)?.getCenter(new THREE.Vector3()) ?? null;
+    if (selection.kind === 'building') {
+      const { id } = selection;
+      const pose = this.moved?.id === id ? this.moved.pose : this.built.get(id)?.pose;
+      const middle = pose && this.middleAt(id, pose);
+      return middle ? new THREE.Vector3(...middle) : null;
+    }
     const model = this.placedModels.find((m) => m.export_id === selection.id);
     return model ? new THREE.Vector3(...flipZ(model.pos)) : null;
   }
@@ -988,9 +1000,9 @@ export class MapWorld {
     return {
       meshes,
       textures: merged.parts.map((part) => part.texture),
-      buildings: new Map(merged.boxes.map(({ id, min, max, pose }) => [id, {
+      buildings: new Map(merged.boxes.map(({ id, min, max, pose, middle }) => [id, {
         box: new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max)),
-        pose, edited: edited.get(id), meshes,
+        pose, middle, edited: edited.get(id), meshes,
       }])),
     };
   }

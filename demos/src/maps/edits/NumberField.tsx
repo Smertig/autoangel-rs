@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import styles from './edits.module.css';
 
 interface NumberFieldProps {
@@ -12,10 +12,12 @@ interface NumberFieldProps {
   onPreview: (value: number) => void;
   /** Once the value is chosen. */
   onChange: (value: number) => void;
+  /** After the field. */
+  children?: ReactNode;
 }
 
 /** A labeled row of a card. */
-export function NumberField({ label, type, min, max, step, value, onPreview, onChange }: NumberFieldProps) {
+export function NumberField({ label, type, min, max, step, value, onPreview, onChange, children }: NumberFieldProps) {
   const id = useId();
   const ref = useRef<HTMLInputElement>(null);
   const onChangeRef = useRef(onChange);
@@ -54,6 +56,7 @@ export function NumberField({ label, type, min, max, step, value, onPreview, onC
           onPointerUp={type === 'range' ? (e) => e.currentTarget.blur() : undefined}
         />
         {type === 'range' && <output htmlFor={id}>{value}°</output>}
+        {children}
       </dd>
     </>
   );

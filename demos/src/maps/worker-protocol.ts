@@ -168,8 +168,11 @@ export interface MergedPart {
 
 export interface MergedBuildings {
   parts: MergedPart[];
-  /** Bounds of each building, and how it stands. */
-  boxes: Array<{ id: number; min: Vec3; max: Vec3; pose: BuildingPose }>;
+  /**
+   * Bounds of each building, and how it stands. `middle` is that of the model itself before it is
+   * placed, so that it stays at the same point of the building however it is turned.
+   */
+  boxes: Array<{ id: number; min: Vec3; max: Vec3; pose: BuildingPose; middle: Vec3 }>;
   errors: string[];
 }
 

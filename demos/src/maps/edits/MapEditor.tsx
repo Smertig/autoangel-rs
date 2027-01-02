@@ -136,7 +136,7 @@ export function MapEditor({
       save(title, selected.export_id, edit);
     const gizmo = world.grabGizmo(e);
     if (gizmo && gizmo !== 'middle') {
-      return gizmoDragged({ drag: gizmo, item: selected, name, show, save: saveSelected, startSaving });
+      return gizmoDragged({ drag: gizmo, item: selected, name, center: ({ pos }) => pos, show, save: saveSelected, startSaving });
     }
     if (!gizmo && world.pickModel(e.clientX, e.clientY) !== selected.export_id) return null;
     const drag = new SurfaceDrag(world, flipZ(selected.pos), e.clientX, e.clientY);

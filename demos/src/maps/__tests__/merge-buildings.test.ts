@@ -30,7 +30,7 @@ describe('mergeBuildings', () => {
     const { parts, boxes } = merge(model({}));
     expect([...parts[0].positions]).toEqual([10, 20, -30, 12, 20, -30, 10, 20, -32]);
     expect([...parts[0].indices]).toEqual([0, 2, 1]);
-    expect(boxes).toEqual([{ id: 0, min: [10, 20, -32], max: [12, 20, -30], pose: { pos: [10, 20, 30], dir: [0, 0, 1], up: [0, 1, 0] } }]);
+    expect(boxes).toEqual([{ id: 0, min: [10, 20, -32], max: [12, 20, -30], pose: { pos: [10, 20, 30], dir: [0, 0, 1], up: [0, 1, 0] }, middle: [1, 0, 1] }]);
   });
 
   it('turns the model to its direction', () => {
@@ -45,7 +45,8 @@ describe('mergeBuildings', () => {
       [{ id: 5, data: new Uint8Array(), pose: { pos: [...pose.pos], dir: [...pose.dir], up: [...pose.up] } }],
       () => model({ scale: [1, 1, 1] }) as unknown as BmdModel,
     );
-    expect(boxes).toEqual([{ id: 5, min: [1, 2, -3], max: [2, 2, -2], pose }]);
+    // The middle doesn't depend on the pose.
+    expect(boxes).toEqual([{ id: 5, min: [1, 2, -3], max: [2, 2, -2], pose, middle: [0.5, 0, 0.5] }]);
   });
 
   it('joins meshes by texture and remembers whose triangles they are', () => {

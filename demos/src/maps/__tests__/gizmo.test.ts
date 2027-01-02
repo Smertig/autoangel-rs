@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
+import { rotateAround } from '../edits/types';
 import { Gizmo } from '../gizmo';
+import { flipZ } from '../location';
 import type { Vec3 } from '../worker-protocol';
 
 /** The gizmo stands at 100, 10, 50; the camera looks at it from the south and above. */
@@ -48,13 +50,35 @@ it('moves along the arrow that is grabbed, and nowhere else', async () => {
 
 it('turns by the near side of the ring, also where an arrow is behind it', async () => {
   const { page, grab } = await setup();
-  const drag = grab(0, 0, RADIUS);
+  // Aside of the place where two rings meet.
+  const drag = grab(RADIUS * Math.sin(0.3), 0, RADIUS * Math.cos(0.3));
   expect(drag.type).toBe('turn');
   // The near side is the south one, so this is counterclockwise from above.
-  expect(drag.move(...page(RADIUS, 0, RADIUS))).toEqual({ offset: [0, 0, 0], degrees: -45 });
-  expect(drag.move(...page(RADIUS, 0, 0)).degrees).toBe(-90);
+  expect(drag.move(...page(RADIUS, 0, RADIUS))).toEqual({ offset: [0, 0, 0], degrees: -28 });
+  expect(drag.move(...page(RADIUS, 0, 0)).degrees).toBe(-73);
   drag.end();
   expect(grab(0, 5, 0).type).toBe('raise');
+});
+
+it('turns around every axis, and the object follows the pointer', async () => {
+  // From aside, and along an axis, where one of the rings is seen from its edge.
+  for (const eyeX of [120, 100]) {
+    const { page, grab } = await setup(eyeX);
+    for (const [from, axis] of [[eyeX === 100 ? [0, -3.1, 6.9] : [0, 5.4, 5.4], 'x'], [[5.4, 0, 5.4], 'y'], [[6.6, 3.8, 0], 'z']] as Array<[Vec3, 'x' | 'y' | 'z']>) {
+      if (axis === 'z' && eyeX === 100) continue;
+      const to = new THREE.Vector3(...from)
+        .applyAxisAngle(new THREE.Vector3(Number(axis === 'x'), Number(axis === 'y'), Number(axis === 'z')), 0.2).toArray();
+      const drag = grab(...from);
+      expect(drag).toMatchObject({ type: 'turn', axis });
+      const { degrees } = drag.move(...page(...to));
+      drag.end();
+      const item = { pos: flipZ(from), dir: [0, 0, 1] as Vec3, up: [0, 1, 0] as Vec3 };
+      flipZ(rotateAround(item, axis, degrees, [0, 0, 0]).pos).forEach((v, i) => expect(Math.abs(v - to[i])).toBeLessThan(
+        // Seen from its edge, the ring turns by the way along the line.
+        axis === 'x' && eyeX === 100 ? 1 : 0.3,
+      ));
+    }
+  }
 });
 
 it('goes on with a drag when another finger is lifted', async () => {

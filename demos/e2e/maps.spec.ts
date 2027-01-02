@@ -689,6 +689,8 @@ test('shows colliders, which follow an edited building', async ({ page }) => {
     let count = 0;
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 2] < data[i] + 60) continue;
+      // The ring and the arrow of the handles have less green.
+      if (data[i + 2] > data[i + 1] + 50) continue;
       count++;
     }
     return count;
@@ -705,14 +707,13 @@ test('shows colliders, which follow an edited building', async ({ page }) => {
   await expect(card).toContainText('tower');
   const low = await countBlue();
   // Closer to the camera.
-  await card.getByLabel('Height').fill('90');
+  await card.getByLabel('Height').fill('80');
   await card.getByLabel('Height').press('Enter');
   await expect(page.getByTestId('map-editor').getByRole('listitem').first()).toContainText('Changed the height');
   await expect(page.locator('[data-settled]')).toBeVisible();
   await expect.poll(countBlue).toBeGreaterThan(low * 1.2);
 
   await toggle.click();
-  // One of the arrows is blue too.
   await expect.poll(countBlue).toBeLessThan(before + 500);
 });
 
@@ -828,14 +829,28 @@ test('moves a building along an axis and turns it by its handles', async ({ page
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(position).toEqual(placed);
 
-  // The near side of the ring, seen at an angle.
-  await page.mouse.move(x, y + 0.2 * height);
+  // The near side of the level ring, away from the ring that is seen edge-on.
+  await page.mouse.move(x + 0.121 * height, y + 0.189 * height);
   await expect(canvas).toHaveCSS('cursor', 'pointer');
   await page.mouse.down();
-  await page.mouse.move(x + 60, y + 0.2 * height, { steps: 4 });
+  await page.mouse.move(x + 0.19 * height, y + 0.126 * height, { steps: 4 });
   await page.mouse.up();
   await expect(steps.first()).toContainText('Turned tower');
   await expect(card.getByText('°')).not.toHaveText('0°');
+
+  // The upper half of the ring that faces the camera.
+  await page.mouse.move(x + 0.184 * height, y - 0.082 * height);
+  await page.mouse.down();
+  await page.mouse.move(x + 0.1 * height, y - 0.12 * height, { steps: 4 });
+  await page.mouse.up();
+  // It is saved only if the files of the map can be written with it.
+  await expect(steps.first()).toContainText('Tilted tower');
+
+  const reset = card.getByRole('button', { name: 'Reset rotation' });
+  await reset.click();
+  await expect(card.getByText('°')).toHaveText('0°');
+  await expect(reset).toBeDisabled();
+  expect(await position()).toEqual(placed);
 });
 
 test('agent adds and moves buildings, and the patch has them', async ({ page }) => {
