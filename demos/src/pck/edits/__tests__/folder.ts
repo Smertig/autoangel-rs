@@ -28,8 +28,11 @@ export function directory(
   return {
     name: 'folder',
     keys: async function* () { yield* [...content.keys()]; },
-    getDirectoryHandle: async (name: string) => {
-      if (!content.has(name)) content.set(name, new Map());
+    getDirectoryHandle: async (name: string, options?: { create?: boolean }) => {
+      if (!content.has(name)) {
+        if (!options?.create) throw new DOMException('No such folder', 'NotFoundError');
+        content.set(name, new Map());
+      }
       return directory(content.get(name) as Folder, before);
     },
     getFileHandle: async (name: string, options?: { create?: boolean }) => {

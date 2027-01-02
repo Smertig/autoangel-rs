@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { DiffBadge } from '@shared/components/DiffBadge';
 import { Modal } from '@shared/components/Modal';
 import type { CopiedModel } from '@shared/util/copied-model';
 import type { AutoangelModule } from '../../types/autoangel';
 import type { PackageSlot } from '../usePackageSlots';
-import { FileGroup } from './FileGroup';
+import { PatchFiles, usePatchChoice } from './PatchFiles';
 import { findTargets, planPatch, type EditedPackages, type PlannedFile } from './planPatch';
 import type { EditsApi } from './useEdits';
 import styles from './edits.module.css';
@@ -42,13 +41,6 @@ const TEXT = {
   },
 } as const;
 
-const LETTER = { added: 'A', modified: 'M', deleted: 'D' } as const;
-
-const statusMark = ({ status }: PlannedFile) => <DiffBadge status={status}>{LETTER[status]}</DiffBadge>;
-
-/** More skipped files than this are folded, not to hide the ones that will be changed. */
-const MAX_OPEN_SKIPPED = 10;
-
 interface Loaded {
   description: string;
   targets: Map<string, PackageSlot[]>;
@@ -79,8 +71,6 @@ export function ApplyPatchDialog({
   const [error, setError] = useState<string | null>(null);
   /** `pkgId` by root folder, where several packages have it. */
   const [chosen, setChosen] = useState<ReadonlyMap<string, number>>(new Map());
-  /** Paths of the conflicts to apply too. */
-  const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
   const [applying, setApplying] = useState(false);
 
   // Nothing can change the packages while the window is open.
@@ -116,58 +106,20 @@ export function ApplyPatchDialog({
 
   const isLoading = (!loaded || loaded.file !== file || loaded.chosen !== chosen) && error === null;
   const files = isLoading ? null : loaded?.files;
-  const groups = useMemo(() => {
-    const of = (outcome: PlannedFile['outcome']) => files?.filter((f) => f.outcome === outcome) ?? [];
-    return {
-      conflict: of('conflict'), impossible: of('impossible'), ready: of('ready'), done: of('done'),
-    };
-  }, [files]);
-
-  const applied = [...groups.conflict.filter((f) => accepted.has(f.path)), ...groups.ready];
-  const skipped = groups.conflict.length + groups.ready.length + groups.impossible.length - applied.length;
-  // A file added over another one changes it.
-  const added = applied.filter((f) => f.status === 'added' && f.outcome === 'ready').length;
-  const deleted = applied.filter((f) => f.status === 'deleted').length;
-  const summary = [
-    [added, 'added'],
-    [applied.length - added - deleted, 'changed'],
-    [deleted, 'deleted'],
-    [skipped, 'skipped'],
-  ].filter(([n]) => n !== 0).map(([n, what]) => `${n} ${what}`).join(' \u00b7 ');
+  const choice = usePatchChoice(files);
+  const { applied, skipped } = choice;
 
   const apply = async () => {
     setApplying(true);
     await addStep(
       `${text.done} ${name}${skipped > 0 ? ` \u00b7 ${skipped} skipped` : ''}`,
-      applied.flatMap((f) => ('step' in f ? [f.step] : [])),
+      applied.map((f) => f.step),
     );
     // If it failed, the error is on the page.
     onClose();
   };
 
-  const toggle = (path: string) =>
-    setAccepted((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(path)) next.add(path);
-      return next;
-    });
-
-  const { conflict } = groups;
-  const acceptedCount = conflict.filter((f) => accepted.has(f.path)).length;
-  const kept = conflict.length - acceptedCount;
-  const acceptAll = conflict.length > 1 && (
-    <label className={`${styles.patchChoice} ${styles.patchChoiceAll}`}>
-      <input
-        type="checkbox"
-        checked={kept === 0}
-        ref={(input) => {
-          if (input) input.indeterminate = acceptedCount > 0 && kept > 0;
-        }}
-        onChange={(e) => setAccepted(new Set(e.target.checked ? conflict.map((f) => f.path) : []))}
-      />
-      {conflict.every((f) => f.status === 'added') ? 'Replace' : 'Replace or delete'} all {conflict.length} files
-    </label>
-  );
+  const kept = choice.groups.conflict.filter((f) => !choice.accepted.has(f.path)).length;
 
   return (
     <Modal
@@ -177,7 +129,7 @@ export function ApplyPatchDialog({
       wide
       actions={
         <>
-          <span className={styles.patchSummary}>{files && (summary || 'Nothing to change')}</span>
+          <span className={styles.patchSummary}>{files && choice.summary}</span>
           <button type="button" className={styles.button} onClick={onClose}>
             Cancel
           </button>
@@ -211,7 +163,7 @@ export function ApplyPatchDialog({
           <select
             value={chosen.get(root) ?? ''}
             onChange={(e) => {
-              setAccepted(new Set());
+              choice.setAccepted(new Set());
               setChosen(new Map(chosen).set(root, Number(e.target.value)));
             }}
           >
@@ -222,44 +174,7 @@ export function ApplyPatchDialog({
       ))}
       {header}
       {isLoading && <div>Comparing with the open packages{'\u2026'}</div>}
-      {files?.length === 0 && <div>There are no changes of files in it.</div>}
-      {files && files.length > 0 && (
-        <div className={styles.patchFiles}>
-          <FileGroup
-            title="Needs a choice"
-            hint="Unchecked files are skipped"
-            files={conflict}
-            mark={statusMark}
-            header={acceptAll}
-            open
-          >
-            {({ path, status }) => {
-              const choice = status === 'added' ? 'Replace the existing file' : 'Delete, though it differs';
-              return (
-                <label className={styles.patchChoice}>
-                  <input
-                    type="checkbox"
-                    aria-label={`${choice}: ${path}`}
-                    checked={accepted.has(path)}
-                    onChange={() => toggle(path)}
-                  />
-                  {choice}
-                </label>
-              );
-            }}
-          </FileGroup>
-          <FileGroup
-            title={text.impossible}
-            files={groups.impossible}
-            mark={statusMark}
-            open={groups.impossible.length <= MAX_OPEN_SKIPPED}
-          >
-            {(f) => 'reason' in f && <div className={styles.patchError}>{f.reason}</div>}
-          </FileGroup>
-          <FileGroup title="Ready" files={groups.ready} mark={statusMark} open />
-          <FileGroup title={text.same} files={groups.done} mark={statusMark} open={false} />
-        </div>
-      )}
+      {files && <PatchFiles choice={choice} impossible={text.impossible} same={text.same} />}
       {copied && kept > 0 && (
         <div className={styles.patchKept}>
           {kept === 1 ? '1 existing file stays as it is' : `${kept} existing files stay as they are`}, so the model
