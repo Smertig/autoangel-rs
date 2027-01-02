@@ -108,19 +108,16 @@ export function createModel(id: number, path: string, action: string, at: Vec3, 
   };
 }
 
-/** Where a model looks, in whole degrees clockwise from north, seen from above. */
-export function heading({ dir, up }: Omit<BuildingPose, 'pos'>): number {
-  // A model that looks straight up or down still turns.
-  const [x, , z] = Math.hypot(dir[0], dir[2]) > 1e-3 ? dir : up;
-  return (Math.round((Math.atan2(x, z) * 180) / Math.PI) + 360) % 360;
-}
-
-const AXES = ['x', 'y', 'z'] as const;
+export const AXES = ['x', 'y', 'z'] as const;
 export type Axis = typeof AXES[number];
+
+type Direction = Omit<BuildingPose, 'pos'>;
+
+const DEGREES = 180 / Math.PI;
 
 /** Around the vertical axis, more degrees are clockwise, seen from above. */
 function rotateVector(vector: Vec3, axis: Axis, degrees: number): Vec3 {
-  const angle = (degrees * Math.PI) / 180;
+  const angle = degrees / DEGREES;
   const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
   const first = (AXES.indexOf(axis) + 1) % 3;
   const second = (first + 1) % 3;
@@ -139,7 +136,37 @@ export function rotateAround<T extends BuildingPose>(item: T, axis: Axis, degree
   };
 }
 
-/** Turn around the vertical axis through `center`. */
-export function turnTo<T extends BuildingPose>(item: T, degrees: number, center = item.pos): T {
-  return rotateAround(item, 'y', degrees - heading(item), center);
+/**
+ * Degrees around X, Y and Z, which are applied in the order Z, X, Y, as in Unity. Other degrees can give the same
+ * direction: these have X from -90 to 90.
+ */
+export function rotationOf({ dir, up }: Direction): Vec3 {
+  const level = Math.hypot(dir[0], dir[2]);
+  // What looks straight up or down is turned as if it had been tilted there.
+  const [east, north] = level > 1e-6 ? [dir[0], dir[2]] : [up[0], up[2]].map((v) => -v * Math.sign(dir[1]));
+  const x = Math.atan2(-dir[1], level) * DEGREES;
+  const y = Math.atan2(east, north) * DEGREES;
+  const rolled = rotateVector(rotateVector(up, 'y', -y), 'x', -x);
+  return [x, (y + 360) % 360, Math.atan2(-rolled[0], rolled[1]) * DEGREES];
+}
+
+/** The reverse of `rotationOf`. */
+export function directionOf([x, y, z]: Vec3): Direction {
+  const rotate = (vector: Vec3) => rotateVector(rotateVector(rotateVector(vector, 'z', z), 'x', x), 'y', y);
+  return { dir: rotate([0, 0, 1]), up: rotate([0, 1, 0]) };
+}
+
+/** Where a model looks, in whole degrees clockwise from north, seen from above. */
+export function heading(item: Direction): number {
+  return Math.round(rotationOf(item)[1]) % 360;
+}
+
+/** Turn around the vertical axis. */
+export function turnTo<T extends BuildingPose>(item: T, degrees: number): T {
+  return rotateAround(item, 'y', degrees - rotationOf(item)[1], item.pos);
+}
+
+/** Title of a step that turns around an axis. */
+export function turnTitle(axis: Axis, name: string): string {
+  return `${axis === 'y' ? 'Turned' : 'Tilted'} ${name}`;
 }

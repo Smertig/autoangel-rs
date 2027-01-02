@@ -1,7 +1,7 @@
 import type { AnimatedModel } from 'autoangel';
 import { describe, expect, it } from 'vitest';
 import {
-  countChanges, createModel, currentModels, heading, modelsToWrite, newId, turnTo, type MapStep,
+  countChanges, createModel, currentModels, directionOf, heading, modelsToWrite, newId, rotationOf, turnTo, type MapStep,
 } from '../types';
 
 const model = (export_id: number, x = 0): AnimatedModel => ({
@@ -49,5 +49,16 @@ describe('placing', () => {
     expect([turned.dir[1], turned.up[1]]).toEqual([dir[1], up[1]]);
     expect(Math.hypot(...turned.dir)).toBeCloseTo(1);
     expect(turned.dir.reduce((sum, v, k) => sum + v * turned.up[k], 0)).toBeCloseTo(0);
+  });
+
+  it.each([
+    [[30, 0, 0]], [[0, 200, 0]], [[0, 0, -170]], [[-60, 75, 120]], [[90, 40, 0]], [[-90, 40, 0]], [[89.99, 0, 90]],
+  ] as [[number, number, number]][])('gives back the rotation by %j', (degrees) => {
+    rotationOf(directionOf(degrees)).forEach((v, i) => expect(v).toBeCloseTo(degrees[i]));
+  });
+
+  it('tilts forward around X and to the left around Z, as Unity does', () => {
+    expect(directionOf([30, 0, 0]).dir[1]).toBeCloseTo(-0.5);
+    expect(directionOf([0, 0, 30]).up[0]).toBeCloseTo(-0.5);
   });
 });

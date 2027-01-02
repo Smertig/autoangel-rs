@@ -1,7 +1,7 @@
 import type { GizmoChange, GizmoDrag } from '../gizmo';
 import { flipZ } from '../location';
 import type { BuildingPose, Vec3 } from '../worker-protocol';
-import { rotateAround } from './types';
+import { rotateAround, turnTitle } from './types';
 import type { Dragged } from './useSurfaceDrag';
 
 interface GizmoDraggedOptions<T> {
@@ -27,8 +27,8 @@ export function gizmoDragged<T extends BuildingPose>(
     return { ...to, pos: to.pos.map((v, i) => v + by[i]) as Vec3 };
   };
   const title = drag.type === 'turn'
-    ? (drag.axis === 'y' ? 'Turned' : 'Tilted')
-    : { move: 'Moved', raise: 'Changed the height of' }[drag.type];
+    ? turnTitle(drag.axis, name)
+    : `${{ move: 'Moved', raise: 'Changed the height of' }[drag.type]} ${name}`;
   return {
     show: (clientX, clientY) => {
       change = drag.move(clientX, clientY);
@@ -38,7 +38,7 @@ export function gizmoDragged<T extends BuildingPose>(
       drag.end();
       const last = change;
       if (last && (last.degrees !== 0 || last.offset.some((v) => v !== 0))) {
-        await save(`${title} ${name}`, (before) => apply(before, last));
+        await save(title, (before) => apply(before, last));
       }
     },
     cancel: () => {

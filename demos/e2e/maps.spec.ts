@@ -345,7 +345,8 @@ test('guest edits a shared map, and the patch fits the files of the host', async
   const canvas = (await guest.getByTestId('map-canvas').boundingBox())!;
   const [x, y] = [canvas.x + canvas.width / 2, canvas.y + canvas.height / 2];
   await guest.mouse.click(x, y);
-  await guest.getByTestId('map-selection').getByLabel('Turn').fill('90');
+  await guest.getByTestId('map-selection').getByLabel('Rotation Y').fill('90');
+  await guest.getByTestId('map-selection').getByLabel('Rotation Y').press('Enter');
   const editor = guest.getByTestId('map-editor');
   await expect(editor.getByRole('listitem').first()).toContainText('Turned tower');
   const search = editor.getByLabel('Add a model by its name or folder');
@@ -592,7 +593,8 @@ test('adds, moves, turns and deletes models, and the patch has them', async ({ p
   await editor.getByRole('button', { name: 'Undo' }).click();
   await expect(card.getByLabel('Animation')).toHaveValue('');
 
-  await card.getByLabel('Turn').fill('90');
+  await card.getByLabel('Rotation Y').fill('90');
+  await card.getByLabel('Rotation Y').press('Enter');
   await expect(steps.first()).toContainText('Turned npc.ecm');
   await card.getByLabel('Height').fill(String(moved[1] + 3));
   await expect(steps).toHaveCount(4);
@@ -601,7 +603,7 @@ test('adds, moves, turns and deletes models, and the patch has them', async ({ p
   await editor.getByRole('button', { name: 'Undo' }).click();
   await editor.getByRole('button', { name: 'Undo' }).click();
   await expect(editor).toHaveScreenshot('editor-steps.png', { ...SHOT, mask: [editor.locator('li time, li span:last-child')] });
-  await expect(card.getByText('°')).not.toHaveText('90°');
+  await expect(card.getByLabel('Rotation Y')).not.toHaveValue('90');
 
   // The edits are kept, and shown only while editing.
   await open();
@@ -632,7 +634,7 @@ test('adds, moves, turns and deletes models, and the patch has them', async ({ p
   }).toPass();
   expect(Number(await card.getAttribute('data-export-id'))).toBeGreaterThan(2);
   expect((await position())[0]).toBeCloseTo(moved[0], 0);
-  await expect(card.getByText('°')).toHaveText('90°');
+  await expect(card.getByLabel('Rotation Y')).toHaveValue('90');
   await card.getByRole('button', { name: 'Delete' }).click();
   await expect(card).toBeHidden();
   await expect(steps.first()).toContainText('Deleted npc.ecm');
@@ -743,7 +745,7 @@ test('drags, turns, raises and deletes a building, and the patch has it', async 
   await page.keyboard.press('h');
   await expect(card.getByRole('button', { name: 'Delete' })).toBeHidden();
   await page.getByRole('button', { name: /Edit/ }).click();
-  await expect(card.getByLabel('Turn')).toBeVisible();
+  await expect(card.getByLabel('Rotation Y')).toBeVisible();
   await expect(card).toHaveScreenshot('building-card.png', SHOT);
 
   const url = page.url();
@@ -768,9 +770,10 @@ test('drags, turns, raises and deletes a building, and the patch has it', async 
   await expect(card).toContainText('tower');
   expect(await position()).toEqual(moved);
 
-  await card.getByLabel('Turn').fill('90');
+  await card.getByLabel('Rotation Y').fill('90');
+  await card.getByLabel('Rotation Y').press('Enter');
   await expect(steps.first()).toContainText('Turned tower');
-  await expect(card.getByText('°')).toHaveText('90°');
+  await expect(card.getByLabel('Rotation Y')).toHaveValue('90');
   await card.getByLabel('Height').fill(String(moved[1] + 3));
   await card.getByLabel('Height').press('Enter');
   await expect(steps.first()).toContainText('Changed the height of tower');
@@ -811,7 +814,7 @@ test('moves a building along an axis and turns it by its handles', async ({ page
   await page.mouse.move(...arrow);
   await expect(canvas).not.toHaveCSS('cursor', 'pointer');
   await page.getByRole('button', { name: /Edit/ }).click();
-  await expect(card.getByLabel('Turn')).toBeVisible();
+  await expect(card.getByLabel('Rotation Y')).toBeVisible();
   await expect(async () => {
     await page.mouse.move(x, top + 5);
     await page.mouse.move(...arrow);
@@ -836,7 +839,7 @@ test('moves a building along an axis and turns it by its handles', async ({ page
   await page.mouse.move(x + 0.19 * height, y + 0.126 * height, { steps: 4 });
   await page.mouse.up();
   await expect(steps.first()).toContainText('Turned tower');
-  await expect(card.getByText('°')).not.toHaveText('0°');
+  await expect(card.getByLabel('Rotation Y')).not.toHaveValue('0');
 
   // The upper half of the ring that faces the camera.
   await page.mouse.move(x + 0.184 * height, y - 0.082 * height);
@@ -848,7 +851,7 @@ test('moves a building along an axis and turns it by its handles', async ({ page
 
   const reset = card.getByRole('button', { name: 'Reset rotation' });
   await reset.click();
-  await expect(card.getByText('°')).toHaveText('0°');
+  await expect(card.getByLabel('Rotation Y')).toHaveValue('0');
   await expect(reset).toBeDisabled();
   expect(await position()).toEqual(placed);
 });

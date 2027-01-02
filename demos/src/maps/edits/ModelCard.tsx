@@ -4,6 +4,7 @@ import { CopyButton } from '@shared/components/CopyButton';
 import shared from '@shared/edits/edits.module.css';
 import { normalizePath } from '@shared/util/path';
 import mapStyles from '../components/MapView.module.css';
+import { formatPosition } from '../location';
 import { playedAction } from '../model-actions';
 import { PoseFields } from './PoseFields';
 import styles from './edits.module.css';
@@ -56,7 +57,7 @@ interface ModelCardProps {
 export function ModelCard({ model, readActions, onPreview, onChange, onFrame, onClose }: ModelCardProps) {
   const name = modelName(model);
   const path = normalizePath(model.model_path);
-  const position = model.pos.map((v) => v.toFixed(1)).join(', ');
+  const position = formatPosition(model.pos);
 
   return (
     <section

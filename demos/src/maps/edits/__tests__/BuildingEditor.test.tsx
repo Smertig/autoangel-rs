@@ -64,7 +64,7 @@ function setup(name: string, { check = async () => {}, canDrag = true }: {
     world,
     open: async () => {
       fireEvent.click(await screen.findByText('Edit'));
-      await screen.findByLabelText('Turn');
+      await screen.findByLabelText('Rotation Y');
     },
     pointer: (type: string, x: number, y: number) => act(() => {
       canvas.current.dispatchEvent(Object.assign(
@@ -122,7 +122,7 @@ it('raises and turns a building by its handles', async () => {
   fireEvent.click(screen.getByText('Edit'));
   expect(end).toHaveBeenCalledTimes(4);
   fireEvent.click(screen.getByText('Edit'));
-  await screen.findByLabelText('Turn');
+  await screen.findByLabelText('Rotation Y');
 
   // A click on a handle changes nothing.
   pointer('pointerdown', 0, 0);
@@ -150,7 +150,7 @@ it('shows a dragged building at once and saves it with its height above the grou
 it('turns a building around its middle', async () => {
   const { open, preview, titles, buildings } = setup('turn');
   await open();
-  const turn = screen.getByLabelText<HTMLInputElement>('Turn');
+  const turn = screen.getByLabelText<HTMLInputElement>('Rotation Y');
   for (const degrees of ['30', '60', '90']) fireEvent.input(turn, { target: { value: degrees } });
   const expected = [expect.closeTo(MIDDLE), 3, expect.closeTo(MIDDLE)];
   expect(preview()).toEqual(expected);
@@ -158,6 +158,28 @@ it('turns a building around its middle', async () => {
   await waitFor(() => expect(titles()).toEqual(['Turned gate.bmd']));
   const [turned] = buildings();
   expect([turned!.pos, heading(turned!)]).toEqual([expected, 90]);
+});
+
+it('shows the degrees as they were entered, also past a right angle', async () => {
+  const { open, titles, buildings } = setup('past');
+  await open();
+  const fields = ['X', 'Y', 'Z'].map((axis) => screen.getByLabelText<HTMLInputElement>(`Rotation ${axis}`));
+  const shown = () => fields.map((field) => field.valueAsNumber);
+  const enter = (field: HTMLInputElement, value: string) => {
+    for (let end = 1; end <= value.length; end++) fireEvent.input(field, { target: { value: value.slice(0, end) } });
+    act(() => { field.dispatchEvent(new Event('change', { bubbles: true })); });
+  };
+  fireEvent.input(fields[1], { target: { value: '0.05' } });
+  // Not rounded while it is being typed.
+  expect(fields[1].value).toBe('0.05');
+  fireEvent.input(fields[1], { target: { value: '0' } });
+  enter(fields[0], '100');
+  await waitFor(() => expect(titles()).toEqual(['Tilted gate.bmd']));
+  expect(shown()).toEqual([100, 0, 0]);
+  expect(buildings()[0]!.up[1]).toBeCloseTo(Math.cos((100 * Math.PI) / 180));
+  enter(fields[2], '-20');
+  await waitFor(() => expect(titles()).toHaveLength(2));
+  expect(shown()).toEqual([100, 0, -20]);
 });
 
 it('deletes a building', async () => {
