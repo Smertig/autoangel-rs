@@ -1,4 +1,5 @@
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import { PencilIcon } from '@shared/edits/EditToggle';
 import { relativeTime } from '@shared/util/time';
 import styles from './HistoryCard.module.css';
 
@@ -13,17 +14,19 @@ interface HistoryCardProps {
   /** At the right of the second line. */
   aside?: ReactNode;
   onOpen: () => void;
+  /** Absent if the title cannot be changed. */
+  onRename?: () => void;
   onRemove: () => void;
 }
 
 /** A session in `HistoryRail`. */
 export function HistoryCard({
-  title, tooltip, summary, lastUsedAt, note, aside, onOpen, onRemove,
+  title, tooltip, summary, lastUsedAt, note, aside, onOpen, onRename, onRemove,
 }: HistoryCardProps) {
-  function handleRemove(e: MouseEvent) {
+  const only = (action: () => void) => (e: MouseEvent) => {
     e.stopPropagation();
-    onRemove();
-  }
+    action();
+  };
 
   function handleKey(e: KeyboardEvent<HTMLDivElement>) {
     // The buttons inside have keys of their own.
@@ -46,10 +49,21 @@ export function HistoryCard({
     >
       <div className={styles.titleRow}>
         <span className={styles.title}>{title}</span>
+        {onRename && (
+          <button
+            type="button"
+            className={styles.rename}
+            onClick={only(onRename)}
+            title="Rename this session"
+            aria-label="Rename session"
+          >
+            <PencilIcon />
+          </button>
+        )}
         <button
           type="button"
           className={styles.remove}
-          onClick={handleRemove}
+          onClick={only(onRemove)}
           title="Forget this session"
           aria-label="Forget session"
         >

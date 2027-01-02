@@ -1,6 +1,6 @@
 import styles from './edits.module.css';
 
-function PencilIcon() {
+export function PencilIcon() {
   return (
     <svg
       viewBox="0 0 16 16"

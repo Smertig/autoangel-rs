@@ -15,30 +15,6 @@
   color: var(--text);
 }
 
-.primary {
-  height: 44px;
-  padding: 0 22px;
-  color: var(--surface);
-  background: var(--accent);
-  border: 0;
-  border-radius: 5px;
-}
-
-.primary:hover {
-  background: var(--accent-hover);
-}
-
-.primary:disabled {
-  opacity: 0.5;
-}
-
-.link {
-  color: inherit;
-  background: none;
-  border: 0;
-  text-decoration: underline;
-}
-
 .actions {
   position: absolute;
   display: flex;
@@ -52,6 +28,15 @@
 .actions[data-over-map] {
   top: 57px;
   right: 264px;
+}
+
+/* Beside the history. */
+.actions[data-over-history] {
+  right: 296px;
+}
+
+@media (max-width: 700px) {
+  .actions[data-over-history] { right: 16px; }
 }
 
 @media (max-width: 600px) {

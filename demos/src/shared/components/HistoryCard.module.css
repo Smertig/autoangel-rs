@@ -23,7 +23,9 @@
 
 .titleRow {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: auto;
   align-items: start;
   gap: 6px;
 }
@@ -42,6 +44,7 @@
   overflow: hidden;
 }
 
+.rename,
 .remove {
   appearance: none;
   background: transparent;
@@ -57,9 +60,17 @@
   transition: opacity 120ms, color 120ms, background 120ms;
 }
 
+.card:hover .rename,
+.card:focus-within .rename,
 .card:hover .remove,
 .card:focus-within .remove {
   opacity: 0.7;
+}
+
+.rename:hover {
+  opacity: 1;
+  color: var(--text);
+  background: var(--surface);
 }
 
 .remove:hover {
@@ -68,6 +79,7 @@
   background: var(--surface);
 }
 
+.rename:focus-visible,
 .remove:focus-visible {
   opacity: 1;
   outline: 2px solid var(--accent);
