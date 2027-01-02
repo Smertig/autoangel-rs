@@ -4,7 +4,7 @@ import { Modal } from '@shared/components/Modal';
 import type { CopiedModel } from '@shared/util/copied-model';
 import type { AutoangelModule } from '../../types/autoangel';
 import type { PackageSlot } from '../usePackageSlots';
-import { PatchFiles, usePatchChoice } from './PatchFiles';
+import { PatchDescription, PatchFiles, usePatchChoice } from './PatchFiles';
 import { findTargets, planPatch, type EditedPackages, type PlannedFile } from './planPatch';
 import type { EditsApi } from './useEdits';
 import styles from './edits.module.css';
@@ -151,12 +151,7 @@ export function ApplyPatchDialog({
           <CopyProblem title="Could not be read when copied, may refer to more files" paths={copied.unparsed} />
         </>
       )}
-      {!copied && loaded?.description && (
-        <details className={styles.patchDescription}>
-          <summary>{loaded.description.split('\n')[0]}</summary>
-          <pre>{loaded.description}</pre>
-        </details>
-      )}
+      {!copied && <PatchDescription text={loaded?.description} />}
       {loaded && [...loaded.targets].map(([root, slots]) => slots.length > 1 && (
         <label key={root} className={styles.patchTarget}>
           {text.verb} {root} to

@@ -10,6 +10,7 @@ interface EmptyStateProps {
   /** Number of edited files by session id. */
   changeCounts: ReadonlyMap<string, number>;
   onDrop: (items: PickedItem[]) => void;
+  onPatchClient: () => void;
   onOpenSession: (session: Session) => void;
   onRemoveSession: (id: string) => void;
   onClearAll: () => void;
@@ -20,13 +21,20 @@ export function EmptyState({
   loading,
   changeCounts,
   onDrop,
+  onPatchClient,
   onOpenSession,
   onRemoveSession,
   onClearAll,
 }: EmptyStateProps) {
   return (
     <div className={styles.layout}>
-      <EmptyDropPanel onDrop={onDrop} />
+      <div className={styles.main}>
+        <EmptyDropPanel onDrop={onDrop} />
+        <p className={styles.patch}>
+          Have a patch?{' '}
+          <button type="button" onClick={onPatchClient}>Apply it to the game folder</button>
+        </p>
+      </div>
       <SessionsRail
         sessions={sessions}
         loading={loading}

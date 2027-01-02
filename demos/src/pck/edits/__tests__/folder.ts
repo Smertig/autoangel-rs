@@ -20,22 +20,30 @@ export function makePackage(name: string, keys: KeyConfig | null = null): Packag
 
 export type Folder = Map<string, Folder | File>;
 
-/** The part of the File System Access API that is used, over a map. `before` may throw an error. */
+/**
+ * The part of the File System Access API that is used, over a map. `before` may throw an error.
+ * With `ignoreCase`, names are found like on Windows.
+ */
 export function directory(
   content: Folder,
   before: (operation: 'write' | 'move' | 'remove', name: string) => void = () => {},
+  ignoreCase = false,
 ): FileSystemDirectoryHandle {
+  const find = (name: string) =>
+    (ignoreCase && [...content.keys()].find((n) => n.toLowerCase() === name.toLowerCase())) || name;
   return {
     name: 'folder',
     keys: async function* () { yield* [...content.keys()]; },
-    getDirectoryHandle: async (name: string, options?: { create?: boolean }) => {
+    getDirectoryHandle: async (asked: string, options?: { create?: boolean }) => {
+      const name = find(asked);
       if (!content.has(name)) {
         if (!options?.create) throw new DOMException('No such folder', 'NotFoundError');
         content.set(name, new Map());
       }
-      return directory(content.get(name) as Folder, before);
+      return directory(content.get(name) as Folder, before, ignoreCase);
     },
-    getFileHandle: async (name: string, options?: { create?: boolean }) => {
+    getFileHandle: async (asked: string, options?: { create?: boolean }) => {
+      const name = find(asked);
       if (!content.has(name)) {
         if (!options?.create) throw new DOMException('No such file', 'NotFoundError');
         content.set(name, new File([], name));
@@ -44,8 +52,10 @@ export function directory(
         getFile: async () => content.get(name) as File,
         move: async (to: string) => {
           before('move', name);
-          content.set(to, content.get(name)!);
+          const moved = content.get(name)!;
           content.delete(name);
+          content.delete(find(to));
+          content.set(to, moved);
         },
         createWritable: async () => {
           const chunks: BlobPart[] = [];
@@ -60,7 +70,8 @@ export function directory(
         },
       };
     },
-    removeEntry: async (name: string) => {
+    removeEntry: async (asked: string) => {
+      const name = find(asked);
       before('remove', name);
       const entry = content.get(name);
       if (!entry) throw new DOMException('No such file', 'NotFoundError');

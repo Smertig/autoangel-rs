@@ -30,6 +30,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     body: 'Click Edit to move, turn and delete them or add models; an AI agent can also add buildings.',
   },
   {
+    id: '2027-01-01-pck-edit',
+    date: '2027-01-02',
+    scope: 'pck',
+    title: 'Edit packages and apply patches',
+    body: 'Change files, undo any step, then save the packages or a .diff; a .diff can also be applied to the whole game folder.',
+  },
+  {
     id: '2027-01-02-convert-model',
     date: '2027-01-02',
     scope: 'pck',
@@ -42,13 +49,6 @@ export const CHANGELOG: ChangelogEntry[] = [
     scope: 'shared',
     title: 'Connect an AI agent to the PCK viewer and maps',
     body: 'It finds and opens files, looks around maps and takes screenshots; it changes them only if you allow it.',
-  },
-  {
-    id: '2027-01-01-pck-edit',
-    date: '2027-01-01',
-    scope: 'pck',
-    title: 'Edit packages',
-    body: 'Change files or apply a .diff, undo any step, then save the packages or download a patch.',
   },
   {
     id: '2027-01-01-pck-model-download-effects',

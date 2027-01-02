@@ -56,6 +56,7 @@ import {
 } from './components/IndexerStatus';
 import { useEditedIndex } from './index/useEditedIndex';
 import { ApplyPatchDialog } from './edits/ApplyPatchDialog';
+import { ClientPatchDialog } from './edits/ClientPatchDialog';
 import { PasteDialog } from './versions/PasteDialog';
 import { clearSavedVersions, moveSavedVersions } from './versions/saved';
 import { modelsUsing } from './versions/modelsUsing';
@@ -720,6 +721,7 @@ function LocalPckApp() {
 
   const [packagesToSave, setPackagesToSave] = useState<PackageToSave[] | null>(null);
   const [patchToApply, setPatchToApply] = useState<File | null>(null);
+  const [isPatchingClient, setPatchingClient] = useState(false);
   const [modelToPaste, setModelToPaste] = useState<CopiedModel | null>(null);
   const copiedModel = useCopiedModel();
 
@@ -900,11 +902,21 @@ function LocalPckApp() {
         />
       )}
 
+      {isPatchingClient && wasmRef.current && (
+        <ClientPatchDialog
+          cdn={cdn}
+          wasm={wasmRef.current}
+          keys={customKeys}
+          onClose={() => setPatchingClient(false)}
+        />
+      )}
+
       {!mergedTree && (
         <EmptyState
           sessions={sessionsApi.sessions}
           loading={sessionsApi.loading}
           onDrop={handleDrop}
+          onPatchClient={() => setPatchingClient(true)}
           onOpenSession={handleOpenSession}
           changeCounts={edits.counts}
           onRemoveSession={(id) => {

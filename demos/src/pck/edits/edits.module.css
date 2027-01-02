@@ -259,6 +259,10 @@
   padding: 8px 12px;
 }
 
+.savedPackages li:has(button) {
+  align-items: center;
+}
+
 .savedPackages li:not(:first-child) {
   border-top: 1px solid var(--border);
 }

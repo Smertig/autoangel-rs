@@ -153,3 +153,11 @@ export function KeptFilesOptions({ value, onChange, undoHint }: {
     </>
   );
 }
+
+/** Old files that are left after replacing. */
+export function UndeletedFiles({ names }: { names: string[] }) {
+  if (names.length === 0) return null;
+  return (
+    <div className={styles.saveError}>Could not delete the old files, do it yourself: {names.join(', ')}.</div>
+  );
+}
