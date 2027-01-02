@@ -87,4 +87,47 @@ describe('BlockStreamer', () => {
     await settle();
     expect(onError).toHaveBeenCalledTimes(2);
   });
+
+  it('shows an old block until the new one has loaded', async () => {
+    let version = 1;
+    const { streamer, visible } = setup(async () => `v${version}`, 1);
+    streamer.moveTo(5, -5);
+    await settle();
+    version = 2;
+    streamer.refresh(5, 5);
+    expect([[...visible], streamer.pending]).toEqual([['v1'], 1]);
+    await settle();
+    expect([[...visible], streamer.pending]).toEqual([['v2'], 0]);
+    // It is not in view.
+    streamer.refresh(0, 0);
+    expect(streamer.pending).toBe(0);
+  });
+
+  it('loads a block again when it becomes out of date while loading', async () => {
+    const loads: Array<(block: string) => void> = [];
+    const { streamer, visible } = setup(() => new Promise((resolve) => loads.push(resolve)), 1);
+    streamer.moveTo(5, -5);
+    streamer.refresh(5, 5);
+    streamer.refresh(5, 5);
+    loads[0]('old');
+    await settle();
+    loads[1]('new');
+    await settle();
+    expect([[...visible], loads.length, streamer.pending]).toEqual([['new'], 2, 0]);
+  });
+
+  it('forgets a block that leaves the view while it loads again', async () => {
+    const loads: Array<(block: string) => void> = [];
+    const { streamer, visible, dispose } = setup(() => new Promise((resolve) => loads.push(resolve)), 1);
+    streamer.moveTo(5, -5);
+    loads[0]('old');
+    await settle();
+    streamer.refresh(5, 5);
+    streamer.moveTo(1000, 1000);
+    expect([...visible]).toEqual([]);
+    loads[1]('new');
+    await settle();
+    expect(dispose.mock.calls).toEqual([['old'], ['new']]);
+    expect([...visible]).toEqual([]);
+  });
 });
