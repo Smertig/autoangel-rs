@@ -50,11 +50,12 @@ interface AtlasProps {
   error: string | null;
   /** This and `share` are absent when the maps are not the user's own. */
   onChangeFolder?: () => void;
+  readingFolder?: boolean;
   share?: ReactNode;
 }
 
 /** The list of maps, or the one that the address names. */
-function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, share }: AtlasProps) {
+function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, readingFolder, share }: AtlasProps) {
   const location = useMemo(() => parseLocation(hash), [hash]);
   const files = location && maps.get(location.map);
 
@@ -100,6 +101,7 @@ function Atlas({ hash, call, maps, previews, archives, error, onChangeFolder, sh
           maps={[...maps.keys()]}
           loadPreview={previews.load}
           onChangeFolder={onChangeFolder}
+          readingFolder={readingFolder}
           error={error ?? (location ? `There is no map “${location.map}” here.` : null)}
         />
       )}
@@ -133,6 +135,7 @@ function missingArchives({ packages }: ClientFiles): string | null {
 function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
   const [client, setClient] = useState<ClientFiles | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
+  const [readingFolder, setReadingFolder] = useState(false);
   const [archivesState, setArchivesState] = useState<ArchivesState>({ ready: false, error: null });
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -174,7 +177,20 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
     setArchivesState({ ready: true, error });
   }
 
-  const chooseFolder = () => inputRef.current!.click();
+  // The browser lists all files of the folder before it tells the page about the choice, which takes
+  // seconds on a hard disk. Nothing tells when the picker closes, so this starts when it opens.
+  // The buttons must keep working meanwhile: Firefox fires no event if its confirmation is declined.
+  const chooseFolder = () => {
+    inputRef.current!.click();
+    setReadingFolder(true);
+  };
+  useEffect(() => {
+    const input = inputRef.current!;
+    const stop = () => setReadingFolder(false);
+    // React has no `onCancel` for inputs.
+    input.addEventListener('cancel', stop);
+    return () => input.removeEventListener('cancel', stop);
+  }, []);
   const opened = parseLocation(hash)?.map;
 
   return (
@@ -188,6 +204,7 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
         onChange={(e) => {
           const chosen = [...(e.target.files ?? [])];
           e.target.value = '';
+          setReadingFolder(false);
           if (chosen.length > 0) void openFolder(chosen);
         }}
       />
@@ -200,6 +217,7 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
           archives={archives}
           error={folderError}
           onChangeFolder={chooseFolder}
+          readingFolder={readingFolder}
           share={
             <SharePanel
               share={share}
@@ -214,6 +232,9 @@ function LocalMaps({ hash, call }: { hash: string; call: CallWorker }) {
           <button className={styles.primary} onClick={chooseFolder}>
             {opened ? `Open element to resume ${opened}` : 'Open element folder'}
           </button>
+          {readingFolder && (
+            <LoadingRelief progress={{ step: 'Reading the folder…', fraction: null, bytes: 0 }} />
+          )}
           <p>Files stay on this device. Choose the folder containing maps/ and .pck files.</p>
           {folderError && <p className={styles.error} role="alert">{folderError}</p>}
         </main>
