@@ -2,6 +2,7 @@ use autoangel_core::map::scene::{self, Building};
 use autoangel_core::map::scene_edit::{
     self, BuildingEdit, BuildingEditResult, BuildingOrientation, EditedBmd,
 };
+use autoangel_core::model::bmd_build::{BmdBuilder, NewBmdMesh};
 use autoangel_core::model::bmd_edit::{self, BmdHull, BmdTransform};
 use autoangel_core::util::data_source::DataSource;
 use pyo3::prelude::*;
@@ -155,6 +156,51 @@ fn transform_bmd(
     Ok(pollster::block_on(bmd_edit::transform_bmd(data, transform))?.data)
 }
 
+/// Makes a building model from triangles.
+#[pyclass(name = "BmdBuilder", module = "autoangel")]
+struct PyBmdBuilder {
+    inner: BmdBuilder,
+}
+
+#[pymethods]
+impl PyBmdBuilder {
+    #[new]
+    fn new() -> Self {
+        Self {
+            inner: BmdBuilder::new(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (texture_map, positions, normals, uvs, day_colors, night_colors, indices, two_sided=false))]
+    fn add_mesh(
+        &mut self,
+        texture_map: &str,
+        positions: Vec<[f32; 3]>,
+        normals: Vec<[f32; 3]>,
+        uvs: Vec<[f32; 2]>,
+        day_colors: Vec<u32>,
+        night_colors: Vec<u32>,
+        indices: Vec<u32>,
+        two_sided: bool,
+    ) -> PyResult<()> {
+        Ok(self.inner.add_mesh(NewBmdMesh {
+            texture_map,
+            positions: &positions,
+            normals: &normals,
+            uvs: &uvs,
+            day_colors: &day_colors,
+            night_colors: &night_colors,
+            indices: &indices,
+            two_sided,
+        })?)
+    }
+
+    fn build(&self) -> PyResult<Vec<u8>> {
+        Ok(self.inner.build()?)
+    }
+}
+
 pub fn fill_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Building>()?;
     m.add_class::<PyBuildingOrientation>()?;
@@ -164,6 +210,7 @@ pub fn fill_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<EditedBmd>()?;
     m.add_class::<BuildingEditResult>()?;
     m.add_class::<BmdHull>()?;
+    m.add_class::<PyBmdBuilder>()?;
     m.add_function(wrap_pyfunction!(read_buildings, m)?)?;
     m.add_function(wrap_pyfunction!(edit_buildings, m)?)?;
     m.add_function(wrap_pyfunction!(read_bmd_hulls, m)?)?;

@@ -15,7 +15,7 @@ use eyre::{Result, WrapErr, bail, eyre};
 use macro_rules_attribute::apply;
 
 /// The only version in clients whose hulls have this format.
-const VERSION: u32 = 0x10000002;
+pub(super) const VERSION: u32 = 0x10000002;
 
 /// Distance in meters within which a point counts as lying on a plane. Coordinates on maps reach
 /// thousands, where `f32` has steps of up to half a millimeter.

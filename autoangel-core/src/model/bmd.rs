@@ -7,14 +7,14 @@ use crate::util::data_source::{DataReader, DataSource};
 use eyre::Result;
 use macro_rules_attribute::apply;
 
-const WHITE: [f32; 4] = [1.0; 4];
+pub(super) const WHITE: [f32; 4] = [1.0; 4];
 const LIGHT_MAP_UV_SIZE: u64 = 8;
 
-const OUTER_COLLIDE_ONLY: u32 = 0x80000001;
+pub(super) const OUTER_COLLIDE_ONLY: u32 = 0x80000001;
 const OUTER_SHARED_MESHES: u32 = 0x10000200;
 
 const MESH_VERSION_V4: u32 = 0x10000004;
-const MESH_VERSION_V5: u32 = 0x10000005;
+pub(super) const MESH_VERSION_V5: u32 = 0x10000005;
 const MESH_VERSION_V6: u32 = 0x10000006;
 const MESH_VERSION_V7: u32 = 0x10000007;
 /// With texture coordinates of a light map, which come after everything else.

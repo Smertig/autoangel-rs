@@ -897,6 +897,50 @@ def transform_bmd(
     ...
 
 
+@final
+class BmdBuilder:
+    """
+    Makes a building model from triangles. It has no collision, stands at the origin and looks
+    along Z: give it to ``AddBuilding`` or ``transform_bmd`` to put it elsewhere.
+    """
+
+    def __init__(self) -> None: ...
+
+    def add_mesh(
+        self,
+        texture_map: str,
+        positions: List[Tuple[float, float, float]],
+        normals: List[Tuple[float, float, float]],
+        uvs: List[Tuple[float, float]],
+        day_colors: List[int],
+        night_colors: List[int],
+        indices: List[int],
+        two_sided: bool = False,
+    ) -> None:
+        """
+        Add triangles with one texture. All lists have an item for each vertex, except for ``indices``.
+
+        :param texture_map: Path as the game takes it, e.g. ``building\\textures\\wall.dds``.
+        :param positions: Places of the vertices.
+        :param normals: Normals of the vertices.
+        :param uvs: Coordinates on the texture; ``(0, 0)`` is its upper left corner.
+        :param day_colors: Light by day, ``0xAARRGGBB``; the color times two multiplies the texture's.
+        :param night_colors: The same at night.
+        :param indices: Three for each triangle, clockwise seen from its front.
+        :param two_sided: Whether the triangles are also seen from behind.
+        :raises Exception: If the lists do not match each other or have wrong values.
+        """
+        ...
+
+    def build(self) -> bytes:
+        """
+        Content of the ``.bmd`` file with the meshes that were added.
+
+        :raises Exception: If there are no meshes.
+        """
+        ...
+
+
 def read_buildings(ecwld: bytes, ecbsd: bytes) -> List[Building]:
     """
     Read the buildings of a map.

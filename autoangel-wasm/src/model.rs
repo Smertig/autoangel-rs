@@ -533,6 +533,102 @@ pub fn transform_bmd(
     .map_err(|e| crate::format_error(&e))
 }
 
+#[wasm_bindgen(typescript_custom_section)]
+const NEW_BMD_MESH: &str = r#"
+/** Triangles with one texture. All arrays are for vertices, except for `indices`. */
+export interface NewBmdMesh {
+    /** Path as the game takes it, e.g. `building\\textures\\wall.dds`. */
+    texture_map: string;
+    /** Three numbers for each vertex. */
+    positions: Float32Array;
+    /** Three numbers for each vertex. */
+    normals: Float32Array;
+    /** Two numbers for each vertex; the upper left corner of the texture is 0, 0. */
+    uvs: Float32Array;
+    /** Light by day, `0xAARRGGBB`; the color times two multiplies the texture's. */
+    day_colors: Uint32Array;
+    /** The same at night. */
+    night_colors: Uint32Array;
+    /** Three for each triangle, clockwise seen from its front. */
+    indices: Uint32Array;
+    two_sided: boolean;
+}
+"#;
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(typescript_type = "NewBmdMesh")]
+    pub type NewBmdMesh;
+
+    #[wasm_bindgen(method, getter)]
+    fn texture_map(this: &NewBmdMesh) -> String;
+    #[wasm_bindgen(method, getter)]
+    fn positions(this: &NewBmdMesh) -> Vec<f32>;
+    #[wasm_bindgen(method, getter)]
+    fn normals(this: &NewBmdMesh) -> Vec<f32>;
+    #[wasm_bindgen(method, getter)]
+    fn uvs(this: &NewBmdMesh) -> Vec<f32>;
+    #[wasm_bindgen(method, getter)]
+    fn day_colors(this: &NewBmdMesh) -> Vec<u32>;
+    #[wasm_bindgen(method, getter)]
+    fn night_colors(this: &NewBmdMesh) -> Vec<u32>;
+    #[wasm_bindgen(method, getter)]
+    fn indices(this: &NewBmdMesh) -> Vec<u32>;
+    #[wasm_bindgen(method, getter)]
+    fn two_sided(this: &NewBmdMesh) -> bool;
+}
+
+/// Makes a BMD from triangles. It has no collision, stands at the origin and looks along Z:
+/// `editBuildings` and `transformBmd` put it elsewhere.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct BmdBuilder {
+    inner: autoangel_core::model::bmd_build::BmdBuilder,
+}
+
+#[wasm_bindgen]
+impl BmdBuilder {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Add a mesh of any size.
+    #[wasm_bindgen(js_name = "addMesh")]
+    pub fn add_mesh(&mut self, mesh: &NewBmdMesh) -> Result<(), JsError> {
+        fn vectors<'a, const N: usize>(
+            values: &'a [f32],
+            name: &str,
+        ) -> Result<&'a [[f32; N]], JsError> {
+            match values.as_chunks() {
+                (vectors, []) => Ok(vectors),
+                _ => Err(JsError::new(&format!(
+                    "{} numbers in {name} instead of {N} for each vertex",
+                    values.len()
+                ))),
+            }
+        }
+        self.inner
+            .add_mesh(autoangel_core::model::bmd_build::NewBmdMesh {
+                texture_map: &mesh.texture_map(),
+                positions: vectors(&mesh.positions(), "positions")?,
+                normals: vectors(&mesh.normals(), "normals")?,
+                uvs: vectors(&mesh.uvs(), "uvs")?,
+                day_colors: &mesh.day_colors(),
+                night_colors: &mesh.night_colors(),
+                indices: &mesh.indices(),
+                two_sided: mesh.two_sided(),
+            })
+            .map_err(|e| crate::format_error(&e))
+    }
+
+    /// The file with the meshes that were added.
+    #[wasm_bindgen]
+    pub fn build(&self) -> Result<Vec<u8>, JsError> {
+        self.inner.build().map_err(|e| crate::format_error(&e))
+    }
+}
+
 /// Parse still meshes of a simple MOX model, such as a tuft of grass, from bytes.
 #[wasm_bindgen(js_name = "parseMox")]
 pub fn parse_mox(data: &[u8]) -> Result<autoangel_core::model::mox::MoxModel, JsError> {
