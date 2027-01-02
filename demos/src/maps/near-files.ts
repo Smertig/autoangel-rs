@@ -18,7 +18,9 @@ interface OpenFile<F> {
 }
 
 export interface NearFilesOptions<K extends Kind, F> {
-  kinds: K[];
+  kinds: readonly K[];
+  /** The same for a kind whose places have changed. */
+  key: (kind: K) => string;
   /** Null when there is nothing to show. After `cancelled` returns true the result is only closed. */
   load: (kind: K, cancelled: () => boolean) => Promise<F | null>;
   close: (file: F) => void;
@@ -33,9 +35,23 @@ export function distanceTo({ pos: [x, y, z] }: { pos: Vec3 }, eye: Point): numbe
 /** Files of what the map places near the camera. */
 export class NearFiles<K extends Kind, F> {
   private readonly files = new Map<K, OpenFile<F>>();
+  private readonly kinds: K[];
   private loading = 0;
 
-  constructor(private readonly options: NearFilesOptions<K, F>) {}
+  constructor(private readonly options: NearFilesOptions<K, F>) {
+    this.kinds = options.kinds.map((kind) => ({ ...kind }));
+  }
+
+  /** Show other places. Files that are still needed stay open, and their kinds get new `places`. */
+  setKinds(kinds: readonly K[]): void {
+    const { key } = this.options;
+    const next = new Map(kinds.map((kind) => [key(kind), kind]));
+    for (const kind of this.kinds) {
+      kind.places = next.get(key(kind))?.places ?? [];
+      next.delete(key(kind));
+    }
+    this.kinds.push(...[...next.values()].map((kind) => ({ ...kind })));
+  }
 
   /** Number of files being loaded. */
   get pending(): number {
@@ -45,7 +61,7 @@ export class NearFiles<K extends Kind, F> {
   /** Open and close files as the camera needs; returns those that are ready. Only `wanted` ones are opened. */
   update(eye: Point, wanted: (kind: K) => boolean = () => true): F[] {
     const ready: F[] = [];
-    for (const kind of this.options.kinds) {
+    for (const kind of this.kinds) {
       if (!wanted(kind) || !kind.places.some((place) => distanceTo(place, eye) < VIEW_DISTANCE)) {
         this.close(kind);
         continue;

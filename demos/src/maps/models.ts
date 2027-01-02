@@ -92,7 +92,6 @@ export class Models {
   private readonly files: NearFiles<ModelKind, ModelFile>;
   private readonly mirror: ThreeModule.Group;
   private moving = false;
-  private readonly kinds: ModelKind[];
   /** Files near the camera. */
   private ready: ModelFile[] = [];
 
@@ -100,9 +99,9 @@ export class Models {
     this.mirror = new THREE.Group();
     this.mirror.scale.z = -1;
     options.scene.add(this.mirror);
-    this.kinds = options.kinds.map((kind) => ({ ...kind }));
     this.files = new NearFiles({
-      kinds: this.kinds,
+      kinds: options.kinds,
+      key: ({ path, action }) => `${path}|${action}`,
       load: (kind, cancelled) => this.load(kind, cancelled),
       close: (file) => this.close(file),
       onChange: options.onChange,
@@ -121,13 +120,7 @@ export class Models {
 
   /** Show other models. Those that stay, also in another place, go on playing. */
   setKinds(kinds: ModelKind[]): void {
-    const key = ({ path, action }: ModelKind) => `${path}|${action}`;
-    const next = new Map(kinds.map((kind) => [key(kind), kind]));
-    for (const kind of this.kinds) {
-      kind.places = next.get(key(kind))?.places ?? [];
-      next.delete(key(kind));
-    }
-    this.kinds.push(...[...next.values()].map((kind) => ({ ...kind })));
+    this.files.setKinds(kinds);
   }
 
   /** Bounds of a model in the game's coordinates; null unless it is loaded and has meshes. */
