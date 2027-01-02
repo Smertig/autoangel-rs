@@ -100,7 +100,7 @@ export function ClientPatchDialog({
     choice.setAccepted(new Set());
     if (await isInterrupted(chosen)) setInterrupted(chosen);
     else if (await isClientFolder(chosen)) setFolder(chosen);
-    else throw new Error(`There are no .pck files in the folder ${chosen.name}. Choose the one named element.`);
+    else throw new Error(`There are no .pck files or maps in the folder ${chosen.name}. Choose the one named element.`);
   };
 
   const chooseFolder = () => run(async () =>
