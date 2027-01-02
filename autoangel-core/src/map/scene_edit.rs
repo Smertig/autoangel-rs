@@ -1,7 +1,7 @@
 //! Changes of objects on a map. Everything else in the file stays as it is, byte for byte.
 
 use super::scene::{
-    AnimatedModel, BlockLayout, DATA_REF_SIZE, SCENE_HEADER_SIZE, read_scene_version,
+    AnimatedModel, BlockLayout, BlockTail, DATA_REF_SIZE, SCENE_HEADER_SIZE, read_scene_version,
 };
 use super::{read_u32, read_vec3};
 use crate::model::common::read_count;
@@ -18,8 +18,65 @@ pub use buildings::{
 
 /// Offsets of the lists of tree and grass kinds, in the header.
 const KIND_OFFSETS: [usize; 2] = [36, 40];
-/// Offset of the number of animated models in a block.
-const NUM_MODELS: u64 = 28;
+
+/// An object whose whole record is in a block of the `.ecwld`.
+trait InlineObject: PartialEq + Sized {
+    const NAME: &str;
+    /// Offset of the number of these objects in a block.
+    const COUNT_OFFSET: u64;
+
+    fn export_id(&self) -> u32;
+    fn path(&self) -> &str;
+    /// Position, direction and up.
+    fn pose(&self) -> [[f32; 3]; 3];
+    /// Where the objects of a block are, all together and each one.
+    fn take_from(tail: BlockTail) -> (Range<usize>, Vec<(Range<usize>, Self)>);
+    /// Check what only these objects have.
+    fn check(&self, version: u32) -> Result<()>;
+    fn write(&self, export_id: u32, version: u32) -> Result<Vec<u8>>;
+}
+
+impl InlineObject for AnimatedModel {
+    const NAME: &str = "Animated model";
+    const COUNT_OFFSET: u64 = 28;
+
+    fn export_id(&self) -> u32 {
+        self.export_id
+    }
+
+    fn path(&self) -> &str {
+        &self.model_path
+    }
+
+    fn pose(&self) -> [[f32; 3]; 3] {
+        [self.pos, self.dir, self.up]
+    }
+
+    fn take_from(tail: BlockTail) -> (Range<usize>, Vec<(Range<usize>, Self)>) {
+        (tail.model_bytes, tail.models)
+    }
+
+    fn check(&self, version: u32) -> Result<()> {
+        if !(self.scale.is_finite() && self.scale > 0.0) {
+            bail!("The scale must be above 0");
+        }
+        if version < 17 && self.scale != 1.0 {
+            bail!("Maps of version {version} do not store the scale of models");
+        }
+        Ok(())
+    }
+
+    fn write(&self, export_id: u32, version: u32) -> Result<Vec<u8>> {
+        let mut record = export_id.to_le_bytes().to_vec();
+        put_floats(&mut record, self.pose().as_flattened());
+        if version >= 17 {
+            put_floats(&mut record, &[self.scale]);
+        }
+        put_text(&mut record, &self.model_path)?;
+        put_text(&mut record, &self.action)?;
+        Ok(record)
+    }
+}
 
 /// Replacement of one list of records in a block.
 struct BlockRecords {
@@ -45,21 +102,28 @@ pub async fn replace_animated_models<R: DataReader>(
     ecwld: &DataSource<R>,
     models: &[AnimatedModel],
 ) -> Result<Vec<u8>> {
+    replace_objects(ecwld, models).await
+}
+
+async fn replace_objects<R: DataReader, T: InlineObject>(
+    ecwld: &DataSource<R>,
+    objects: &[T],
+) -> Result<Vec<u8>> {
     let version = read_scene_version(ecwld).await?;
     let grid = BlockGrid::read(ecwld).await?;
     let bytes = ecwld.to_bytes().await?.to_vec();
 
     let mut wanted = HashMap::new();
-    for model in models.iter().filter(|model| model.export_id != 0) {
-        if wanted.insert(model.export_id, model).is_some() {
-            bail!("Animated model {} is given twice", model.export_id);
+    for object in objects.iter().filter(|object| object.export_id() != 0) {
+        if wanted.insert(object.export_id(), object).is_some() {
+            bail!("{} {} is given twice", T::NAME, object.export_id());
         }
     }
 
     let mut max_id = 0;
     let mut blocks = Vec::new();
     let mut extents = Vec::new();
-    // Models that are new in a block, by its index.
+    // Objects that are new in a block, by its index.
     let mut placed = Vec::new();
     for index in 0..grid.num_blocks {
         let layout = BlockLayout::read(ecwld, index as u64, version).await?;
@@ -69,20 +133,22 @@ pub async fn replace_animated_models<R: DataReader>(
             .max(max_ref_id(ecwld, tail.critters.start..tail.routes.end).await?)
             .max(tail.inline_ids().max().unwrap_or(0));
 
+        let end = tail.end;
+        let (range, stored_objects) = T::take_from(tail);
         let mut block = BlockRecords {
             block: layout.start,
-            range: tail.model_bytes,
+            range,
             records: Vec::new(),
             count: 0,
             changed: false,
         };
-        for (record, stored) in tail.models {
-            match wanted.remove(&stored.export_id) {
-                Some(model) if *model == stored => block.add(&bytes[record]),
-                Some(model) => {
+        for (record, stored) in stored_objects {
+            match wanted.remove(&stored.export_id()) {
+                Some(object) if *object == stored => block.add(&bytes[record]),
+                Some(object) => {
                     block.changed = true;
-                    let record = write_animated_model(model, model.export_id, version)?;
-                    match grid.block_at(model)? {
+                    let record = write_object(object, object.export_id(), version)?;
+                    match grid.block_at(object)? {
                         same if same == index => block.add(&record),
                         other => placed.push((other, record)),
                     }
@@ -90,30 +156,30 @@ pub async fn replace_animated_models<R: DataReader>(
                 None => block.changed = true,
             }
         }
-        if tail.end > bytes.len() as u64 {
+        if end > bytes.len() as u64 {
             bail!("ecwld: block {index} goes past the end of the file");
         }
         blocks.push(block);
-        extents.push((layout.start, tail.end));
+        extents.push((layout.start, end));
     }
     check_extents(ecwld, extents).await?;
     if let Some(id) = wanted.keys().min() {
-        bail!("There is no animated model {id} on the map");
+        bail!("There is no {} {id} on the map", T::NAME.to_lowercase());
     }
 
-    for model in models.iter().filter(|model| model.export_id == 0) {
+    for object in objects.iter().filter(|object| object.export_id() == 0) {
         max_id = max_id
             .checked_add(1)
             .ok_or_else(|| eyre!("No free IDs are left on the map"))?;
-        let record = write_animated_model(model, max_id, version)?;
-        placed.push((grid.block_at(model)?, record));
+        let record = write_object(object, max_id, version)?;
+        placed.push((grid.block_at(object)?, record));
     }
     for (index, record) in placed {
         blocks[index].add(&record);
         blocks[index].changed = true;
     }
 
-    write_blocks(bytes, blocks, NUM_MODELS)
+    write_blocks(bytes, blocks, T::COUNT_OFFSET)
 }
 
 /// Replace one list in each changed block and shift the file's block and kind offsets.
@@ -205,47 +271,39 @@ async fn max_ref_id<R: DataReader>(ecwld: &DataSource<R>, refs: Range<u64>) -> R
     Ok(max_id)
 }
 
-fn write_animated_model(model: &AnimatedModel, export_id: u32, version: u32) -> Result<Vec<u8>> {
-    check_animated_model(model, version)
-        .wrap_err_with(|| format!("Animated model {}", model.model_path))?;
-    let mut record = export_id.to_le_bytes().to_vec();
-    for value in [model.pos, model.dir, model.up].as_flattened() {
-        record.extend(value.to_le_bytes());
-    }
-    if version >= 17 {
-        record.extend(model.scale.to_le_bytes());
-    }
-    for text in [&model.model_path, &model.action] {
-        let text = GBK
-            .encode(text, EncoderTrap::Strict)
-            .map_err(|_| eyre!("“{text}” has characters that are not in GBK"))?;
-        record.extend((text.len() as u32).to_le_bytes());
-        record.extend(text);
-    }
-    Ok(record)
+fn put_floats(record: &mut Vec<u8>, values: &[f32]) {
+    record.extend(values.iter().flat_map(|value| value.to_le_bytes()));
 }
 
-fn check_animated_model(model: &AnimatedModel, version: u32) -> Result<()> {
-    if model.model_path.is_empty() {
+fn put_text(record: &mut Vec<u8>, text: &str) -> Result<()> {
+    let text = GBK
+        .encode(text, EncoderTrap::Strict)
+        .map_err(|_| eyre!("“{text}” has characters that are not in GBK"))?;
+    record.extend((text.len() as u32).to_le_bytes());
+    record.extend(text);
+    Ok(())
+}
+
+fn write_object<T: InlineObject>(object: &T, export_id: u32, version: u32) -> Result<Vec<u8>> {
+    check_object(object, version).wrap_err_with(|| format!("{} {}", T::NAME, object.path()))?;
+    object.write(export_id, version)
+}
+
+fn check_object(object: &impl InlineObject, version: u32) -> Result<()> {
+    if object.path().is_empty() {
         bail!("The path is empty");
     }
-    let [dir, up] = [model.dir, model.up];
+    let [pos, dir, up] = object.pose();
     let dot = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
     let is_near = |value: f32, expected: f32| (value - expected).abs() < 0.01;
     // Comparisons with NaN are false, so it does not pass either.
     if !(is_near(dot(dir, dir), 1.0) && is_near(dot(up, up), 1.0) && is_near(dot(dir, up), 0.0)) {
         bail!("Directions must be perpendicular and have the length of 1");
     }
-    if !model.pos[1].is_finite() {
+    if !pos[1].is_finite() {
         bail!("The height is not a number");
     }
-    if !(model.scale.is_finite() && model.scale > 0.0) {
-        bail!("The scale must be above 0");
-    }
-    if version < 17 && model.scale != 1.0 {
-        bail!("Maps of version {version} do not store the scale of models");
-    }
-    Ok(())
+    object.check(version)
 }
 
 /// Scene blocks that cover the map, row by row from the corner with the minimum X and maximum Z.
@@ -275,15 +333,15 @@ impl BlockGrid {
         Ok(grid)
     }
 
-    /// Index of the block that a model belongs to: the one with its position.
-    fn block_at(&self, model: &AnimatedModel) -> Result<usize> {
-        let [x, _, z] = model.pos.map(f64::from);
+    /// Index of the block that an object belongs to: the one with its position.
+    fn block_at(&self, object: &impl InlineObject) -> Result<usize> {
+        let [x, _, z] = object.pose()[0].map(f64::from);
         // A block has its left and bottom edges, but not the other two.
         let col = ((x + self.width / 2.0) / self.block_size).floor();
         let row = ((self.length / 2.0 - z) / self.block_size).ceil() - 1.0;
         let is_inside = |value: f64, count: usize| value >= 0.0 && value < count as f64;
         if !is_inside(col, self.cols) || !is_inside(row, self.rows) {
-            bail!("{} at {x}, {z} is outside of the map", model.model_path);
+            bail!("{} at {x}, {z} is outside of the map", object.path());
         }
         Ok(row as usize * self.cols + col as usize)
     }
