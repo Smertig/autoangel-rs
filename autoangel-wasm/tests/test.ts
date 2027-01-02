@@ -12,6 +12,7 @@ import {
   downgradeStck,
   ElementsConfig,
   ElementsData,
+  BmdBuilder,
   GrassAreas,
   GroundLightMaps,
   GroundMasks,
@@ -1651,6 +1652,30 @@ describe("map files", () => {
     assert.deepEqual([Math.min(...xs), Math.max(...xs)], [7, 13]);
     assert.deepEqual(transformBmd(boxBmd(), {}), boxBmd());
     assert.throws(() => transformBmd(boxBmd(), { scale: 0 }), /scale/);
+  });
+
+  it("makes a building", () => {
+    const mesh = {
+      texture_map: "building\\textures\\wall.dds",
+      positions: new Float32Array([0, 0, 0, 0, 2, 0, 4, 0, 0]),
+      normals: new Float32Array([0, 0, -1, 0, 0, -1, 0, 0, -1]),
+      uvs: new Float32Array([0, 1, 0, 0, 1, 1]),
+      day_colors: new Uint32Array(3).fill(0xff808080),
+      night_colors: new Uint32Array(3).fill(0xff303030),
+      indices: new Uint32Array([0, 1, 2]),
+      two_sided: true,
+    };
+    const builder = new BmdBuilder();
+    assert.throws(() => builder.build(), /empty/);
+    builder.addMesh(mesh);
+    assert.throws(() => builder.addMesh({ ...mesh, uvs: new Float32Array(5) }), /5 numbers in uvs/);
+    const [built, ...rest] = parseBmd(builder.build()).meshes;
+    assert.equal(rest.length, 0);
+    assert.equal(built.texture_map, mesh.texture_map);
+    assert.deepEqual(built.positions, [[0, 0, 0], [0, 2, 0], [4, 0, 0]]);
+    assert.deepEqual(built.uvs, [[0, 1], [0, 0], [1, 1]]);
+    assert.deepEqual(built.indices, [0, 1, 2]);
+    assert.deepEqual([built.day_colors[0], built.night_colors[0]], [0xff808080, 0xff303030]);
   });
 
   it("edits buildings", () => {

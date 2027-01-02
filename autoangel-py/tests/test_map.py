@@ -70,6 +70,24 @@ def test_hulls_follow_the_building():
     assert model.data == moved
 
 
+def test_build_bmd():
+    builder = autoangel.BmdBuilder()
+    with pytest.raises(Exception, match="empty"):
+        builder.build()
+    corners = [(0, 0, 0), (0, 2, 0), (4, 0, 0)]
+    light = [0xFF808080] * 3
+    builder.add_mesh("building\\textures\\wall.dds", corners, [(0, 0, -1)] * 3, [(0, 1), (0, 0), (1, 1)],
+                     light, light, [0, 1, 2], two_sided=True)
+    with pytest.raises(Exception, match="index 3"):
+        builder.add_mesh("wall.dds", corners, corners, [(0, 0)] * 3, light, light, [0, 1, 3])
+    bmd = builder.build()
+    assert autoangel.read_bmd_hulls(bmd) == []
+
+    add = autoangel.AddBuilding("wall.bmd", bmd, (1, 2, 3), reflect=False, refract=False)
+    result = autoangel.edit_buildings(*map_files(False), [add])
+    assert autoangel.transform_bmd(bmd, pos=(1, 2, 3)) == result.bmds[0].data
+
+
 def test_edit_errors():
     ecwld, ecbsd = map_files(True)
     orientation = autoangel.BuildingOrientation((0, 0, 1), (0, 1, 0))
