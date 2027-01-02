@@ -42,6 +42,24 @@ def test_delete_building():
     assert result.bmds == []
 
 
+def box_bmd():
+    """A collision-only cube: one convex hull and no meshes."""
+    data = b"MOXB" + words(0x80000001) + b"\1" + words(0x10000002)
+    data += words(1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0)  # scale, dir, up, pos
+    data += words(0, 1, 0)  # meshes, hulls, meshes of the hull
+    data += words(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, -1.0, -1.0, -1.0, 1.0, 1.0, 1.0)  # center, half size, min, max
+    data += words(0, 6)  # flags, planes
+    for axis in range(3):
+        for sign in -1.0, 1.0:
+            data += words(*(sign if i == axis else 0.0 for i in range(3)), 1.0) + b"\0"
+    return data
+
+
+def test_read_hulls():
+    [hull] = autoangel.read_bmd_hulls(box_bmd())
+    assert [len(face) for face in hull.faces] == [4] * 6
+
+
 def test_edit_errors():
     ecwld, ecbsd = map_files(True)
     orientation = autoangel.BuildingOrientation((0, 0, 1), (0, 1, 0))

@@ -1,5 +1,5 @@
 pub mod bmd;
-pub(crate) mod bmd_edit;
+pub mod bmd_edit;
 pub mod bon;
 pub(crate) mod common;
 pub mod ecm;

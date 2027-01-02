@@ -25,6 +25,7 @@ import {
   decodeTga,
   parseAnimation,
   parseBmd,
+  parseBmdHulls,
   parseMapScene,
   replaceAnimatedModels,
   editBuildings,
@@ -1613,6 +1614,11 @@ describe("map files", () => {
       ...planes.flat(),
     ]);
   };
+
+  it("reads the collision of a building", () => {
+    const [hull] = parseBmdHulls(boxBmd());
+    assert.deepEqual(hull.faces.map((face) => face.length), [4, 4, 4, 4, 4, 4]);
+  });
 
   it("edits buildings", () => {
     // A map of one block, with one building or without any.

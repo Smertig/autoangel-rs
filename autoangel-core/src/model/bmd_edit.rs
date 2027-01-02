@@ -8,9 +8,11 @@
 //! "bevels", cut them off: six along the axes and some through the edges. They depend on the axes of
 //! the world, so a turned hull needs new ones.
 
-use super::bmd::BmdModel;
+use super::bindable;
+use super::bmd::{BmdLayout, BmdModel};
 use crate::util::data_source::DataSource;
 use eyre::{Result, WrapErr, bail, eyre};
+use macro_rules_attribute::apply;
 
 /// The only version in clients whose hulls have this format.
 const VERSION: u32 = 0x10000002;
@@ -41,6 +43,40 @@ type Vec3 = [f64; 3];
 /// Images of the three axes.
 type Matrix = [Vec3; 3];
 
+/// A convex part of a building's collision, in the coordinates of the map.
+#[apply(bindable)]
+pub struct BmdHull {
+    /// Corners of each face in order.
+    pub faces: Vec<Vec<[f32; 3]>>,
+}
+
+/// Read the collision of a building model. It is stored where the building stands on the map.
+pub async fn parse_bmd_hulls(data: &[u8]) -> Result<Vec<BmdHull>> {
+    let (_, _, hulls) = read_model(data).await?;
+    let hulls = hulls.brushes.into_iter().enumerate();
+    hulls
+        .map(|(index, brush)| {
+            let hull = brush.into_hull();
+            hull.wrap_err_with(|| format!("BMD: cannot build hull {index}"))
+        })
+        .collect()
+}
+
+/// Read a model with its hulls and the layout of the file.
+async fn read_model(data: &[u8]) -> Result<(BmdModel, BmdLayout, Hulls)> {
+    let source = DataSource::from_bytes(data.to_vec());
+    let (model, layout) = BmdModel::parse_with_layout(&source).await?;
+    if model.version != VERSION {
+        bail!(
+            "BMD: unknown format of hulls in version 0x{:08X}",
+            model.version
+        );
+    }
+    let hulls =
+        Hulls::read(&data[layout.meshes_end as usize..]).wrap_err("BMD: wrong convex hulls")?;
+    Ok((model, layout, hulls))
+}
+
 /// A copy of a model in its new place.
 #[derive(Debug)]
 pub(crate) struct TransformedBmd {
@@ -64,16 +100,8 @@ pub(crate) async fn transform_bmd(
     pos: Option<[f32; 3]>,
     orientation: Option<([f32; 3], [f32; 3])>,
 ) -> Result<TransformedBmd> {
-    let source = DataSource::from_bytes(data.to_vec());
-    let (model, layout) = BmdModel::parse_with_layout(&source).await?;
-    if model.version != VERSION {
-        bail!(
-            "BMD: cannot move a model of version 0x{:08X}",
-            model.version
-        );
-    }
+    let (model, layout, mut hulls) = read_model(data).await?;
     let hulls_start = layout.meshes_end as usize;
-    let mut hulls = Hulls::read(&data[hulls_start..]).wrap_err("BMD: wrong convex hulls")?;
 
     let (dir, up) = orientation.unwrap_or((model.dir, model.up));
     let new_pos = pos.unwrap_or(model.pos);
@@ -298,6 +326,50 @@ impl Brush {
         let new_center = add(apply(sub(center, from), &turn.points), to);
         self.shift(scale(center, -1.0));
 
+        let mut faces = self.solid_faces()?;
+        for face in &mut faces {
+            // Rounded as it will be stored, so that the plane is exact next to the hull and not at
+            // the origin of the map.
+            let normal = apply(face.side.normal, &turn.normals);
+            face.side.normal = to_f32(normalize(normal)).map(f64::from);
+            face.side.dist /= length(normal);
+            for point in &mut face.polygon {
+                *point = apply(*point, &turn.points);
+            }
+        }
+        let points: Vec<Vec3> = polygon_points(&faces).collect();
+        if let Some(bounds) = Bounds::around(points.iter().copied()) {
+            self.bounds = bounds;
+        }
+        self.sides = add_bevels(faces, &points, &self.bounds);
+        if self.sides.len() > MAX_SIDES {
+            bail!("More than {MAX_SIDES} planes are needed");
+        }
+        self.shift(new_center);
+        Ok(())
+    }
+
+    fn into_hull(mut self) -> Result<BmdHull> {
+        // For precision, like in `turn`.
+        let center = self.bounds.center();
+        self.shift(scale(center, -1.0));
+        let faces = self.solid_faces()?.into_iter().map(|face| face.polygon);
+        Ok(BmdHull {
+            faces: faces
+                .filter(|polygon| polygon.len() > 2)
+                .map(|polygon| {
+                    polygon
+                        .into_iter()
+                        .map(|p| to_f32(add(p, center)))
+                        .collect()
+                })
+                .collect(),
+        })
+    }
+
+    /// The faces of the hull, also if it is not closed or its planes are imprecise. It must be
+    /// close to the origin.
+    fn solid_faces(&self) -> Result<Vec<Face>> {
         if self.sides.len() > MAX_SIDES {
             bail!("More than {MAX_SIDES} planes");
         }
@@ -320,26 +392,7 @@ impl Brush {
             faces.truncate(faces.len() - limits.len());
             faces.extend(faces_of(&limits, 0.0, &self.bounds));
         }
-        for face in &mut faces {
-            // Rounded as it will be stored, so that the plane is exact next to the hull and not at
-            // the origin of the map.
-            let normal = apply(face.side.normal, &turn.normals);
-            face.side.normal = to_f32(normalize(normal)).map(f64::from);
-            face.side.dist /= length(normal);
-            for point in &mut face.polygon {
-                *point = apply(*point, &turn.points);
-            }
-        }
-        let points: Vec<Vec3> = polygon_points(&faces).collect();
-        if let Some(bounds) = Bounds::around(points.iter().copied()) {
-            self.bounds = bounds;
-        }
-        self.sides = add_bevels(faces, &points, &self.bounds);
-        if self.sides.len() > MAX_SIDES {
-            bail!("More than {MAX_SIDES} planes are needed");
-        }
-        self.shift(new_center);
-        Ok(())
+        Ok(faces)
     }
 
     /// The planes of the hull itself, each with the polygon that the others leave if all of them
@@ -738,6 +791,10 @@ pub(crate) mod tests {
         pollster::block_on(transform_bmd(data, pos, orientation))
     }
 
+    fn polygons(data: &[u8]) -> Vec<BmdHull> {
+        pollster::block_on(parse_bmd_hulls(data)).unwrap()
+    }
+
     fn brushes(data: &[u8]) -> Vec<Brush> {
         Hulls::read(&data[model(Z).len()..]).unwrap().brushes
     }
@@ -974,6 +1031,26 @@ pub(crate) mod tests {
         assert!(overlaps(turned, [5.0, 3.0, -5.0], 1.0));
         assert!(!overlaps(turned, [7.5, 3.0, -7.5], 1.0));
         assert!(!overlaps(turned, [5.0, 3.0, -2.0], 1.0));
+    }
+
+    #[test]
+    fn gives_the_faces_of_hulls_on_the_map() {
+        let hulls = polygons(&file(Z, &[wall(), house()]));
+        let sizes = |hull: &BmdHull| {
+            let mut sizes: Vec<_> = hull.faces.iter().map(Vec::len).collect();
+            sizes.sort();
+            sizes
+        };
+        assert_eq!(sizes(&hulls[0]), [4; 6]);
+        // Two gables of five corners: the walls are 4 m high.
+        assert_eq!(sizes(&hulls[1]), [4, 4, 4, 4, 4, 5, 5]);
+        for hull in &hulls {
+            let points = hull.faces.iter().flatten().map(|p| p.map(f64::from));
+            let Bounds { min, max } = Bounds::around(points).unwrap();
+            assert_near(to_f32(min), [92.0, 20.0, -302.0]);
+            assert_near(to_f32(max), [108.0, 26.0, -298.0]);
+        }
+        assert!(polygons(&model(Z)).is_empty());
     }
 
     #[test]

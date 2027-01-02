@@ -511,6 +511,15 @@ pub fn parse_bmd(data: &[u8]) -> Result<autoangel_core::model::bmd::BmdModel, Js
         .map_err(|e| crate::format_error(&e))
 }
 
+/// Read the convex hulls that are the collision of a BMD, in the coordinates of the map.
+#[wasm_bindgen(js_name = "parseBmdHulls")]
+pub fn parse_bmd_hulls(
+    data: &[u8],
+) -> Result<Vec<autoangel_core::model::bmd_edit::BmdHull>, JsError> {
+    pollster::block_on(autoangel_core::model::bmd_edit::parse_bmd_hulls(data))
+        .map_err(|e| crate::format_error(&e))
+}
+
 /// Parse still meshes of a simple MOX model, such as a tuft of grass, from bytes.
 #[wasm_bindgen(js_name = "parseMox")]
 pub fn parse_mox(data: &[u8]) -> Result<autoangel_core::model::mox::MoxModel, JsError> {
