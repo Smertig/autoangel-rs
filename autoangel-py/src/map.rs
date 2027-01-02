@@ -2,6 +2,7 @@ use autoangel_core::map::scene::{self, Building};
 use autoangel_core::map::scene_edit::{
     self, BuildingEdit, BuildingEditResult, BuildingOrientation, EditedBmd,
 };
+use autoangel_core::model::bmd_edit::{self, BmdHull};
 use autoangel_core::util::data_source::DataSource;
 use pyo3::prelude::*;
 
@@ -127,6 +128,12 @@ fn edit_buildings(
     ))?)
 }
 
+/// Read the collision of a building from its ``.bmd``.
+#[pyfunction]
+fn read_bmd_hulls(data: &[u8]) -> PyResult<Vec<BmdHull>> {
+    Ok(pollster::block_on(bmd_edit::parse_bmd_hulls(data))?)
+}
+
 pub fn fill_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Building>()?;
     m.add_class::<PyBuildingOrientation>()?;
@@ -135,7 +142,9 @@ pub fn fill_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyDeleteBuilding>()?;
     m.add_class::<EditedBmd>()?;
     m.add_class::<BuildingEditResult>()?;
+    m.add_class::<BmdHull>()?;
     m.add_function(wrap_pyfunction!(read_buildings, m)?)?;
     m.add_function(wrap_pyfunction!(edit_buildings, m)?)?;
+    m.add_function(wrap_pyfunction!(read_bmd_hulls, m)?)?;
     Ok(())
 }

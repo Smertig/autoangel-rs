@@ -56,6 +56,15 @@
 
             </li>
             <li>
+                    <a class="class" href="#BmdHull">BmdHull</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#BmdHull.faces">faces</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
                     <a class="class" href="#Bone">Bone</a>
                             <ul class="memberlist">
                         <li>
@@ -2126,6 +2135,9 @@
                     <a class="function" href="#read_animation">read_animation</a>
             </li>
             <li>
+                    <a class="function" href="#read_bmd_hulls">read_bmd_hulls</a>
+            </li>
+            <li>
                     <a class="function" href="#read_buildings">read_buildings</a>
             </li>
             <li>
@@ -2395,6 +2407,34 @@ This should work for you, if you don't use exotic game version (otherwise, you s
     <a class="headerlink" href="#Animation.bone_tracks"></a>
     
     
+
+                            </div>
+                </section>
+                <section id="BmdHull">
+                    <div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">BmdHull</span>:
+
+        
+    </div>
+    <a class="headerlink" href="#BmdHull"></a>
+    
+            <div class="docstring"><p>A convex part of a building's collision, in the coordinates of the map.</p>
+</div>
+
+
+                            <div id="BmdHull.faces" class="classattr">
+                                <div class="attr variable">
+            <span class="name">faces</span><span class="annotation">: List[List[Tuple[float, float, float]]]</span>
+
+        
+    </div>
+    <a class="headerlink" href="#BmdHull.faces"></a>
+    
+            <div class="docstring"><p>Corners of each face in order.</p>
+</div>
+
 
                             </div>
                 </section>
@@ -10919,6 +10959,33 @@ Without edits the files are only checked and returned as they are.</p>
 
 <ul>
 <li><strong>ValueError</strong>:  If the data is not a valid STCK file.</li>
+</ul>
+</div>
+
+
+                </section>
+                <section id="read_bmd_hulls">
+                    <div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">read_bmd_hulls</span><span class="signature pdoc-code condensed">(<span class="param"><span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span></span><span class="return-annotation">) -> <span class="n">List</span><span class="p">[</span><span class="n"><a href="#BmdHull">BmdHull</a></span><span class="p">]</span>:</span></span>
+
+        
+    </div>
+    <a class="headerlink" href="#read_bmd_hulls"></a>
+    
+            <div class="docstring"><p>Read the collision of a building.</p>
+
+<h6 id="parameters">Parameters</h6>
+
+<ul>
+<li><strong>data</strong>:  Content of the <code>.bmd</code> file.</li>
+</ul>
+
+<h6 id="raises">Raises</h6>
+
+<ul>
+<li><strong>Exception</strong>:  If the file is damaged or its version is not supported.</li>
 </ul>
 </div>
 

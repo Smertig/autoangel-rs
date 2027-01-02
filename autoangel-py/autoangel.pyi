@@ -854,6 +854,25 @@ class BuildingEditResult:
     bmds: List[EditedBmd]
 
 
+@final
+class BmdHull:
+    """
+    A convex part of a building's collision, in the coordinates of the map.
+    """
+    faces: List[List[Tuple[float, float, float]]]
+    """Corners of each face in order."""
+
+
+def read_bmd_hulls(data: bytes) -> List[BmdHull]:
+    """
+    Read the collision of a building.
+
+    :param data: Content of the ``.bmd`` file.
+    :raises Exception: If the file is damaged or its version is not supported.
+    """
+    ...
+
+
 def read_buildings(ecwld: bytes, ecbsd: bytes) -> List[Building]:
     """
     Read the buildings of a map.
