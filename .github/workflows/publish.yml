@@ -24,7 +24,7 @@ jobs:
       version: ${{ steps.extract_version.outputs.version }}
     steps:
       - name: Checkout master
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           lfs: true
 
@@ -81,10 +81,10 @@ jobs:
     outputs:
       wheel_paths: ${{ steps.build_wheel.outputs.wheel_paths }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Build wheels (3.7 and beyond due to abi3, see also Cargo.toml)
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{env.PYTHON_VERSION}}
           architecture: ${{matrix.python_arch}}
@@ -100,7 +100,7 @@ jobs:
           args: --release ${{matrix.maturin_extra_args}}
 
       - name: Upload wheel as artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: wheels-${{matrix.name}}
           path: target/wheels/*.whl
@@ -116,7 +116,7 @@ jobs:
       contents: read
     steps:
       - name: Download all wheels
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: wheels
 
@@ -154,10 +154,10 @@ jobs:
       id-token: write # npm trusted publishing (OIDC)
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Trusted publishing needs npm >= 11.5.1 (bundled with Node 24)
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
@@ -195,7 +195,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -210,13 +210,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{env.PYTHON_VERSION}}
 
@@ -234,7 +234,7 @@ jobs:
     name: Update Docs for v${{ needs.bump_tag.outputs.version }}
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Assemble site
         run: python scripts/assemble_site.py _site

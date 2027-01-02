@@ -23,7 +23,7 @@ jobs:
     name: Compare benchmarks
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           lfs: true
 
@@ -39,7 +39,7 @@ jobs:
         run: set -o pipefail && cd autoangel-core && cargo bench --bench elements_mem --bench pck_mem | tee mem_output.txt
 
       - name: Compare time benchmarks
-        uses: benchmark-action/github-action-benchmark@v1.21.0
+        uses: benchmark-action/github-action-benchmark@v1.22.2
         with:
           name: Rust Benchmark (Time)
           tool: 'cargo'
@@ -51,7 +51,7 @@ jobs:
           save-data-file: false
 
       - name: Compare memory benchmarks
-        uses: benchmark-action/github-action-benchmark@v1.21.0
+        uses: benchmark-action/github-action-benchmark@v1.22.2
         with:
           name: Rust Benchmark (Memory)
           tool: 'cargo'
