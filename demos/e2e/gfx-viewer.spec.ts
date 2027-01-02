@@ -27,7 +27,6 @@ async function loadGfxViewer(page: import('@playwright/test').Page) {
 }
 
 test('GFX viewer mounts header, sidebar, scene, and transport', async ({ page }) => {
-  test.setTimeout(60000);
   await loadGfxViewer(page);
 
   // Header badge "GFX v…" is the mount signal.
@@ -47,7 +46,6 @@ test('GFX viewer mounts header, sidebar, scene, and transport', async ({ page })
 });
 
 test('toggling a row checkbox flips its checked state', async ({ page }) => {
-  test.setTimeout(60000);
   await loadGfxViewer(page);
 
   const firstRow = page.locator('[data-row]').first();
@@ -62,7 +60,6 @@ test('toggling a row checkbox flips its checked state', async ({ page }) => {
 });
 
 test('restart button resets the time readout near 0', async ({ page }) => {
-  test.setTimeout(60000);
   await loadGfxViewer(page);
 
   // Let the clock advance for ~1.5s so the readout is well past 0.
@@ -86,7 +83,6 @@ test('restart button resets the time readout near 0', async ({ page }) => {
 });
 
 test('speed slider updates speed label', async ({ page }) => {
-  test.setTimeout(60000);
   await loadGfxViewer(page);
 
   const slider = page.locator('input[type="range"][title="Playback speed (double-click to reset)"]');
@@ -119,7 +115,6 @@ test('speed slider updates speed label', async ({ page }) => {
 });
 
 test('clicking a row opens the drawer; close button dismisses it', async ({ page }) => {
-  test.setTimeout(60000);
   await loadGfxViewer(page);
 
   const firstRow = page.locator('[data-row]').first();

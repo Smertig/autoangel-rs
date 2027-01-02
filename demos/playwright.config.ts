@@ -19,7 +19,8 @@ if (existsSync(wasmPkg)) {
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 30000,
+  // CI draws 3D scenes on the CPU, several at a time.
+  timeout: 60000,
   retries: 0,
   // Otherwise one worker runs all tests of a file, and the largest file holds up the run.
   fullyParallel: true,

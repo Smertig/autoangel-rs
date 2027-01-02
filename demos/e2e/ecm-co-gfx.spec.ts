@@ -33,7 +33,6 @@ async function expectAttachedToHead(page: Page): Promise<void> {
 }
 
 test('CoGfx spawns on a static ECM without clips', async ({ page }) => {
-  test.setTimeout(60000);
   await openEcm(page, 'ecm_with_co_gfx_static.pck');
   await expect.poll(() => coGfxFired(page), { timeout: 10000 }).toBe(1);
   await expectAttachedToHead(page);
@@ -41,7 +40,6 @@ test('CoGfx spawns on a static ECM without clips', async ({ page }) => {
 });
 
 test('CoGfx spawns once and survives clip switches', async ({ page }) => {
-  test.setTimeout(60000);
   await openEcm(page, 'ecm_with_co_gfx.pck');
   await expect.poll(() => coGfxFired(page), { timeout: 10000 }).toBe(1);
   await expectAttachedToHead(page);
