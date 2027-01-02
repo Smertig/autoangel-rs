@@ -4,14 +4,14 @@ import { normalizePath } from '@shared/util/path';
 import { rootOf } from './newPath';
 import { changeTo, type Changes, type FileChange, type StepFile } from './types';
 
-/** What a patch does to one file of the open packages. */
-export type PlannedFile = {
+/** What a patch does to one file; `step` is what to do to apply it. */
+export type PlannedFile<Step = StepFile> = {
   path: string;
   status: FileChange['status'];
 } & (
-  | { outcome: 'ready'; step: StepFile }
+  | { outcome: 'ready'; step: Step }
   /** Would overwrite or delete a file that is not the one the patch was made for. */
-  | { outcome: 'conflict'; step: StepFile }
+  | { outcome: 'conflict'; step: Step }
   /** The file is already as after the patch. */
   | { outcome: 'done' }
   | { outcome: 'impossible'; reason: string }
@@ -46,45 +46,64 @@ export function findTargets(
 }
 
 /** Compare every file of a patch with the packages. Changes nothing. */
-export async function planPatch(
+export function planPatch(
   patch: Patch,
   { pathIndex, changes, getFile }: EditedPackages,
   /** The package to change by root folder. */
   targets: ReadonlyMap<string, PackageSlot | undefined>,
   signal: AbortSignal,
 ): Promise<PlannedFile[]> {
-  const plan = new Map<string, PlannedFile>();
+  return comparePatch(patch, async (path) => {
+    const slot = targets.get(rootOf(path));
+    if (!slot) throw new Error(`No open package has the folder ${rootOf(path)}`);
+    const exists = pathIndex.get(path)?.some((e) => e.pkgId === slot.pkgId) ?? false;
+    return {
+      before: exists ? await getFile(slot.pkgId, path) : undefined,
+      toStep: (content) => ({
+        fileId: slot.fileId,
+        path,
+        change: changeTo(content, exists, changes.get(slot.fileId)?.get(path)),
+      }),
+    };
+  }, signal);
+}
+
+/** Compare every file of a patch with the one that `find` returns; its errors are of that file only. */
+export async function comparePatch<Step>(
+  patch: Patch,
+  find: (path: string) => Promise<{
+    /** `undefined` if there is no such file. */
+    before: Uint8Array | undefined;
+    /** `null` is for deleting the file. */
+    toStep: (content: Blob | null) => Step;
+  }>,
+  signal: AbortSignal,
+): Promise<PlannedFile<Step>[]> {
+  const plan = new Map<string, PlannedFile<Step>>();
   for (const { path: patchPath, old_hash, new_hash } of patch.files()) {
     signal.throwIfAborted();
     const path = normalizePath(patchPath);
-    // Git tells apart paths that differ only in case, packages do not.
+    // Git tells apart paths that differ only in case, packages and Windows do not.
     if (plan.has(path)) throw new Error(`The patch changes ${path} twice.`);
     const status = old_hash === undefined ? 'added' : new_hash === undefined ? 'deleted' : 'modified';
 
-    const check = async (): Promise<PlannedFile> => {
-      const slot = targets.get(rootOf(path));
-      if (!slot) {
-        return { path, status, outcome: 'impossible', reason: `No open package has the folder ${rootOf(path)}` };
-      }
-      const exists = pathIndex.get(path)?.some((e) => e.pkgId === slot.pkgId) ?? false;
-      const before = exists ? await getFile(slot.pkgId, path) : undefined;
+    const check = async (): Promise<PlannedFile<Step>> => {
+      const { before, toStep } = await find(path);
       const state = patch.state(patchPath, before);
       if (state === 'new') return { path, status, outcome: 'done' };
       const after = status === 'deleted'
         ? null
         // An added file is in the patch as a whole, so it does not matter what there is now.
         : patch.apply(patchPath, status === 'added' ? undefined : before)!;
-      const content = after && new Blob([after as Uint8Array<ArrayBuffer>]);
-      const change = changeTo(content, exists, changes.get(slot.fileId)?.get(path));
       return {
         path,
         status,
         outcome: status !== 'modified' && state === 'other' ? 'conflict' : 'ready',
-        step: { fileId: slot.fileId, path, change },
+        step: toStep(after && new Blob([after as Uint8Array<ArrayBuffer>])),
       };
     };
 
-    plan.set(path, await check().catch((e: unknown): PlannedFile => {
+    plan.set(path, await check().catch((e: unknown): PlannedFile<Step> => {
       const message = e instanceof Error ? e.message : String(e);
       // The first line of the library only names the file, the rest are details of the second one.
       const [title, reason = title] = message.split('\n');
