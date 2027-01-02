@@ -858,7 +858,8 @@ function LocalPckApp() {
         />
       )}
 
-      {patchToApply && wasmRef.current && (
+      {/* Until all packages are open, the files may seem to be for none of them. */}
+      {patchToApply && isStable && wasmRef.current && (
         <ApplyPatchDialog
           {...patchToApply}
           wasm={wasmRef.current}

@@ -104,7 +104,9 @@ export function useEdits(
       const extended = editingRef.current && isStrictSubset(prev.fileIds, fileIds);
       const moved = extended && (prev.edits === null || (await moveEdits(prevSetId, prev.edits, setId)));
       const edits = setId ? await loadEdits(setId) : null;
-      if (!moved || (prev.edits === null && edits !== null)) setEditing(false);
+      // Editing may have been turned on while the first packages were being opened.
+      const wasOpen = prev.fileIds.length > 0;
+      if (wasOpen && (!moved || (prev.edits === null && edits !== null))) setEditing(false);
       update(fileIds, edits);
     });
     // `setId` stands for `fileIds`.
