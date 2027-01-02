@@ -7,6 +7,14 @@ const ARROWS_SIZE = 1.3;
 /** The ring goes around the arrows. */
 const RING_SIZE = 1.9;
 
+/** Calmer than the pure colors of three, which are hard to look at and to tell from a bright map. */
+const COLORS = new Map([[0xff0000, 0xee5a48], [0x00ff00, 0x6ccb45], [0x0000ff, 0x5b9cf0], [0xffff00, 0xffd84a]]);
+const RIM_COLOR = 0x14181c;
+/** Relative to the length of an arrow before it is scaled. */
+const RIM_WIDTH = 0.012;
+/** Layer of the handles that have a rim: all but the translucent ones. */
+const RIM_LAYER = 1;
+
 /** What dragging a handle has done since it was grabbed. */
 export interface GizmoChange {
   /** In scene space. */
@@ -27,6 +35,8 @@ export class Gizmo {
   private readonly scene: ThreeModule.Scene;
   /** What the handles change; the object itself is moved by the edits. */
   private readonly pivot: ThreeModule.Object3D;
+  /** Draws the handles a little thicker, under them. */
+  private readonly rim: ThreeModule.MeshBasicMaterial;
   private readonly arrows: TransformControls;
   private readonly ring: TransformControls;
 
@@ -53,7 +63,9 @@ export class Gizmo {
     ring.showX = ring.showZ = false;
     this.scene = new THREE.Scene();
     this.scene.add(this.pivot);
+    this.rim = this.createRim();
     for (const controls of [arrows, ring]) {
+      this.paint(controls.getHelper());
       this.scene.add(controls.attach(this.pivot).getHelper());
       controls.addEventListener('change', onChange);
     }
@@ -73,6 +85,12 @@ export class Gizmo {
   render(renderer: ThreeModule.WebGLRenderer): void {
     const { autoClear } = renderer;
     renderer.autoClear = false;
+    const layers = this.camera.layers.mask;
+    this.camera.layers.set(RIM_LAYER);
+    this.scene.overrideMaterial = this.rim;
+    renderer.render(this.scene, this.camera);
+    this.camera.layers.mask = layers;
+    this.scene.overrideMaterial = null;
     renderer.render(this.scene, this.camera);
     renderer.autoClear = autoClear;
   }
@@ -134,6 +152,31 @@ export class Gizmo {
 
   dispose(): void {
     for (const controls of [this.arrows, this.ring]) controls.getHelper().dispose();
+    this.rim.dispose();
+  }
+
+  /** The published page has a version of three without `setColors`. */
+  private paint(helper: ThreeModule.Object3D): void {
+    const painted = new Set<ThreeModule.Material>();
+    helper.traverse((object) => {
+      const { isMesh, material, layers } = object as ThreeModule.Mesh<ThreeModule.BufferGeometry, ThreeModule.MeshBasicMaterial>;
+      if (!isMesh) return;
+      if (material.opacity === 1) layers.enable(RIM_LAYER);
+      // Handles share materials.
+      const color = COLORS.get(material.color.getHex());
+      if (color !== undefined && !painted.has(material)) material.color.setHex(color);
+      painted.add(material);
+    });
+  }
+
+  private createRim(): ThreeModule.MeshBasicMaterial {
+    const rim = new this.THREE.MeshBasicMaterial({ color: RIM_COLOR, depthTest: false, depthWrite: false });
+    rim.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normal * ${RIM_WIDTH};`,
+      );
+    };
+    return rim;
   }
 
   private get hovered(): TransformControls | null {
