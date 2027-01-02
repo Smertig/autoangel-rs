@@ -1,4 +1,4 @@
-import { test, expect, type WebSocketRoute } from '@playwright/test';
+import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 import { once } from 'events';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
@@ -9,6 +9,9 @@ import { callTool, FONT_CSS, gotoPath, SHOT } from './helpers';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PCK_FILE = path.resolve(__dirname, '../../test_data/packages/models_carnivore_plant.pck');
 const CONFIGS = path.resolve(__dirname, '../../test_data/packages/configs.pck');
+
+/** The link has the port, which differs between runs. */
+const withoutLink = (page: Page) => ({ ...SHOT, mask: [page.getByLabel('Link for the agent')] });
 
 test('agent finds, opens, captures and downloads files while it has access', async ({ page }) => {
   // Without the relay, a program outside the browser, its page would only search for it.
@@ -28,7 +31,7 @@ test('agent finds, opens, captures and downloads files while it has access', asy
   /** Expects the popover to be open, and leaves it so. */
   async function expectState(state: string, status: string) {
     await expect(popover).toContainText(status);
-    await expect(popover).toHaveScreenshot(`agent-popover-${state}.png`, SHOT);
+    await expect(popover).toHaveScreenshot(`agent-popover-${state}.png`, withoutLink(page));
     await page.keyboard.press('Escape');
     await expect(popover).toBeHidden();
     await page.mouse.move(0, 0);
@@ -144,7 +147,7 @@ test('agent changes files once allowed, and undoes only its own steps', async ({
   await page.addStyleTag({ content: FONT_CSS });
   await page.getByLabel('Let agents change files').check();
   await expect(page.getByRole('dialog', { name: 'Agent access' }))
-    .toHaveScreenshot('agent-popover-changes-allowed.png', SHOT);
+    .toHaveScreenshot('agent-popover-changes-allowed.png', withoutLink(page));
   expect((await callTool(page, 'change_files', change)).files).toEqual([
     { pkgId, path: text, status: 'modified', size: 6 },
     { pkgId, path: 'configs/new.cfg', status: 'added', size: expect.any(Number) },

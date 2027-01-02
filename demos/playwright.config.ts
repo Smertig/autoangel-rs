@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import { existsSync, symlinkSync } from 'fs';
+import { createServer, type AddressInfo } from 'net';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -17,6 +18,22 @@ if (existsSync(wasmPkg)) {
   }
 }
 
+/** A port that nothing listens on, so that tests of several worktrees can run at once. */
+function findFreePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const server = createServer().on('error', fail).listen(0, () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => done(port));
+    });
+  });
+}
+
+/** Set to test a page that is already served. */
+const served = Boolean(process.env.E2E_PORT);
+// Workers load this file too and inherit the variable.
+const port = Number(process.env.E2E_PORT ||= String(await findFreePort()));
+const origin = `http://localhost:${port}`;
+
 export default defineConfig({
   testDir: './e2e',
   // CI draws 3D scenes on the CPU, several at a time.
@@ -25,16 +42,16 @@ export default defineConfig({
   // Otherwise one worker runs all tests of a file, and the largest file holds up the run.
   fullyParallel: true,
   use: {
-    baseURL: 'http://localhost:9854',
+    baseURL: origin,
     headless: true,
     screenshot: 'only-on-failure',
   },
   outputDir: './e2e/test-results',
   webServer: {
-    command: 'npx vite --port 9854',
-    port: 9854,
-    reuseExistingServer: !process.env.CI,
+    command: `npx vite --port ${port} --strictPort`,
+    port,
+    reuseExistingServer: served,
     // Same-origin relay URL, served by the in-test mock relay (e2e/share-relay-mock.ts).
-    env: { VITE_RELAY_URL: 'http://localhost:9854' },
+    env: { VITE_RELAY_URL: origin },
   },
 });
