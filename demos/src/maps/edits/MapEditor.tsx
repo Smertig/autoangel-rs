@@ -5,17 +5,14 @@ import shared from '@shared/edits/edits.module.css';
 import { downloadBlob } from '@shared/util/download';
 import { basename } from '@shared/util/path';
 import mapStyles from '../components/MapView.module.css';
-import { flipZ } from '../location';
 import type { MapWorld } from '../map-world';
 import { newModelAction } from '../model-actions';
-import { gizmoDragged } from './gizmoDrag';
 import { ModelCard } from './ModelCard';
 import { ModelPicker } from './ModelPicker';
-import { placeAt, SurfaceDrag } from './placing';
+import { placeAt } from './placing';
 import { countChanges, createModel, currentModels, modelName, newId, type MapHistory } from './types';
 import type { MapEditsApi } from './useMapEdits';
-import { usePreview } from './usePreview';
-import { useSurfaceDrag } from './useSurfaceDrag';
+import { useObjectEditor } from './useObjectEditor';
 import styles from './edits.module.css';
 
 export interface MapEditorHandle {
@@ -64,18 +61,16 @@ export function MapEditor({
   const hasChanges = countChanges(history) > 0;
   /** Path of the model that the next click adds. */
   const [placing, setPlacing] = useState<string | null>(null);
-  /** The selected model while it is being changed. */
-  const { preview, show, startSaving } = usePreview<AnimatedModel>();
   const [saving, setSaving] = useState(false);
   /** Aborted when the editor is closed. */
   const closedRef = useRef<AbortSignal>(AbortSignal.abort());
 
   const models = useMemo(() => currentModels(original, history), [original, history]);
-  const shown = useMemo(
-    () => (preview ? models.map((m) => (m.export_id === preview.export_id ? preview : m)) : models),
-    [models, preview],
-  );
-  const selected = shown.find((m) => m.export_id === selectedId) ?? null;
+  const { shown, selected, show, change } = useObjectEditor<AnimatedModel>({
+    world, containerRef, clickDistance, onError, objects: models, selectedId, getName: modelName, save,
+    canDrag: placing === null,
+    isUnder: (id, clientX, clientY) => world.pickModel(clientX, clientY) === id,
+  });
 
   useEffect(() => { world.setModels(shown); }, [world, shown]);
   useEffect(() => () => world.setModels(original), [world, original]);
@@ -84,13 +79,6 @@ export function MapEditor({
     closedRef.current = closing.signal;
     return () => closing.abort();
   }, []);
-
-  /** `edit` gets the model as it is after the steps before this one. */
-  async function change(title: string, id: number, edit: (model: AnimatedModel) => AnimatedModel | null) {
-    const stop = startSaving();
-    await save(title, id, edit);
-    stop();
-  }
 
   function save(title: string, id: number, edit: (model: AnimatedModel) => AnimatedModel | null) {
     return add((before) => {
@@ -133,31 +121,6 @@ export function MapEditor({
     },
     isPlacing: () => placing !== null,
   }));
-
-  useSurfaceDrag({ world, containerRef, clickDistance, onError }, (e) => {
-    if (!selected || placing !== null) return null;
-    const name = modelName(selected);
-    const saveSelected = (title: string, edit: (model: AnimatedModel) => AnimatedModel) =>
-      save(title, selected.export_id, edit);
-    const gizmo = world.grabGizmo(e);
-    if (gizmo && gizmo !== 'middle') {
-      return gizmoDragged({ drag: gizmo, item: selected, name, center: ({ pos }) => pos, show, save: saveSelected, startSaving });
-    }
-    if (!gizmo && world.pickModel(e.clientX, e.clientY) !== selected.export_id) return null;
-    const drag = new SurfaceDrag(world, flipZ(selected.pos), e.clientX, e.clientY);
-    return {
-      show: (clientX, clientY) => {
-        const at = drag.move(clientX, clientY);
-        show(at && { ...selected, pos: flipZ(at) });
-      },
-      save: async () => {
-        const at = await drag.drop();
-        if (at) await saveSelected(`Moved ${name}`, (model) => ({ ...model, pos: flipZ(at) }));
-      },
-      cancel: () => show(null),
-      startSaving,
-    };
-  });
 
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
@@ -258,7 +221,7 @@ export function MapEditor({
           model={selected}
           readActions={readActions}
           onPreview={show}
-          onChange={(title, edit) => void change(title, selected.export_id, edit)}
+          onChange={(title, edit) => void change(title, edit)}
           onFrame={() => world.frameModel(selected.export_id)}
           onClose={() => onSelect(null)}
         />
