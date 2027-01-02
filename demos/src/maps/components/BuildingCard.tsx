@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { CopyButton } from '@shared/components/CopyButton';
-import { flipZ } from '../location';
+import { flipZ, formatPosition } from '../location';
 import type { BuildingInfo } from '../worker-protocol';
 import edits from '../edits/edits.module.css';
 import styles from './MapView.module.css';
@@ -18,7 +18,7 @@ interface BuildingCardProps {
 }
 
 export function BuildingCard({ name, path, building, onFrame, onClose, fields, hint, actions }: BuildingCardProps) {
-  const position = flipZ(building.pos).map((v) => v.toFixed(1)).join(', ');
+  const position = formatPosition(flipZ(building.pos));
   return (
     <section className={`${styles.panel} ${styles.card}`} data-testid="map-selection" data-export-id={building.id}>
       <button className={styles.close} onClick={onClose} aria-label="Deselect">×</button>

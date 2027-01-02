@@ -105,9 +105,9 @@
 }
 
 .field input {
-  min-width: 0;
+  /* Only what is left in the card */
+  width: 0;
   flex: 1;
-  accent-color: var(--accent);
 }
 
 .field select {
@@ -125,15 +125,29 @@
   border-radius: 4px;
 }
 
-.field output {
-  width: 4ch;
-  text-align: right;
+.rotation {
+  gap: 4px;
 }
 
+.rotation input[type='number'] {
+  padding: 2px 4px;
+  border-left-width: 3px;
+  appearance: textfield;
+}
+
+/* They leave no room for the number. */
+.rotation input::-webkit-inner-spin-button {
+  display: none;
+}
+
+/* Colors of the rings */
+.rotation input:nth-of-type(1) { border-left-color: #ee5a48; }
+.rotation input:nth-of-type(2) { border-left-color: #6ccb45; }
+.rotation input:nth-of-type(3) { border-left-color: #5b9cf0; }
+
 .reset {
-  padding: 0 4px;
-  font-size: 15px;
-  line-height: 1;
+  display: flex;
+  padding: 4px;
   color: var(--text-muted);
   background: none;
   border: 0;

@@ -15,6 +15,12 @@ export function flipZ([x, y, z]: Vec3): Vec3 {
   return [x, y, 0 - z];
 }
 
+/** A point in the game's coordinates, as cards show it. */
+export function formatPosition(point: Vec3): string {
+  // Without -0.0
+  return point.map((v) => (Number(v.toFixed(1)) || 0).toFixed(1)).join(', ');
+}
+
 /** Path of a building's model in the archives. */
 export function buildingPath(map: string, { path, edited }: BuildingInfo): string {
   return edited?.file ?? `litmodels/${map}/${path.replace(/\\/g, '/')}`;
