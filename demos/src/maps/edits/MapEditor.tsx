@@ -39,6 +39,8 @@ interface MapEditorProps {
   modelFiles: readonly string[];
   /** The map is not the user's own, so somebody else has to apply the patch. */
   ofHost: boolean;
+  /** Opens a window that applies a patch to the game folder; absent if this page cannot. */
+  onApplyPatch?: (patch: File) => Promise<void>;
   /** Names of the actions of an `.ecm` file. */
   readActions: (path: string) => Promise<string[]>;
   containerRef: RefObject<HTMLElement | null>;
@@ -52,11 +54,12 @@ interface MapEditorProps {
 
 /** Shows the map with its edits, and the tools to change it, while it is mounted. */
 export function MapEditor({
-  world, original, name, write, edits, modelFiles, ofHost, readActions, containerRef, selectedId, onSelect, onError, clickDistance, ref,
+  world, original, name, write, edits, modelFiles, ofHost, onApplyPatch, readActions, containerRef, selectedId, onSelect, onError,
+  clickDistance, ref,
 }: MapEditorProps) {
   const { history, add, goTo } = edits;
   const fileName = `${name}.patch`;
-  const canDownload = countChanges(history) > 0;
+  const hasChanges = countChanges(history) > 0;
   /** Path of the model that the next click adds. */
   const [placing, setPlacing] = useState<string | null>(null);
   /** The selected model while it is being changed. */
@@ -178,10 +181,15 @@ export function MapEditor({
     return () => { container.style.cursor = ''; };
   }, [containerRef, placing]);
 
-  async function download() {
+  async function apply(patch: File) {
+    // No window over whatever the user has gone to.
+    if (!closedRef.current.aborted) await onApplyPatch!(patch);
+  }
+
+  async function makePatch(use: (patch: File) => unknown) {
     setSaving(true);
     try {
-      downloadBlob(await write(history), fileName);
+      await use(new File([await write(history)], fileName));
     } catch (e) {
       onError(`${fileName}: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -201,14 +209,25 @@ export function MapEditor({
           </div>
         )}
         <EditSteps history={history} original="Original map" onGoTo={goTo} />
-        <button
-          className={`${shared.button} ${shared.primary} ${styles.download}`}
-          disabled={saving || !canDownload}
-          onClick={() => void download()}
-        >
-          Download {fileName}
-        </button>
-        {canDownload && (
+        <div className={styles.patch}>
+          {onApplyPatch && (
+            <button
+              className={`${shared.button} ${shared.primary}`}
+              disabled={saving || !hasChanges}
+              onClick={() => void makePatch(apply)}
+            >
+              Apply to the game folder{'\u2026'}
+            </button>
+          )}
+          <button
+            className={`${shared.button} ${onApplyPatch ? styles.secondary : shared.primary}`}
+            disabled={saving || !hasChanges}
+            onClick={() => void makePatch((patch) => downloadBlob(patch, fileName))}
+          >
+            Download {fileName}
+          </button>
+        </div>
+        {hasChanges && !onApplyPatch && (
           <p className={styles.patchHint}>
             {ofHost ? 'Send it to the host, who can apply it' : 'Apply it'} to the game folder on the start page of the{' '}
             <a href="../pck/" target="_blank" rel="noreferrer">PCK viewer</a>.
