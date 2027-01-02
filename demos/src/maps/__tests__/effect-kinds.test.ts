@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { groupEffects } from '../effect-kinds';
 
 const effect = (gfx_path: string, valid_time: number, x: number): Effect => ({
-  gfx_path, valid_time, pos: [x, 2, 3], dir: [0, 0, 1], up: [0, 1, 0], scale: 1, speed: 1, alpha: 1,
+  export_id: 1, attenuation: false, gfx_path, valid_time, pos: [x, 2, 3], dir: [0, 0, 1], up: [0, 1, 0], scale: 1, speed: 1, alpha: 1,
 });
 
 describe('groupEffects', () => {
