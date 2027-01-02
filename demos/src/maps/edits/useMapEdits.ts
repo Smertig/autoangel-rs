@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addStep } from '@shared/edits/history';
-import { fileFingerprint } from '../../pck/history/types';
-import { loadEdits, saveEdits, type StoredEdits } from './store';
+import { loadEdits, mapFileId, saveEdits, type StoredEdits } from './store';
 import { NO_HISTORY, type MapHistory, type MapStep } from './types';
 
 export interface MapEditsApi {
@@ -27,11 +26,12 @@ const askToKeep = () => void navigator.storage?.persist?.();
 
 /** Edits of a map, kept in the browser. */
 export function useMapEdits(
-  /** The `.ecwld` of the map; null when it is not the user's own. */
-  file: File | null,
+  /** The files of the map; null when it is not the user's own. */
+  ecwld: File | null,
+  ecbsd: File | null,
   onError: (message: string) => void,
 ): MapEditsApi {
-  const fileId = file && fileFingerprint(file);
+  const fileId = ecwld && ecbsd && mapFileId(ecwld, ecbsd);
   const [stored, setStored] = useState<StoredEdits | null>(null);
   const storedRef = useRef(stored);
   const [editing, setEditing] = useState(false);

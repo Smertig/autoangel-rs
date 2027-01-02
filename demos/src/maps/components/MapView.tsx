@@ -107,7 +107,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
     const file = files.get(`${name}.${ext}`);
     return file instanceof File ? file : null;
   });
-  const edits = useMapEdits(sceneFile, onWarning);
+  const edits = useMapEdits(sceneFile, sharedFile, onWarning);
   /** As they are shown. */
   const buildings = useMemo(
     () => (map && edits.editing ? currentBuildings(map.buildings, edits.history) : map?.buildings ?? []),

@@ -3,14 +3,16 @@ import 'fake-indexeddb/auto';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { addStep } from '@shared/edits/history';
-import { loadEdits, saveEdits } from '../store';
+import { loadEdits, mapFileId, saveEdits } from '../store';
 import { useMapEdits } from '../useMapEdits';
 
 const fileOf = (name: string) => new File(['x'], name, { lastModified: 1 });
+const ECBSD = fileOf('shared.ecbsd');
+const idOf = (name: string) => mapFileId(fileOf(name), ECBSD);
 const step = (title: string) => () => ({ title, changes: [{ id: 5, model: null }] });
 
-async function open(file: File | null, onError = vi.fn()) {
-  const hook = renderHook(({ file }) => useMapEdits(file, onError), { initialProps: { file } });
+async function open(file: File | null, ecbsd = ECBSD, onError = vi.fn()) {
+  const hook = renderHook(({ file }) => useMapEdits(file, ecbsd, onError), { initialProps: { file } });
   if (file) await waitFor(() => expect(hook.result.current.ready).toBe(true));
   return { ...hook, onError };
 }
@@ -35,13 +37,31 @@ describe('useMapEdits', () => {
     expect(again.result.current.history.steps).toEqual([]);
   });
 
+  it('starts anew once the edits are applied, also to the .ecbsd alone', async () => {
+    const before = await open(fileOf('f.ecwld'));
+    await act(async () => { await before.result.current.add(step('moved')); });
+    const applied = new File(['y'], ECBSD.name, { lastModified: 2 });
+    expect((await open(fileOf('f.ecwld'), applied)).result.current.history.steps).toEqual([]);
+    expect((await open(fileOf('f.ecwld'))).result.current.history.steps).toHaveLength(1);
+  });
+
+  it('takes over the edits kept by the .ecwld alone, once', async () => {
+    const old = { fileId: 'g.ecwld|1|1', steps: [], position: 0, revision: 0 };
+    await saveEdits(old, { steps: [{ at: 0, ...step('old')() }], position: 1 });
+    const { result } = await open(fileOf('g.ecwld'));
+    expect(result.current.history.steps).toHaveLength(1);
+    await act(async () => expect(await result.current.add(step('new'))).toBe(true));
+    const applied = new File(['y'], ECBSD.name, { lastModified: 2 });
+    expect((await open(fileOf('g.ecwld'), applied)).result.current.history.steps).toEqual([]);
+  });
+
   it('does not overwrite the edits of another tab', async () => {
     const { result, onError } = await open(fileOf('c.ecwld'));
-    const other = await loadEdits('c.ecwld|1|1');
+    const other = await loadEdits(idOf('c.ecwld'));
     await saveEdits(other, { steps: [{ at: 0, ...step('other')() }], position: 1 });
     await act(async () => expect(await result.current.add(step('mine'))).toBe(false));
     expect(onError).toHaveBeenCalledWith(expect.stringContaining('another tab'));
-    expect((await loadEdits('c.ecwld|1|1')).steps.map(({ title }) => title)).toEqual(['other']);
+    expect((await loadEdits(idOf('c.ecwld'))).steps.map(({ title }) => title)).toEqual(['other']);
   });
 
   it('makes changes of an agent in turn, and starts editing', async () => {
@@ -66,7 +86,7 @@ describe('useMapEdits', () => {
     go();
     await expect(late).rejects.toThrow('closed');
     await waitFor(() => expect(result.current).toMatchObject({ ready: true, editing: false }));
-    expect((await loadEdits('d.ecwld|1|1')).steps).toHaveLength(2);
+    expect((await loadEdits(idOf('d.ecwld'))).steps).toHaveLength(2);
     expect(onError).not.toHaveBeenCalled();
   });
 
