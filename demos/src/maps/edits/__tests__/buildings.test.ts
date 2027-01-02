@@ -43,7 +43,7 @@ beforeAll(async () => {
   const scene = autoangel.parseMapScene(...files);
   const [ecwld, ecbsd] = files.map((data, i) => new File([data], `hill.${['ecwld', 'ecbsd'][i]}`));
   map = {
-    name: 'hill', ecwld, ecbsd, models: scene.animated_models,
+    name: 'hill', ecwld, ecbsd, models: scene.animated_models, effects: scene.effects,
     buildings: scene.buildings.map(({ export_id: id, model_path: path, pos: [x, y, z], reflect, refract }) =>
       ({ id, path, pos: [x, y, -z], reflect, refract })),
     // Of a host, whose files are not known by it.

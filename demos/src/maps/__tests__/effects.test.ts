@@ -22,7 +22,7 @@ const pkg = createPackageView({
   list: () => [],
 });
 const place = (...pos: [number, number, number]): EffectPlace => ({
-  pos, dir: [0, 0, 1], up: [0, 1, 0], scale: 1, speed: 1, alpha: 1,
+  id: pos[0], pos, dir: [0, 0, 1], up: [0, 1, 0], scale: 1, speed: 1, alpha: 1,
 });
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -94,6 +94,24 @@ describe('Effects', () => {
       expect(py).toBeCloseTo(y, 2);
     }
     expect(preloadGfxGraph).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves effects that play, and stops those that are gone', async () => {
+    const { effects, camera, play } = setup([place(5, 0, 20), place(-5, 0, 20)]);
+    play();
+    await settle();
+    const count = play().length;
+    const show = (places: EffectPlace[]) => effects.setKinds([{ path: 'Fire.gfx', time: 2, places }]);
+    show([{ ...place(5, 0, 20), pos: [0, 0, 20] }]);
+    // It would fade in and have no particles yet if it had started anew.
+    const seen = play(0.1);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.length).toBeLessThan(count);
+    const [x] = new THREE.Vector3(0, 0, -20).project(camera).toArray();
+    for (const [px] of seen) expect(px).toBeCloseTo(x, 2);
+    show([]);
+    expect(play()).toEqual([]);
+    expect(effects.active).toBe(false);
   });
 
   it('rests while no effect is in view or near enough for its size', async () => {

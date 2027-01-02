@@ -13,6 +13,7 @@ import { actionAt, type ActionMoment, type ActionStep } from './action-timeline'
 import { type GameSpace, placeMatrix } from './game-space';
 import { actionNames, playedAction } from './model-actions';
 import { modelBounds } from './model-bounds';
+import { modelKey } from './model-kinds';
 import { distanceTo, NearFiles, VIEW_DISTANCE } from './near-files';
 import type { ModelKind, ModelPlace } from './worker-protocol';
 import { lightByZone } from './zone-light';
@@ -101,7 +102,7 @@ export class Models {
     options.scene.add(this.mirror);
     this.files = new NearFiles({
       kinds: options.kinds,
-      key: ({ path, action }) => `${path}|${action}`,
+      key: modelKey,
       load: (kind, cancelled) => this.load(kind, cancelled),
       close: (file) => this.close(file),
       onChange: options.onChange,

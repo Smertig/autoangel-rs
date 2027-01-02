@@ -1,4 +1,4 @@
-import type { AnimatedModel } from 'autoangel';
+import type { AnimatedModel, Effect } from 'autoangel';
 import type { History, Step } from '@shared/edits/history';
 import { basename, normalizePath } from '@shared/util/path';
 import { flipZ } from '../location';
@@ -17,6 +17,12 @@ export interface BuildingChange {
   building: EditedBuilding | null;
 }
 
+export interface EffectChange {
+  /** The same for an effect. */
+  id: number;
+  effect: Effect | null;
+}
+
 /** A file that the archives do not have. */
 export interface StepFile {
   /** Normalized, in the client's folder. */
@@ -28,6 +34,7 @@ export interface MapStep extends Step {
   /** Of animated models. */
   changes: ModelChange[];
   buildings?: BuildingChange[];
+  effects?: EffectChange[];
   /** Imported models, which added buildings are copies of, with their textures. */
   files?: StepFile[];
 }
@@ -36,27 +43,47 @@ export type MapHistory = History<MapStep>;
 
 export const NO_HISTORY: MapHistory = { steps: [], position: 0 };
 
-/** Models of the map with the steps in effect. */
-export function currentModels(
-  original: readonly AnimatedModel[], { steps, position }: MapHistory,
-): readonly AnimatedModel[] {
-  if (position === 0) return original;
-  const models = new Map(original.map((model) => [model.export_id, model]));
-  for (const { id, model } of steps.slice(0, position).flatMap((step) => step.changes)) {
-    if (model) models.set(id, model);
-    else models.delete(id);
-  }
-  return [...models.values()];
-}
-
-/** What the steps in effect do to buildings: as they are after them, or null if deleted. */
-export function buildingChanges({ steps, position }: MapHistory): Map<number, EditedBuilding | null> {
-  const changed = new Map<number, EditedBuilding | null>();
-  for (const { id, building } of steps.slice(0, position).flatMap((step) => step.buildings ?? [])) {
-    if (building === null && id < 0) changed.delete(id);
-    else changed.set(id, building);
+/** What the steps in effect do to objects of a kind: as they are after them, or null if deleted, by ID. */
+function lastChanges<T>(
+  { steps, position }: MapHistory, changesOf: (step: MapStep) => Array<[id: number, object: T | null]>,
+): Map<number, T | null> {
+  const changed = new Map<number, T | null>();
+  for (const [id, object] of steps.slice(0, position).flatMap(changesOf)) {
+    // The map did not have it.
+    if (object === null && id < 0) changed.delete(id);
+    else changed.set(id, object);
   }
   return changed;
+}
+
+const modelChanges = (history: MapHistory) =>
+  lastChanges<AnimatedModel>(history, ({ changes }) => changes.map(({ id, model }) => [id, model]));
+
+const effectChanges = (history: MapHistory) =>
+  lastChanges<Effect>(history, ({ effects = [] }) => effects.map(({ id, effect }) => [id, effect]));
+
+export const buildingChanges = (history: MapHistory) =>
+  lastChanges<EditedBuilding>(history, ({ buildings = [] }) => buildings.map(({ id, building }) => [id, building]));
+
+function applyChanges<T extends { export_id: number }>(
+  original: readonly T[], changed: Map<number, T | null>,
+): readonly T[] {
+  if (changed.size === 0) return original;
+  const kept = original.flatMap((object) => {
+    const edited = changed.get(object.export_id);
+    return edited === undefined ? [object] : edited ?? [];
+  });
+  return [...kept, ...[...changed].flatMap(([id, object]) => (id < 0 && object ? [object] : []))];
+}
+
+/** Models of the map with the steps in effect. */
+export function currentModels(original: readonly AnimatedModel[], history: MapHistory): readonly AnimatedModel[] {
+  return applyChanges(original, modelChanges(history));
+}
+
+/** The same for effects. */
+export function currentEffects(original: readonly Effect[], history: MapHistory): readonly Effect[] {
+  return applyChanges(original, effectChanges(history));
 }
 
 /** Buildings of the map with the steps in effect. Those that did not change are the same objects. */
@@ -80,20 +107,24 @@ export function createBuilding(file: string, pos: Vec3): EditedBuilding {
 }
 
 /** Number of models that are added, changed or deleted by the steps in effect. */
-export function countModelChanges({ steps, position }: MapHistory): number {
-  const changed = new Map<number, AnimatedModel | null>();
-  for (const { id, model } of steps.slice(0, position).flatMap((step) => step.changes)) changed.set(id, model);
-  return [...changed].filter(([id, model]) => id >= 0 || model !== null).length;
+export function countModelChanges(history: MapHistory): number {
+  return modelChanges(history).size;
 }
 
-/** The same for models and buildings. */
+export function countEffectChanges(history: MapHistory): number {
+  return effectChanges(history).size;
+}
+
+/** The same for everything. */
 export function countChanges(history: MapHistory): number {
-  return countModelChanges(history) + buildingChanges(history).size;
+  return countModelChanges(history) + buildingChanges(history).size + countEffectChanges(history);
 }
 
-/** For a model or a building to add after the steps in effect. */
+/** For an object to add after the steps in effect. */
 export function newId({ steps, position }: MapHistory): number {
-  const ids = steps.slice(0, position).flatMap(({ changes, buildings = [] }) => [...changes, ...buildings].map(({ id }) => id));
+  const ids = steps.slice(0, position)
+    .flatMap(({ changes, buildings = [], effects = [] }) => [...changes, ...buildings, ...effects])
+    .map(({ id }) => id);
   return Math.min(0, ...ids) - 1;
 }
 
@@ -104,6 +135,15 @@ export function modelsToWrite(models: readonly AnimatedModel[]): AnimatedModel[]
 
 export function modelName({ model_path }: AnimatedModel): string {
   return basename(normalizePath(model_path));
+}
+
+/** Of its file, in the archives. */
+export function effectPath({ gfx_path }: Effect): string {
+  return normalizePath(`gfx/${gfx_path}`);
+}
+
+export function effectName(effect: Effect): string {
+  return basename(effectPath(effect));
 }
 
 /** A model that stands at a point of the scene and looks at the camera. */

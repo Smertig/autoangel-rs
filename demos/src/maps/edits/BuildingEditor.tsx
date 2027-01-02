@@ -114,9 +114,9 @@ export function BuildingEditor({
       return gizmoDragged({ drag: gizmo, item: shown, name, center: middle, show, save, startSaving });
     }
     if (!gizmo) {
-      if (world.pick(e.clientX, e.clientY) !== id) return null;
-      // A click selects the model in front of the building.
-      if (world.pickModel(e.clientX, e.clientY) !== null) return null;
+      // A click may select something in front of the building.
+      const under = world.pickAny(e.clientX, e.clientY);
+      if (under?.kind !== 'building' || under.id !== id) return null;
     }
     const [x, , z] = middle(shown);
     const { pos } = shown;
@@ -144,7 +144,7 @@ export function BuildingEditor({
       name={name}
       path={buildingPath(map, building)}
       building={shown ? { ...building, pos: flipZ(shown.pos) } : building}
-      onFrame={() => world.frame(id)}
+      onFrame={() => world.frame({ kind: 'building', id })}
       onClose={onClose}
       fields={shown && (
         <>

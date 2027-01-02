@@ -26,8 +26,7 @@ function setup(name: string, { check = async () => {}, canDrag = true }: {
 } = {}) {
   const world = {
     previewBuilding: vi.fn(),
-    pick: () => 7,
-    pickModel: () => null,
+    pickAny: () => ({ kind: 'building', id: 7 }),
     grabGizmo: (): GizmoDrag | null => null,
     middleAt: (_: number, { pos: [x, y, z], dir, size = 1 }: EditedBuilding): Vec3 =>
       [x + MIDDLE * size * dir[2], y, -(z - MIDDLE * size * dir[0])],

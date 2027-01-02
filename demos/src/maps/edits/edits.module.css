@@ -199,6 +199,20 @@
   color: var(--text-muted);
 }
 
+/* By the pointer at a marker */
+.tooltip {
+  position: fixed;
+  padding: 5px 9px;
+  font-size: 13px;
+  white-space: nowrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  transform: translate(18px, -50%);
+  pointer-events: none;
+  z-index: 3;
+}
+
 .cardActions {
   display: flex;
   gap: 8px;

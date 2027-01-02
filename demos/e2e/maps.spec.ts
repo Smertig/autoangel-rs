@@ -1086,3 +1086,69 @@ test('agent adds and moves buildings, and the patch has them', async ({ page }) 
   await expect.poll(async () => (await bounds(2))?.min[2] ?? NaN).toBeCloseTo(-9.5, 0);
   expect((await callTool(page, 'undo_change'))).toEqual({ undone: 'Build a hut' });
 });
+
+test('moves and deletes an effect by its marker, and the patch has it', async ({ page }) => {
+  copyFileSync(join(import.meta.dirname, 'fixtures', 'glow.pck'), join(folder, 'gfx.pck'));
+  /** Look at a point. */
+  const open = async ([x, y, z]: readonly number[]) => {
+    await page.goto('about:blank');
+    await page.goto(gotoPath('/maps/') + `#map=hill&eye=${x},${y + 10},${z - 40}&target=${x},${y},${z}`);
+    await page.getByTestId('maps-folder').setInputFiles(folder);
+    await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+  };
+  const editor = page.getByTestId('map-editor');
+  const card = page.getByTestId('effect-selection');
+  const steps = editor.getByRole('listitem');
+  const edit = page.getByRole('button', { name: /Edit/ });
+  const position = async () => (await card.locator('dd').first().innerText()).split(',').map(parseFloat);
+  const middle = async () => {
+    const box = (await page.getByTestId('map-canvas').boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+
+  await open(EFFECT);
+  await page.mouse.click(...await middle());
+  await expect(card).toBeHidden();
+  await edit.click();
+  await page.mouse.move(...await middle());
+  await expect(page.getByRole('tooltip')).toHaveText('glow.gfx');
+  await page.mouse.click(...await middle());
+  await expect(card).toBeVisible();
+  expect(await position()).toEqual([...EFFECT]);
+  // The selected marker has the color of outlines.
+  await page.mouse.move(0, 0);
+  await expect.poll(() => outline(page)).not.toBeNull();
+
+  const [left, top] = await middle();
+  await page.mouse.move(left, top);
+  await page.mouse.down();
+  await page.mouse.move(left + 80, top, { steps: 4 });
+  await page.mouse.up();
+  await expect(steps.first()).toContainText('Moved glow.gfx');
+  const moved = await position();
+  expect(moved[0]).toBeGreaterThan(EFFECT[0] + 1);
+  await card.getByLabel('Rotation Y').fill('90');
+  await card.getByLabel('Rotation Y').press('Enter');
+  await expect(steps.first()).toContainText('Turned glow.gfx');
+
+  const [file] = await Promise.all([
+    page.waitForEvent('download'), editor.getByRole('button', { name: /Download/ }).click(),
+  ]);
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: dirname(folder) };
+  execFileSync('git', ['apply', await file.path()], { cwd: folder, env });
+  utimesSync(`${folder}/maps/hill/hill.ecwld`, 1, 1);
+
+  await open(moved);
+  await edit.click();
+  await expect(async () => {
+    await page.mouse.click(left, top);
+    await expect(card).toBeVisible({ timeout: 300 });
+  }).toPass();
+  expect(await position()).toEqual(moved);
+  await expect(card.getByLabel('Rotation Y')).toHaveValue('90');
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await expect(card).toBeHidden();
+  await expect(steps.first()).toContainText('Deleted glow.gfx');
+  await page.mouse.click(left, top);
+  await expect(card).toBeHidden();
+});

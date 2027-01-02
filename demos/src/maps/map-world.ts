@@ -1,4 +1,4 @@
-import type { AnimatedModel } from 'autoangel';
+import type { AnimatedModel, Effect } from 'autoangel';
 import type * as ThreeModule from 'three';
 import type { PackageView } from '@shared/package';
 import { ensureThree, getThree } from '@shared/components/model-viewer/internal/three';
@@ -10,6 +10,8 @@ import { BuildingMaterials } from './building-materials';
 import { BuildingPreview, buildingMatrix, buildingRanges, poseChange } from './building-preview';
 import { sketchBuildings, type PaperUniforms } from './building-sketch';
 import { Colliders } from './colliders';
+import { groupEffects } from './effect-kinds';
+import { EffectMarkers, type MarkedEffect } from './effect-markers';
 import { Effects } from './effects';
 import { MapCamera, type CameraView } from './map-camera';
 import { Fades } from './fades';
@@ -83,7 +85,7 @@ export interface MapWorldOptions {
 }
 
 /** What is selected on the map. */
-export type Selection = { kind: 'building' | 'model'; id: number };
+export type Selection = { kind: 'building' | 'model' | 'effect'; id: number };
 
 /** A point of a building or of the ground in scene space. */
 export interface Surface {
@@ -199,6 +201,10 @@ export class MapWorld {
   private models: Models | null = null;
   /** What `models` show. */
   private placedModels: readonly AnimatedModel[];
+  /** What `effects` show. */
+  private placedEffects: readonly Effect[];
+  /** Only while they are shown. */
+  private markers: EffectMarkers | null = null;
   private archiveBytes = 0;
   private night = 0;
   private streamed: ThreeModule.Vector2 | null = null;
@@ -214,6 +220,7 @@ export class MapWorld {
     this.THREE = THREE;
     const { container, map, source, theme } = options;
     this.placedModels = map.models;
+    this.placedEffects = map.effects;
     this.buildingsById = new Map(map.buildings.map((b) => [b.id, b]));
     this.buildingsByBlock = this.groupByBlock(map.buildings);
 
@@ -264,6 +271,7 @@ export class MapWorld {
       this.space.render(v.renderer);
       this.outline.render(v.renderer, this.camera.object, this.selectedMeshes());
       this.placeGizmo()?.render(v.renderer);
+      this.markers?.render(v.renderer, this.camera.object, this.selectedEffect);
     };
 
     this.ground = new GroundMaterials(THREE, {
@@ -404,7 +412,7 @@ export class MapWorld {
       onChange: () => v.requestRender(),
     });
     this.effects = new Effects(THREE, {
-      space: this.space, night: this.daylight.uniforms.night, kinds: map.effects, wasm, pkg,
+      space: this.space, night: this.daylight.uniforms.night, kinds: groupEffects(this.placedEffects), wasm, pkg,
       onChange: () => v.requestRender(),
     });
     this.models = new Models(THREE, {
@@ -525,14 +533,19 @@ export class MapWorld {
     return this.camera.viewOf(center, 150);
   }
 
-  frame(id: number): void {
-    const building = this.buildingsById.get(id);
-    if (building) this.frameBox(this.buildingBox(id), building.pos, 90);
+  /** Look at an object from nearby. */
+  frame({ kind, id }: Selection): void {
+    if (kind === 'building') {
+      const building = this.buildingsById.get(id);
+      if (building) this.frameBox(this.buildingBox(id), building.pos, 90);
+    } else {
+      const object = this.placed(kind).find(({ export_id }) => export_id === id);
+      if (object) this.frameBox(kind === 'model' ? this.modelBox(id) : undefined, flipZ(object.pos), 20);
+    }
   }
 
-  frameModel(id: number): void {
-    const model = this.placedModels.find((m) => m.export_id === id);
-    if (model) this.frameBox(this.modelBox(id), flipZ(model.pos), 20);
+  private placed(kind: 'model' | 'effect'): ReadonlyArray<AnimatedModel | Effect> {
+    return kind === 'model' ? this.placedModels : this.placedEffects;
   }
 
   /** Look at what is at `pos` from a distance that suits its bounds, if they are known. */
@@ -629,6 +642,31 @@ export class MapWorld {
     this.viewer.requestRender();
   }
 
+  /** Show other effects instead of those of the map. */
+  setEffects(effects: readonly Effect[]): void {
+    if (this.disposed) return;
+    this.placedEffects = effects;
+    this.effects?.setKinds(groupEffects(effects));
+    if (this.markers) this.markers.effects = this.markedEffects();
+    this.viewer.requestRender();
+  }
+
+  /** Mark effects near the camera, so that they can be selected. */
+  showMarkers(shown: boolean): void {
+    if (this.disposed || shown === (this.markers !== null)) return;
+    this.markers?.dispose();
+    this.markers = shown ? new EffectMarkers(this.THREE, this.markedEffects()) : null;
+    this.viewer.requestRender();
+  }
+
+  private markedEffects(): MarkedEffect[] {
+    return this.placedEffects.map(({ export_id, pos }) => ({ id: export_id, pos: flipZ(pos) }));
+  }
+
+  private get selectedEffect(): number | null {
+    return this.selection?.kind === 'effect' ? this.selection.id : null;
+  }
+
   /** In scene space; undefined unless the model is loaded. */
   private modelBox(id: number): ThreeModule.Box3 | undefined {
     const { THREE } = this;
@@ -699,6 +737,27 @@ export class MapWorld {
     return surface && surface.distanceTo(raycaster.ray.origin) < model.distance - 1 ? null : model.id;
   }
 
+  /** The effect whose marker is at a point of the page. */
+  private pickEffect(clientX: number, clientY: number): number | null {
+    const camera = this.camera.object;
+    return this.markers?.pick(camera, clientX, clientY, (pos) => this.toPage(pos), () => {
+      const raycaster = this.rayAt(clientX, clientY);
+      const { ray } = raycaster;
+      const surface = this.surface(ray)?.point.distanceTo(ray.origin) ?? Infinity;
+      return Math.min(surface, this.models?.pick(raycaster)?.distance ?? Infinity);
+    }, this.selectedEffect) ?? null;
+  }
+
+  /** What a click at a point of the page selects while the map is edited. */
+  pickAny(clientX: number, clientY: number): Selection | null {
+    const effect = this.pickEffect(clientX, clientY);
+    if (effect !== null) return { kind: 'effect', id: effect };
+    const model = this.pickModel(clientX, clientY);
+    if (model !== null) return { kind: 'model', id: model };
+    const building = this.pick(clientX, clientY);
+    return building === null ? null : { kind: 'building', id: building };
+  }
+
   /** The building or the ground, in low detail, under a point of the page. */
   surfaceAt(clientX: number, clientY: number): Surface | null {
     const hit = this.surface(this.rayAt(clientX, clientY).ray);
@@ -765,7 +824,7 @@ export class MapWorld {
     return building ? { point: building.point, isGround: false } : null;
   }
 
-  /** Outline a building or an animated model. */
+  /** Outline a building or an animated model, or highlight the marker of an effect. */
   select(selection: Selection | null): void {
     this.selection = selection;
     this.viewer.requestRender();
@@ -775,7 +834,7 @@ export class MapWorld {
   async showGizmo(shown: boolean): Promise<void> {
     if (this.disposed) return;
     this.gizmoShown = shown;
-    this.hoverGizmo(null);
+    this.hover(null);
     if (shown && !this.gizmo) {
       const { renderer } = this.viewer;
       const requestRender = () => { if (!this.disposed) this.viewer.requestRender(); };
@@ -789,14 +848,22 @@ export class MapWorld {
     this.viewer.requestRender();
   }
 
-  /** Highlight the handle under a pointer. */
-  hoverGizmo(pointer: PointerEvent | null): void {
-    const handle = (pointer ? this.placeGizmo() : this.gizmo)?.hover(pointer) ?? false;
-    this.viewer.renderer.domElement.style.cursor = handle ? 'pointer' : '';
+  /** Highlight the handle or the marker under a pointer. Returns the effect with the marker. */
+  hover(pointer: PointerEvent | null): number | null {
+    const effect = pointer && this.pickEffect(pointer.clientX, pointer.clientY);
+    const at = effect === null ? pointer : null;
+    const handle = (at ? this.placeGizmo() : this.gizmo)?.hover(at) ?? false;
+    if (this.markers && this.markers.hovered !== effect) {
+      this.markers.hovered = effect;
+      this.viewer.requestRender();
+    }
+    this.viewer.renderer.domElement.style.cursor = handle || effect !== null ? 'pointer' : '';
+    return effect;
   }
 
-  /** Start dragging the handle under a pointer, if there is one. */
+  /** Start dragging the handle under a pointer, if there is one and no marker covers it. */
   grabGizmo({ clientX, clientY }: PointerEvent): GizmoDrag | 'middle' | null {
+    if (this.pickEffect(clientX, clientY) !== null) return null;
     return this.placeGizmo()?.grab(clientX, clientY) ?? null;
   }
 
@@ -818,14 +885,15 @@ export class MapWorld {
       const middle = pose && this.middleAt(id, pose);
       return middle ? new THREE.Vector3(...middle) : null;
     }
-    const model = this.placedModels.find((m) => m.export_id === selection.id);
-    return model ? new THREE.Vector3(...flipZ(model.pos)) : null;
+    const object = this.placed(selection.kind).find(({ export_id }) => export_id === selection.id);
+    return object ? new THREE.Vector3(...flipZ(object.pos)) : null;
   }
 
   private selectedMeshes(): OutlinedMesh[] {
     const { selection } = this;
     if (!selection) return [];
     const { kind, id } = selection;
+    if (kind === 'effect') return [];
     if (kind === 'model') {
       return (this.models?.meshes(id) ?? []).map((mesh) => ({
         mesh, alphaTest: (mesh.material as ThreeModule.Material).alphaTest,
@@ -855,6 +923,7 @@ export class MapWorld {
     this.sky.dispose();
     this.outline.dispose();
     this.gizmo?.dispose();
+    this.markers?.dispose();
     this.viewer.dispose();
   }
 

@@ -149,6 +149,7 @@ export function MapView({
       ecwld: files.get(`${name}.ecwld`)!,
       ecbsd: files.get(`${name}.ecbsd`)!,
       models: map.models,
+      effects: map.effects,
       buildings: map.buildings,
       pkg: clientArchives.pkg,
       buildingFiles: addable.buildings,
@@ -285,7 +286,7 @@ export function MapView({
     const id = location.id ?? null;
     setSelection(building(id));
     if (location.view) world.camera.setView(location.view);
-    else if (id !== null) world.frame(id);
+    else if (id !== null) world.frame({ kind: 'building', id });
   }, [world, location]);
 
   const check = async (history: MapHistory) => { await editFiles(await initWasm(resolveCDN()), original!, history); };
@@ -306,7 +307,7 @@ export function MapView({
 
   function show(id: number) {
     select(building(id));
-    world!.frame(id);
+    world!.frame({ kind: 'building', id });
   }
 
   useImperativeHandle(ref, () => ({
@@ -341,8 +342,7 @@ export function MapView({
     if (!world || (e.target as HTMLElement).matches('input, textarea, select')) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (MOVE_KEYS.has(e.code)) world.camera.setKey(e.code, true);
-    else if (e.code === 'KeyF' && selected) world.frame(selected.id);
-    else if (e.code === 'KeyF' && selectedModelId !== null) world.frameModel(selectedModelId);
+    else if (e.code === 'KeyF' && selection) world.frame(selection);
     else if (e.code === 'Home') world.camera.flyTo(world.home());
     else if (e.code === 'KeyH') setClean((c) => !c);
     else if (e.key === 'Escape') {
@@ -387,7 +387,7 @@ export function MapView({
       data-state={state}
       data-settled={(buildingsShown && !streaming) || undefined}
       data-clean={clean || undefined}
-      data-selected={selected !== null || selectedModelId !== null || undefined}
+      data-selected={selected !== null || (selection !== null && selection.kind !== 'building') || undefined}
       {...dropProps}
     >
       <div
@@ -421,7 +421,7 @@ export function MapView({
               select(building(selectedId));
             }}
             changed={countChanges(edits.history)}
-            title="Add, move and delete animated models, move and delete buildings. The files of the game are not changed."
+            title="Add, move and delete animated models, move and delete buildings and effects. The files of the game are not changed."
           />
         )}
       </div>
@@ -507,7 +507,7 @@ export function MapView({
         <MapEditor
           ref={editorRef}
           world={world}
-          original={map.models}
+          original={original}
           name={name}
           write={write}
           edits={edits}
@@ -517,10 +517,11 @@ export function MapView({
           onImport={importModel}
           readActions={readActions}
           containerRef={canvasRef}
-          selectedId={selectedModelId}
-          onSelect={(id) => select(id === null ? null : { kind: 'model', id })}
+          selection={selection}
+          onSelect={select}
           onError={onWarning}
           clickDistance={CLICK_DISTANCE}
+          clean={clean}
         />
       )}
       {selected && world && map && edits.editing && original && (
@@ -545,7 +546,7 @@ export function MapView({
           name={basename(selected.path.replace(/\\/g, '/'))}
           path={buildingPath(name, selected)}
           building={selected}
-          onFrame={() => world.frame(selected.id)}
+          onFrame={() => world.frame(selection!)}
           onClose={() => select(null)}
         />
       )}
