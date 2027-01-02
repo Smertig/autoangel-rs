@@ -1,7 +1,7 @@
 import type { AnimatedModel } from 'autoangel';
 import { describe, expect, it } from 'vitest';
 import {
-  countChanges, createModel, currentModels, heading, modelsToWrite, newModelId, turnTo, type MapStep,
+  countChanges, createModel, currentModels, heading, modelsToWrite, newId, turnTo, type MapStep,
 } from '../types';
 
 const model = (export_id: number, x = 0): AnimatedModel => ({
@@ -25,8 +25,8 @@ describe('steps of the map', () => {
   });
 
   it('give new models IDs of their own, which the library replaces', () => {
-    expect(newModelId({ steps, position: 0 })).toBe(-1);
-    expect(newModelId({ steps, position: 4 })).toBe(-2);
+    expect(newId({ steps, position: 0 })).toBe(-1);
+    expect(newId({ steps, position: 4 })).toBe(-2);
     expect(modelsToWrite([model(5), model(-2)]).map((m) => m.export_id)).toEqual([5, 0]);
   });
 });
@@ -44,7 +44,7 @@ describe('placing', () => {
     ['leaning', [0, -0.6, 0.8], [0, 0.8, 0.6]],
     ['looking up', [0, 1, 0], [0, 0, -1]],
   ] as const)('turns a model that is %s and keeps its lean', (_, dir, up) => {
-    const turned = turnTo({ ...model(1), dir: [...dir], up: [...up] }, 270);
+    const turned = turnTo<AnimatedModel>({ ...model(1), dir: [...dir], up: [...up] }, 270);
     expect(heading(turned)).toBe(270);
     expect([turned.dir[1], turned.up[1]]).toEqual([dir[1], up[1]]);
     expect(Math.hypot(...turned.dir)).toBeCloseTo(1);

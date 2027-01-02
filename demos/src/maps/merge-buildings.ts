@@ -30,10 +30,10 @@ export function mergeBuildings(
   const errors: string[] = [];
   const boxes = new Map<number, { id: number; min: Vec3; max: Vec3 }>();
 
-  for (const { id, data } of models) {
+  for (const { id, data, pose } of models) {
     let model: BmdModel;
     try {
-      model = parse(data);
+      model = { ...parse(data), ...pose };
     } catch (e) {
       errors.push(`#${id}: ${e instanceof Error ? e.message : e}`);
       continue;

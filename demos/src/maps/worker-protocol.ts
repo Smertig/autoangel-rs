@@ -4,12 +4,32 @@ import type { WaterRect } from './water-rects';
 
 export type Vec3 = [number, number, number];
 
+/** Where a building stands and looks, in the game's coordinates. */
+export interface BuildingPose {
+  pos: Vec3;
+  dir: Vec3;
+  up: Vec3;
+}
+
+/** A building that was added or changed in the editor. */
+export interface EditedBuilding extends BuildingPose {
+  /** Path in the archives; an added building is a copy of this model. */
+  file: string;
+  reflect: boolean;
+  refract: boolean;
+}
+
 export interface BuildingInfo {
   id: number;
-  /** `.bmd` path relative to `litmodels/<map name>/`. */
+  /** `.bmd` path relative to `litmodels/<map name>/`; of an added building, the path in the archives. */
   path: string;
   /** In scene space. */
   pos: Vec3;
+  /** Whether water shows it. */
+  reflect: boolean;
+  refract: boolean;
+  /** Overrides the pose in the model. */
+  edited?: EditedBuilding;
 }
 
 /** Trees that look the same. */
@@ -155,6 +175,8 @@ export interface MergedBuildings {
 export interface BuildingModel {
   id: number;
   data: Uint8Array;
+  /** Instead of the one in the file. */
+  pose?: BuildingPose;
 }
 
 interface TreeMesh {

@@ -113,7 +113,7 @@ function groundLight(rgb565: number): Buffer {
 
 function scene(models: string[], lit: boolean): [ecwld: Buffer, ecbsd: Buffer] {
   const dataFile = 'BSData\\1.dat';
-  const placed = new Bytes().u32(0x42534446, 11, 1).padTo(72).string(dataFile);
+  const placed = new Bytes().u32(0x42534446, 12, 1).padTo(72).string(dataFile);
   const water = placed.length;
   placed.u32(0, 0);
   const refs = models.flatMap((model, i) => {
@@ -121,16 +121,20 @@ function scene(models: string[], lit: boolean): [ecwld: Buffer, ecbsd: Buffer] {
     placed.f32(i * 20, 60, 0, 0, 0, 1, 0, 1, 0).u32(0x0101).string(model);
     return [i + 1, offset];
   });
-  const effect = new Bytes().u32(1).f32(1, ...EFFECT, 0, 0, 1, 0, 1, 0, 1).u32(2).f32(1).u32(1).string('glow.gfx').build();
-  const model = new Bytes().u32(2).f32(...MODEL, 0, 0, -1, 0, 1, 0).string('Models\\npc.ecm').string('stand').build();
-  const zoneRef = lit ? [1, placed.length] : [];
+  const effect = new Bytes().u32(101).f32(1, ...EFFECT, 0, 0, 1, 0, 1, 0, 1).u32(2).f32(1).u32(1).string('glow.gfx').build();
+  const model = new Bytes().u32(102).f32(...MODEL, 0, 0, -1, 0, 1, 0).string('Models\\npc.ecm').string('stand').build();
+  const zoneRef = lit ? [103, placed.length] : [];
   if (lit) placed.raw(zone());
+  /** The block that the model stands on, where it has to be. */
+  const [filledRow, filledCol] = [(SIZE / 2 - MODEL[2]), (MODEL[0] + SIZE / 2)].map((v) => Math.floor(v / BLOCK_SIZE));
+  const place = (row: number, col: number) => row | (col << 16);
   const contents = new Bytes()
-    .u32(0, 0, 1, 0, models.length, zoneRef.length / 2, 1, 1, 0, 0, 0, 1, water, ...refs, ...zoneRef)
+    .u32(place(filledRow, filledCol), 0, 1, 0, models.length, zoneRef.length / 2, 1, 1, 0, 0, 0, 104, water, ...refs, ...zoneRef)
     .raw(effect).raw(model).build();
-  // The model has to be in the block that it stands on.
-  const filled = Math.floor((SIZE / 2 - MODEL[2]) / BLOCK_SIZE) * BLOCKS + Math.floor((MODEL[0] + SIZE / 2) / BLOCK_SIZE);
-  const blocks = Array.from({ length: BLOCKS * BLOCKS }, (_, i) => (i === filled ? contents : Buffer.alloc(12 * 4)));
+  const blocks = Array.from({ length: BLOCKS * BLOCKS }, (_, i) => {
+    const [row, col] = [Math.floor(i / BLOCKS), i % BLOCKS];
+    return row === filledRow && col === filledCol ? contents : new Bytes().u32(place(row, col)).padTo(12 * 4).build();
+  });
   const list = new Bytes()
     .u32(0x45435744, 12).f32(SIZE, SIZE, BLOCK_SIZE).u32(GRID, blocks.length, BLOCKS, BLOCKS)
     .padTo(116);

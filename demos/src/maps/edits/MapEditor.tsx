@@ -4,8 +4,6 @@ import { EditSteps } from '@shared/edits/EditSteps';
 import shared from '@shared/edits/edits.module.css';
 import { downloadBlob } from '@shared/util/download';
 import { basename } from '@shared/util/path';
-import { resolveCDN } from '../../cdn';
-import { initWasm } from '../../wasm';
 import mapStyles from '../components/MapView.module.css';
 import { flipZ } from '../location';
 import type { MapWorld } from '../map-world';
@@ -13,7 +11,7 @@ import { newModelAction } from '../model-actions';
 import { ModelCard } from './ModelCard';
 import { ModelPicker } from './ModelPicker';
 import { placeAt, SurfaceDrag } from './placing';
-import { countChanges, createModel, currentModels, modelName, modelsToWrite, newModelId } from './types';
+import { countChanges, createModel, currentModels, modelName, newId, type MapHistory } from './types';
 import type { MapEditsApi } from './useMapEdits';
 import styles from './edits.module.css';
 
@@ -27,7 +25,10 @@ export interface MapEditorHandle {
 interface MapEditorProps {
   world: MapWorld;
   original: readonly AnimatedModel[];
-  file: File;
+  /** Of the file to download. */
+  fileName: string;
+  /** Makes this file. */
+  write: (history: MapHistory) => Promise<Blob>;
   edits: MapEditsApi;
   /** `.ecm` files of the client. */
   modelFiles: readonly string[];
@@ -44,7 +45,7 @@ interface MapEditorProps {
 
 /** Shows the map with its edits, and the tools to change it, while it is mounted. */
 export function MapEditor({
-  world, original, file, edits, modelFiles, readActions, containerRef, selectedId, onSelect, onError, clickDistance, ref,
+  world, original, fileName, write, edits, modelFiles, readActions, containerRef, selectedId, onSelect, onError, clickDistance, ref,
 }: MapEditorProps) {
   const { history, add, goTo } = edits;
   /** Path of the model that the next click adds. */
@@ -107,7 +108,7 @@ export function MapEditor({
     const action = newModelAction(await readActions(path));
     let id = 0;
     const added = await add((before) => {
-      id = newModelId(before);
+      id = newId(before);
       return { title: `Added ${basename(path)}`, changes: [{ id, model: createModel(id, path, action, at, eye) }] };
     });
     if (added && !closed.aborted) onSelect(id);
@@ -184,11 +185,9 @@ export function MapEditor({
   async function download() {
     setSaving(true);
     try {
-      const [wasm, data] = await Promise.all([initWasm(resolveCDN()), file.arrayBuffer()]);
-      const edited = wasm.replaceAnimatedModels(new Uint8Array(data), modelsToWrite(models));
-      downloadBlob(new Blob([edited as Uint8Array<ArrayBuffer>]), file.name);
+      downloadBlob(await write(history), fileName);
     } catch (e) {
-      onError(`${file.name}: ${e instanceof Error ? e.message : String(e)}`);
+      onError(`${fileName}: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setSaving(false);
     }
@@ -209,10 +208,12 @@ export function MapEditor({
         <button
           className={`${shared.button} ${shared.primary} ${styles.download}`}
           disabled={saving || countChanges(history) === 0}
-          title="Put it into the folder of the map instead of the original one"
+          title={fileName.endsWith('.patch')
+            ? 'Changes both the files of the map and litmodels.pck'
+            : 'Put it into the folder of the map instead of the original one'}
           onClick={() => void download()}
         >
-          Download {file.name}
+          Download {fileName}
         </button>
       </section>
       {selected && (

@@ -2,7 +2,7 @@ import type { AnimatedModel } from 'autoangel';
 import { normalizePath } from '@shared/util/path';
 import { newModelAction } from '../model-actions';
 import { checkNumbers, createGroundAt, movePos, type AgentPlace } from './agentPlaces';
-import { newModelId, currentModels, turnTo, type MapHistory, type ModelChange } from './types';
+import { newId, currentModels, turnTo, type MapHistory, type ModelChange } from './types';
 
 /** What an agent asks for, in the game's coordinates. */
 export interface AgentModelChange extends AgentPlace {
@@ -28,7 +28,7 @@ export async function planModelChanges(
 ): Promise<ModelChange[]> {
   const models = new Map(currentModels(original, history).map((model) => [model.export_id, model]));
   const files = new Map(modelFiles.map((path) => [path.toLowerCase(), path]));
-  let nextId = newModelId(history);
+  let nextId = newId(history);
 
   const groundAt = createGroundAt(getGroundHeight);
 

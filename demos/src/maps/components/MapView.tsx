@@ -9,8 +9,9 @@ import { resolveCDN } from '../../cdn';
 import { initWasm } from '../../wasm';
 import type { MapFiles } from '../client-files';
 import { MapEditor, type MapEditorHandle } from '../edits/MapEditor';
-import { countChanges, currentModels } from '../edits/types';
+import { countChanges, currentBuildings, currentModels, type MapHistory } from '../edits/types';
 import { useMapEdits } from '../edits/useMapEdits';
+import { downloadName, editFiles, writeEdits, type MapToWrite } from '../edits/write';
 import { buildingPath, flipZ, formatLocation, type MapLocation } from '../location';
 import type { CameraView } from '../map-camera';
 import { MapWorld } from '../map-world';
@@ -101,17 +102,38 @@ export function MapView({ location, files, archives, previews, call, connectionE
   const [night, setNight] = useState(false);
   const [nightLoading, setNightLoading] = useState(false);
 
-  const buildingsById = useMemo(
-    () => new Map<number, BuildingInfo>(map?.buildings.map((b) => [b.id, b])),
-    [map],
+  const [sceneFile, sharedFile] = ['ecwld', 'ecbsd'].map((ext) => {
+    const file = files.get(`${name}.${ext}`);
+    return file instanceof File ? file : null;
+  });
+  const edits = useMapEdits(sceneFile, onWarning);
+  /** As they are shown. */
+  const buildings = useMemo(
+    () => (map && edits.editing ? currentBuildings(map.buildings, edits.history) : map?.buildings ?? []),
+    [map, edits.editing, edits.history],
   );
+  useEffect(() => { if (map) world?.setBuildings(buildings); }, [world, map, buildings]);
+  const buildingsById = useMemo(() => new Map<number, BuildingInfo>(buildings.map((b) => [b.id, b])), [buildings]);
   const selected = selectedId === null ? null : buildingsById.get(selectedId) ?? null;
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
 
-  const scene = files.get(`${name}.ecwld`);
-  const sceneFile = scene instanceof File ? scene : null;
-  const edits = useMapEdits(sceneFile, onWarning);
+  /** What the edits are applied to; null while it cannot be edited. */
+  const original = useMemo<MapToWrite | null>(
+    () => map && sceneFile && sharedFile && {
+      name, ecwld: sceneFile, ecbsd: sharedFile, models: map.models, buildings: map.buildings, pkg: archives.pkg,
+    },
+    [map, name, sceneFile, sharedFile, archives],
+  );
+  const buildingFiles = useMemo(
+    () => (archives.ready ? archives.pkg.list('litmodels/').filter((path) => /\.bmd$/i.test(path)) : []),
+    [archives],
+  );
+  const readBuilding = useCallback(async (path: string) => {
+    const [wasm, data] = await Promise.all([initWasm(resolveCDN()), archives.pkg.read(path)]);
+    if (!data) throw new Error(`The archives have no ${path}.`);
+    return wasm.parseBmd(data);
+  }, [archives]);
   const modelFiles = useMemo(
     () => (archives.ready ? archives.pkg.list('models/').filter((path) => /\.ecm$/i.test(path)) : []),
     [archives],
@@ -249,6 +271,8 @@ export function MapView({ location, files, archives, previews, call, connectionE
     else if (id !== null) world.frame(id);
   }, [world, location]);
 
+  const write = async (history: MapHistory) => writeEdits(await initWasm(resolveCDN()), original!, history);
+
   function select(id: number | null, modelId: number | null = null) {
     setSelectedId(id);
     setSelectedModelId(modelId);
@@ -272,7 +296,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
         return null;
       }
       return {
-        buildings: map.buildings,
+        buildings,
         selectedId,
         getView: () => world.camera.view,
         setView: (view) => world.camera.setView(view),
@@ -282,7 +306,10 @@ export function MapView({ location, files, archives, previews, call, connectionE
         models: edits.editing ? currentModels(map.models, edits.history) : map.models,
         selectedModelId,
         getModelBounds: (id) => world.modelBounds(id),
-        edits: edits.ready ? { api: edits, original: map.models, modelFiles, readActions } : null,
+        edits: edits.ready && original ? {
+          api: edits, original, modelFiles, readActions, buildingFiles, readBuilding,
+          check: async (history) => { await editFiles(await initWasm(resolveCDN()), original, history); },
+        } : null,
         isBusy: () =>
           !buildingsShownRef.current || world.camera.active || Object.values(world.pending).some((count) => count > 0),
         container: canvasRef.current!,
@@ -387,7 +414,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
         <>
           <BuildingSearch
             inputRef={searchRef}
-            buildings={map.buildings}
+            buildings={buildings}
             onSelect={show}
           />
           <Plan
@@ -442,12 +469,13 @@ export function MapView({ location, files, archives, previews, call, connectionE
           {HELP.map(([key, action]) => <div key={key}><dt>{key}</dt><dd>{action}</dd></div>)}
         </dl>
       )}
-      {map && world && edits.editing && sceneFile && (
+      {map && world && edits.editing && original && (
         <MapEditor
           ref={editorRef}
           world={world}
           original={map.models}
-          file={sceneFile}
+          fileName={downloadName(original, edits.history)}
+          write={write}
           edits={edits}
           modelFiles={modelFiles}
           readActions={readActions}
@@ -461,7 +489,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
       {selected && world && (
         <BuildingCard
           name={basename(selected.path.replace(/\\/g, '/'))}
-          path={buildingPath(name, selected.path)}
+          path={buildingPath(name, selected)}
           building={selected}
           onFrame={() => world.frame(selected.id)}
           onClose={() => select(null)}
@@ -473,7 +501,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
         {notice && <span className={styles.notice} role="alert">{notice}</span>}
         {!error && (
           <span className={styles.progress}>
-            {map && <span className={styles.count}>{map.buildings.length.toLocaleString('en')} buildings · </span>}
+            {map && <span className={styles.count}>{buildings.length.toLocaleString('en')} buildings · </span>}
             {status}
           </span>
         )}

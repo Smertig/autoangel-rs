@@ -39,6 +39,15 @@ describe('mergeBuildings', () => {
     expect([...parts[0].positions].map((v) => v + 0)).toEqual([0, 0, 0, 0, 0, 1, 1, 0, 0]);
   });
 
+  it('puts an edited building where it was moved to', () => {
+    const pose = { pos: [1, 2, 3], dir: [1, 0, 0], up: [0, 1, 0] } as const;
+    const { boxes } = mergeBuildings(
+      [{ id: 5, data: new Uint8Array(), pose: { pos: [...pose.pos], dir: [...pose.dir], up: [...pose.up] } }],
+      () => model({ scale: [1, 1, 1] }) as unknown as BmdModel,
+    );
+    expect(boxes).toEqual([{ id: 5, min: [1, 2, -3], max: [2, 2, -2] }]);
+  });
+
   it('joins meshes by texture and remembers whose triangles they are', () => {
     const { parts } = merge(model({}), model({ meshes: [mesh('buildings/a.dds'), mesh('b.dds')] }));
     expect(parts).toHaveLength(2);
