@@ -41,6 +41,10 @@ export const SHOT = { maxDiffPixels: 30 };
 
 /** Calls a tool the way the relay does. */
 export async function callTool(page: Page, name: string, input: object = {}) {
+  // The page registers its tools some time after the user has allowed access.
+  await page.waitForFunction(
+    async (name) => (await document.modelContext?.getTools())?.some((tool) => tool.name === name), name,
+  );
   return page.evaluate(async ([name, input]) => {
     const context = document.modelContext!;
     const tool = (await context.getTools()).find((t) => t.name === name)!;
