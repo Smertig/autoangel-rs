@@ -20,7 +20,9 @@ export interface BlockStreamerOptions<T> {
 interface Entry<T> {
   block?: T;
   wanted: boolean;
-  failed?: boolean;
+  loading: boolean;
+  /** What is loaded, or being loaded, is out of date. */
+  stale: boolean;
 }
 
 /**
@@ -44,11 +46,19 @@ export class BlockStreamer<T> {
     const wantedKeys = new Set(wanted);
     for (const [key, entry] of this.entries) {
       entry.wanted = wantedKeys.has(key);
-      if (entry.wanted) continue;
-      if (entry.block !== undefined) this.remove(key, entry.block);
-      else if (entry.failed) this.entries.delete(key);
+      if (!entry.wanted) this.drop(key, entry);
     }
-    this.queue = wanted.filter((key) => !this.entries.has(key));
+    this.queue = wanted.filter((key) => this.needsLoading(key));
+    this.pump();
+  }
+
+  /** Load a block again if it was loaded already. The old one stays until then. */
+  refresh(row: number, col: number): void {
+    const key = row * this.options.grid.cols + col;
+    const entry = this.entries.get(key);
+    if (!entry?.wanted) return;
+    entry.stale = true;
+    if (!entry.loading && !this.queue.includes(key)) this.queue.unshift(key);
     this.pump();
   }
 
@@ -56,8 +66,13 @@ export class BlockStreamer<T> {
     this.queue = [];
     for (const [key, entry] of this.entries) {
       entry.wanted = false;
-      if (entry.block !== undefined) this.remove(key, entry.block);
+      this.drop(key, entry);
     }
+  }
+
+  private needsLoading(key: number): boolean {
+    const entry = this.entries.get(key);
+    return !entry || (entry.stale && !entry.loading);
   }
 
   private around(x: number, z: number): number[] {
@@ -86,31 +101,33 @@ export class BlockStreamer<T> {
 
   private async loadBlock(key: number): Promise<void> {
     const { grid: { cols }, load, show, dispose, onError } = this.options;
-    const entry: Entry<T> = { wanted: true };
+    const entry: Entry<T> = this.entries.get(key) ?? { wanted: true, loading: true, stale: false };
+    Object.assign(entry, { loading: true, stale: false });
     this.entries.set(key, entry);
     this.active++;
     try {
       const block = await load(Math.floor(key / cols), key % cols);
       if (entry.wanted) {
+        if (entry.block !== undefined) dispose(entry.block);
         entry.block = block;
         show(block);
-      } else {
-        this.entries.delete(key);
-        dispose(block);
-      }
+      } else dispose(block);
     } catch (error) {
       // A failed block stays registered while in view, so it is not requested in a loop.
-      if (entry.wanted) entry.failed = true;
-      else this.entries.delete(key);
       onError(error);
     } finally {
       this.active--;
+      entry.loading = false;
+      if (!entry.wanted) this.entries.delete(key);
+      else if (entry.stale) this.queue.unshift(key);
       this.pump();
     }
   }
 
-  private remove(key: number, block: T): void {
-    this.entries.delete(key);
-    this.options.dispose(block);
+  /** Forget a block that is not wanted; one being loaded is forgotten once it has loaded. */
+  private drop(key: number, entry: Entry<T>): void {
+    if (entry.block !== undefined) this.options.dispose(entry.block);
+    entry.block = undefined;
+    if (!entry.loading) this.entries.delete(key);
   }
 }
