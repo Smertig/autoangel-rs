@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useDeferredValue,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -18,6 +19,7 @@ import { ErrorBanner } from '@shared/components/ErrorBanner';
 import { LazyBoundary } from '@shared/components/LazyBoundary';
 import { loadPart } from '@shared/util/load-part';
 import { classifyFiles, formatSize } from '@shared/util/files';
+import { createPackageView, type PackageView } from '@shared/package';
 import { normalizePath } from '@shared/util/path';
 import { bytesEqual } from '@shared/util/bytes';
 import type { KeyConfig } from '@shared/components/KeysPanel';
@@ -202,6 +204,21 @@ function createWorker() {
   return new Worker(new URL('../pck/pck-worker.ts', import.meta.url), { type: 'module' });
 }
 
+function viewSide(files: string[] | null, getData: (path: string) => Promise<Uint8Array>): PackageView {
+  const paths = new Set(files);
+  return createPackageView({
+    getData,
+    resolve: (path) => {
+      const key = normalizePath(path);
+      return paths.has(key) ? key : null;
+    },
+    list: (prefix) => {
+      const key = normalizePath(prefix);
+      return [...paths].filter((path) => path.startsWith(key));
+    },
+  });
+}
+
 // --- App ---
 
 export function App() {
@@ -359,7 +376,8 @@ export function App() {
 
     dispatch({ type: 'SET_ERROR', message: null });
 
-    const worker = side === 'left' ? leftWorker : rightWorker;
+    // Not `leftWorker` or `rightWorker`, as a swap exchanges them.
+    const { worker } = workerSidesRef.current[side];
 
     try {
       const result: { fileList: string[] } = await worker.call(
@@ -715,6 +733,9 @@ export function App() {
   const getLeftData = useCallback((path: string) => getFileData('left', path), []); // eslint-disable-line react-hooks/exhaustive-deps
   const getRightData = useCallback((path: string) => getFileData('right', path), []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const leftPkg = useMemo(() => viewSide(left.files, getLeftData), [left.files, getLeftData]);
+  const rightPkg = useMemo(() => viewSide(right.files, getRightData), [right.files, getRightData]);
+
   const handleResolveStatus = useCallback((path: string, resolved: DiffStatusValue) => {
     engineRef.current.setFileStatus(path, resolved);
     scheduleStatusUpdate();
@@ -866,6 +887,8 @@ export function App() {
                       status={selectedStatus}
                       getLeftData={getLeftData}
                       getRightData={getRightData}
+                      leftPkg={leftPkg}
+                      rightPkg={rightPkg}
                       wasm={wasm}
                       onResolveStatus={handleResolveStatus}
                     />

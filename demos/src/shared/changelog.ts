@@ -37,6 +37,13 @@ export const CHANGELOG: ChangelogEntry[] = [
     body: 'Load demo data opens a sample in the elements and PCK viewers.',
   },
   {
+    id: '2027-01-02-pck-diff-models',
+    date: '2027-01-02',
+    scope: 'pck-diff',
+    title: 'Compare models in 3D',
+    body: 'Models show with their textures and animations from each package.',
+  },
+  {
     id: '2027-01-02-maps-agent-buildings',
     date: '2027-01-02',
     scope: 'maps',
