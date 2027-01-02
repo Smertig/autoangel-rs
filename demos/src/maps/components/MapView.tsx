@@ -12,7 +12,7 @@ import { BuildingEditor } from '../edits/BuildingEditor';
 import { MapEditor, type MapEditorHandle } from '../edits/MapEditor';
 import { countChanges, currentBuildings, currentModels, type MapHistory } from '../edits/types';
 import { useMapEdits } from '../edits/useMapEdits';
-import { downloadName, editFiles, writeEdits, type MapToWrite } from '../edits/write';
+import { editFiles, writeEdits, type MapToWrite } from '../edits/write';
 import { buildingPath, flipZ, formatLocation, type MapLocation } from '../location';
 import type { CameraView } from '../map-camera';
 import { MapWorld } from '../map-world';
@@ -466,7 +466,7 @@ export function MapView({ location, files, archives, previews, call, connectionE
           ref={editorRef}
           world={world}
           original={map.models}
-          fileName={downloadName(original, edits.history)}
+          name={name}
           write={write}
           edits={edits}
           modelFiles={modelFiles}

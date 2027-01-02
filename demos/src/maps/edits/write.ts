@@ -19,11 +19,6 @@ export interface MapToWrite {
 
 const readFile = async (file: File) => new Uint8Array(await file.arrayBuffer());
 
-/** Edits of buildings also change their models in the archives, so they are downloaded as a patch. */
-export function downloadName({ name, ecwld }: Pick<MapToWrite, 'name' | 'ecwld'>, history: MapHistory): string {
-  return buildingChanges(history).size > 0 ? `${name}.patch` : ecwld.name;
-}
-
 /** Writes the map with the edits in effect, and gives the files that differ, by paths in the client's folder. */
 export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history: MapHistory): Promise<PatchedFile[]> {
   const { name, pkg } = map;
@@ -65,7 +60,8 @@ export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history:
     const new_path = owners.get(normalizePath(file))! > 1 ? newPath(file) : undefined;
     return { type: 'move', export_id: id, bmd, pos, orientation: { dir, up }, new_path };
   }));
-  const edited = wasm.editBuildings(world, ecbsd, edits);
+  // Maps of some versions can only have their models changed.
+  const edited = edits.length > 0 ? wasm.editBuildings(world, ecbsd, edits) : { ecwld: world, ecbsd, bmds: [] };
 
   const files: PatchedFile[] = [
     { path: `maps/${name}/${name}.ecwld`, before: ecwld, after: edited.ecwld },
@@ -80,14 +76,8 @@ export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history:
   return files;
 }
 
-/** The file to download. */
+/** A patch with the edits: besides the files of the map, those of buildings change models in the archives. */
 export async function writeEdits(wasm: AutoangelModule, map: MapToWrite, history: MapHistory): Promise<Blob> {
-  if (buildingChanges(history).size === 0) {
-    const edited = wasm.replaceAnimatedModels(
-      await readFile(map.ecwld), modelsToWrite(currentModels(map.models, history)),
-    );
-    return new Blob([edited as Uint8Array<ArrayBuffer>]);
-  }
   const files = await editFiles(wasm, map, history);
   const steps = history.steps.slice(0, history.position).map(({ title }) => `- ${title}`);
   return createPatch(wasm, files.sort((a, b) => (a.path < b.path ? -1 : 1)), steps.join('\n'));

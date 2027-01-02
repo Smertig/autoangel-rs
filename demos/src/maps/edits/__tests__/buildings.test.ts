@@ -6,7 +6,7 @@ import { normalizePath } from '@shared/util/path';
 import building from '../../../../../test_data/models/bmd/v4_litmodel_268.bmd?url&inline';
 import type { AutoangelModule } from '../../../types/autoangel';
 import { planBuildingChanges, type AgentBuildingChange } from '../agentBuildings';
-import { countChanges, currentBuildings, NO_HISTORY, type MapHistory } from '../types';
+import { countChanges, createModel, currentBuildings, NO_HISTORY, type MapHistory } from '../types';
 import { editFiles, writeEdits, type MapToWrite } from '../write';
 
 const wasm = autoangel as unknown as AutoangelModule;
@@ -134,6 +134,17 @@ describe('buildings', () => {
       expect(model.pos).toEqual(pos);
       expect(model.dir[0]).toBeCloseTo(pos[0] === 30 ? 1 : 0);
     }
+  });
+
+  it('are not touched by a patch with a model', async () => {
+    const model = createModel(-1, 'models/lion.ecm', '', [10, 5, -20], [10, 5, 0]);
+    const history = { steps: [{ at: 0, title: 'Added lion.ecm', changes: [{ id: -1, model }] }], position: 1 };
+    const patch = autoangel.Patch.parse(await bytes(await writeEdits(wasm, map, history)));
+    expect(patch.files().map(({ path }) => path)).toEqual(['maps/hill/hill.ecwld']);
+    const ecwld = patch.apply('maps/hill/hill.ecwld', await bytes(map.ecwld))!;
+    const scene = autoangel.parseMapScene(ecwld, await bytes(map.ecbsd));
+    expect(scene.animated_models).toMatchObject([{ model_path: 'models\\lion.ecm', pos: [10, 5, 20] }]);
+    expect(scene.buildings).toHaveLength(3);
   });
 
   it('leave the map as it is when nothing differs in the end', async () => {
