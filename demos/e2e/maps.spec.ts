@@ -889,6 +889,9 @@ test('drags, turns, raises and deletes a building, and the patch has it', async 
 });
 
 test('moves a building along an axis and turns it by its handles', async ({ page }) => {
+  // On a busy machine, drawing in software makes all of this several times slower.
+  test.setTimeout(90000);
+  const SAVED = { timeout: 20000 };
   copyFileSync(join(import.meta.dirname, 'fixtures', 'litmodels.pck'), join(folder, 'litmodels.pck'));
   // From above the tower, to the south.
   await page.goto(gotoPath('/maps/') + '#map=hill&eye=20,140,40&target=20,60,0');
@@ -903,21 +906,23 @@ test('moves a building along an axis and turns it by its handles', async ({ page
   await page.mouse.click(x, y);
   // The end of the arrow, which appears with the editor.
   const arrow = [x - 0.17 * height, y] as const;
+  /** The handles appear once the building has loaded, also after each step, and the cursor only changes as it moves. */
+  const hoverHandle = (...at: readonly [x: number, y: number]) => expect(async () => {
+    await page.mouse.move(x, top + 5);
+    await page.mouse.move(...at);
+    await expect(canvas).toHaveCSS('cursor', 'pointer', { timeout: 300 });
+  }).toPass();
   await page.mouse.move(...arrow);
   await expect(canvas).not.toHaveCSS('cursor', 'pointer');
   await page.getByRole('button', { name: /Edit/ }).click();
   await expect(card.getByLabel('Rotation Y')).toBeVisible();
-  await expect(async () => {
-    await page.mouse.move(x, top + 5);
-    await page.mouse.move(...arrow);
-    await expect(canvas).toHaveCSS('cursor', 'pointer', { timeout: 300 });
-  }).toPass();
+  await hoverHandle(...arrow);
 
   const placed = await position();
   await page.mouse.down();
   await page.mouse.move(arrow[0] - 80, arrow[1] + 40, { steps: 4 });
   await page.mouse.up();
-  await expect(steps.first()).toContainText('Moved tower');
+  await expect(steps.first()).toContainText('Moved tower', SAVED);
   const moved = await position();
   expect(moved[0]).toBeGreaterThan(placed[0] + 3);
   expect(moved.slice(1)).toEqual(placed.slice(1));
@@ -925,21 +930,20 @@ test('moves a building along an axis and turns it by its handles', async ({ page
   await expect.poll(position).toEqual(placed);
 
   // The near side of the level ring, away from the ring that is seen edge-on.
-  await page.mouse.move(x + 0.121 * height, y + 0.189 * height);
-  await expect(canvas).toHaveCSS('cursor', 'pointer');
+  await hoverHandle(x + 0.121 * height, y + 0.189 * height);
   await page.mouse.down();
   await page.mouse.move(x + 0.19 * height, y + 0.126 * height, { steps: 4 });
   await page.mouse.up();
-  await expect(steps.first()).toContainText('Turned tower');
+  await expect(steps.first()).toContainText('Turned tower', SAVED);
   await expect(card.getByLabel('Rotation Y')).not.toHaveValue('0');
 
   // The upper half of the ring that faces the camera.
-  await page.mouse.move(x + 0.184 * height, y - 0.082 * height);
+  await hoverHandle(x + 0.184 * height, y - 0.082 * height);
   await page.mouse.down();
   await page.mouse.move(x + 0.1 * height, y - 0.12 * height, { steps: 4 });
   await page.mouse.up();
   // It is saved only if the files of the map can be written with it.
-  await expect(steps.first()).toContainText('Tilted tower');
+  await expect(steps.first()).toContainText('Tilted tower', SAVED);
 
   const reset = card.getByRole('button', { name: 'Reset rotation' });
   await reset.click();
