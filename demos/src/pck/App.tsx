@@ -58,6 +58,8 @@ import { useEditedIndex } from './index/useEditedIndex';
 import { ApplyPatchDialog } from './edits/ApplyPatchDialog';
 import { PasteDialog } from './versions/PasteDialog';
 import { clearSavedVersions, moveSavedVersions } from './versions/saved';
+import { modelsUsing } from './versions/modelsUsing';
+import type { ModelEditing } from './versions/ConvertDialog';
 import { EditToggle } from '@shared/edits/EditToggle';
 import { FileEditActions } from './edits/FileEditActions';
 import { HistoryPanel } from './edits/HistoryPanel';
@@ -65,7 +67,7 @@ import { SaveDialog } from './edits/SaveDialog';
 import { PanelTabs } from './edits/PanelTabs';
 import { createEditsPatch } from './edits/patch';
 import type { PackageToSave } from './edits/save';
-import { NO_CHANGES, currentChanges, type Changes } from './edits/types';
+import { NO_CHANGES, changeTo, currentChanges, type Changes } from './edits/types';
 import { useCopiedModel } from './edits/useCopiedModel';
 import { useEditedPackages } from './edits/useEditedPackages';
 import { useEdits, type EditsApi } from './edits/useEdits';
@@ -146,6 +148,7 @@ interface PckWorkspaceProps {
   contentRevision?: number;
   /** Shown above the preview, next to the download button. */
   fileActions?: ReactNode;
+  modelEditing?: ModelEditing;
   sidebarFooter?: ReactNode;
   rightPanel?: ReactNode;
   footerExtra?: ReactNode;
@@ -169,6 +172,7 @@ function PckWorkspace({
   changes = NO_CHANGES,
   contentRevision,
   fileActions,
+  modelEditing,
   sidebarFooter,
   rightPanel,
   footerExtra,
@@ -285,6 +289,7 @@ function PckWorkspace({
               onNavigateToFile={onNavigateToFile}
               state={viewerStatePorts}
               actions={fileActions}
+              modelEditing={modelEditing}
             />
           </LazyBoundary>
         ) : (
@@ -778,6 +783,17 @@ function LocalPckApp() {
     if (errors.length > 0) setError(errors.join('; '));
   };
 
+  const modelEditing: ModelEditing | undefined = edits.editing ? {
+    replaceFiles: (title, files) => edits.addStep(title, [...files].map(([path, data]) => {
+      const bucket = pathIndex.get(path)!;
+      const { pkgId } = bucket.find((e) => e.pkgId === selectedPkgId) ?? bucket[0];
+      const { fileId } = slotLookup.get(pkgId)!;
+      const content = new Blob([data as Uint8Array<ArrayBuffer>]);
+      return { fileId, path, change: changeTo(content, true, edits.changes.get(fileId)?.get(path)) };
+    })),
+    modelsUsing: indexingEnabled ? (path) => modelsUsing(path, getIncoming) : null,
+  } : undefined;
+
   const refsPanel = indexingEnabled && (
     <RefsPanel
       outgoing={outgoingRefs}
@@ -919,6 +935,7 @@ function LocalPckApp() {
           viewerStatePorts={viewerStatePorts}
           changes={edits.changes}
           contentRevision={edits.revision}
+          modelEditing={modelEditing}
           fileActions={
             edits.editing && selectedFile && selectedSlot ? (
               <FileEditActions

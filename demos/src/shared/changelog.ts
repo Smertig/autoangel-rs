@@ -41,7 +41,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2027-01-02',
     scope: 'pck',
     title: 'Convert models for older clients',
-    body: 'A copied model is pasted in versions found in the open packages.',
+    body: 'A copied model is pasted in versions found in the open packages, and Convert model shows any model in older ones.',
   },
   {
     id: '2027-01-01-maps-agent-edit',

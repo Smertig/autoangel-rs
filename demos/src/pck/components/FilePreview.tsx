@@ -7,8 +7,10 @@ import { getExtension } from '@shared/util/files';
 import { downloadFile } from '@shared/util/download';
 import type { DownloadAction, DownloadReport, FormatDescriptor, StatePorts } from '@shared/formats/types';
 import type { PackageView } from '@shared/package';
+import { ConvertDialog, type ModelEditing } from '../versions/ConvertDialog';
 import { CopyModelButton } from './CopyModelButton';
 import { MissingFilesPanel } from './MissingFilesPanel';
+import editStyles from '../edits/edits.module.css';
 import styles from './FilePreview.module.css';
 
 interface FilePreviewProps {
@@ -20,6 +22,8 @@ interface FilePreviewProps {
   state?: StatePorts;
   /** Shown next to the download button. */
   actions?: ReactNode;
+  /** Lets models be changed. */
+  modelEditing?: ModelEditing;
 }
 
 interface DownloadButtonProps {
@@ -97,7 +101,7 @@ function DownloadButton({ actions, onReport }: DownloadButtonProps) {
 }
 
 export function FilePreview({
-  path, pkg, wasm, onNavigateToFile, state, actions: extraActions,
+  path, pkg, wasm, onNavigateToFile, state, actions: extraActions, modelEditing,
 }: FilePreviewProps) {
   const ext = getExtension(path);
   const loader = findFormat(ext);
@@ -130,6 +134,7 @@ export function FilePreview({
     (report: DownloadReport) => setDownload({ path, report }),
     [path],
   );
+  const [converting, setConverting] = useState<string | null>(null);
   const report = download?.path === path ? download.report : null;
 
   return (
@@ -137,8 +142,27 @@ export function FilePreview({
       <div className={styles.actionsBar}>
         <DownloadButton actions={actions} onReport={onReport} />
         {format?.copy && <CopyModelButton key={path} copy={() => format.copy!(context)} pkg={pkg} />}
+        {format?.copy && (
+          <button
+            type="button"
+            className={editStyles.button}
+            title="Convert its files to versions that an older client reads"
+            onClick={() => setConverting(path)}
+          >
+            Convert model…
+          </button>
+        )}
         {extraActions}
       </div>
+      {converting === path && (
+        <ConvertDialog
+          path={path}
+          pkg={pkg}
+          wasm={wasm}
+          editing={modelEditing}
+          onClose={() => setConverting(null)}
+        />
+      )}
       {report && <MissingFilesPanel report={report} pkg={pkg} onClose={() => setDownload(null)} />}
       <div className={styles.previewContent}>
         <LazyBoundary key={loader.name} fallback={<div>Loading…</div>}>

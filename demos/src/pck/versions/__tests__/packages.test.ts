@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PackageSlot } from '../../usePackageSlots';
 import { detectVersions } from '../detect';
+import { modelsUsing } from '../modelsUsing';
 import { clearSavedVersions, moveSavedVersions, savedVersions, saveVersions } from '../saved';
 
 const slot = (pkgId: number, fileId: string, fileList: string[]) =>
@@ -53,4 +54,17 @@ describe('saved versions', () => {
     expect(savedVersions([gfx])).toEqual({});
     expect(savedVersions([slot(3, 'new', [])])).toEqual({ '.gfx': 110 });
   });
+});
+
+it('finds models that use a file through others', () => {
+  const edges: Record<string, string[]> = {
+    'a.stck': ['a.smd'],
+    'a.smd': ['one.ecm', 'two.ecm', 'one.ecm'],
+    'one.ecm': ['parent.ecm'],
+    'x.gfx': ['y.gfx'],
+    'y.gfx': ['x.gfx'],
+  };
+  const getIncoming = (path: string) => (edges[path] ?? []).map((fromPath) => ({ fromPath }));
+  expect(modelsUsing('a.stck', getIncoming)).toEqual(['one.ecm', 'two.ecm']);
+  expect(modelsUsing('x.gfx', getIncoming)).toEqual([]);
 });
