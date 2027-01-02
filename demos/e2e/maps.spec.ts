@@ -33,6 +33,34 @@ function outline(page: Page) {
   });
 }
 
+test('shows that the folder is being read until it opens or the choice is cancelled', async ({ page }) => {
+  await page.goto(gotoPath('/maps/'));
+  const choose = async (button: string) => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: button }).click();
+    return chooser;
+  };
+  const reading = page.getByText('Reading the folder…');
+
+  await choose('Open element folder');
+  await expect(reading).toBeVisible();
+  await page.getByTestId('maps-folder').dispatchEvent('cancel');
+  await expect(reading).toBeHidden();
+
+  // The browser may tell nothing if the user declines, so the button has to open the picker again.
+  await choose('Open element folder');
+  const first = await choose('Open element folder');
+  await expect(reading).toBeVisible();
+  await first.setFiles(folder);
+  await expect(page.locator('[data-map=hill]')).toBeVisible();
+
+  const second = await choose('Change folder');
+  await expect(reading).toBeVisible();
+  await expect(page.locator('[data-map=hill]')).toBeVisible();
+  await second.setFiles(folder);
+  await expect(page.getByRole('button', { name: 'Change folder' })).toBeVisible();
+});
+
 for (const [device, viewport] of [
   ['desktop', { width: 1280, height: 800 }],
   ['phone', { width: 390, height: 844 }],

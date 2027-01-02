@@ -23,6 +23,12 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-02-maps-reading-folder',
+    date: '2027-01-02',
+    scope: 'maps',
+    title: 'Loading animation while the folder is read',
+  },
+  {
     id: '2027-01-02-maps-agent-buildings',
     date: '2027-01-02',
     scope: 'maps',

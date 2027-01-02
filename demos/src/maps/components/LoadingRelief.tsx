@@ -23,7 +23,7 @@ export function LoadingRelief({ progress }: LoadingReliefProps) {
     <div
       className={styles.loading}
       role="progressbar"
-      aria-label="Loading the map"
+      aria-label={progress?.step ?? 'Loading the map'}
       aria-valuenow={percent ?? undefined}
     >
       <svg viewBox="0 0 100 100" aria-hidden>

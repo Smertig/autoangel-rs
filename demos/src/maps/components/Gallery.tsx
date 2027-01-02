@@ -15,10 +15,11 @@ interface GalleryProps {
   loadPreview: LoadPreview;
   /** Absent when the maps do not come from a folder. */
   onChangeFolder?: () => void;
+  readingFolder?: boolean;
   error: string | null;
 }
 
-export function Gallery({ maps, loadPreview, onChangeFolder, error }: GalleryProps) {
+export function Gallery({ maps, loadPreview, onChangeFolder, readingFolder, error }: GalleryProps) {
   const [filter, setFilter] = useState('');
   const names = [
     ...MAIN_MAPS.filter((name) => maps.includes(name)),
@@ -36,7 +37,11 @@ export function Gallery({ maps, loadPreview, onChangeFolder, error }: GalleryPro
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
-        {onChangeFolder && <button onClick={onChangeFolder}>Change folder</button>}
+        {onChangeFolder && (
+          <button onClick={onChangeFolder}>
+            {readingFolder ? 'Reading the folder…' : 'Change folder'}
+          </button>
+        )}
       </header>
       {error && <p className={styles.error} role="alert">{error}</p>}
       {names.length === 0 && <p>No maps match “{filter}”.</p>}
