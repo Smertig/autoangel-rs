@@ -33,7 +33,68 @@ function outline(page: Page) {
   });
 }
 
+test('shows how many maps of the folder are read', async ({ page }) => {
+  await page.goto(gotoPath('/maps/'));
+  const files = ['hill.trn2', 'hill.t2bk', 'hill.ecwld', 'hill.ecbsd', 'bsdata/1.dat']
+    .map((name) => [name, [...readFileSync(join(folder, 'maps/hill', name))]] as const);
+  // A real folder needs a person. This one has two maps, and the second waits for the test.
+  await page.evaluate(async (files) => {
+    const root = await navigator.storage.getDirectory();
+    const maps = await root.getDirectoryHandle('maps', { create: true });
+    for (const map of ['hill', 'second']) {
+      const own = await maps.getDirectoryHandle(map, { create: true });
+      const data = await own.getDirectoryHandle('bsdata', { create: true });
+      for (const [name, bytes] of files) {
+        const handle = await (name.startsWith('bsdata/') ? data : own)
+          .getFileHandle(name.replace('bsdata/', '').replace('hill', map), { create: true });
+        const writable = await handle.createWritable();
+        await writable.write(new Uint8Array(bytes));
+        await writable.close();
+      }
+    }
+    const values = FileSystemDirectoryHandle.prototype.values;
+    let listed = 0;
+    FileSystemDirectoryHandle.prototype.values = async function* () {
+      if (['hill', 'second'].includes(this.name) && ++listed === 2) {
+        await new Promise((go) => window.addEventListener('test-go', go, { once: true }));
+      }
+      yield* values.call(this);
+    };
+    window.showDirectoryPicker = async () => root;
+  }, files);
+
+  await page.getByRole('button', { name: 'Open element folder' }).click();
+  await expect(page.getByRole('progressbar')).toHaveText('Reading maps · 1 of 2');
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+  await expect(page.getByRole('button', { name: 'Open element folder' })).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('test-go')));
+  await expect(page.locator('[data-map]')).toHaveCount(2);
+
+  // Nothing changes if the user closes the picker.
+  await page.evaluate(() => {
+    window.showDirectoryPicker = () => Promise.reject(new DOMException('Closed', 'AbortError'));
+  });
+  await page.getByRole('button', { name: 'Change folder' }).click();
+  await expect(page.getByRole('button', { name: 'Change folder' })).toBeEnabled();
+  await expect(page.getByRole('alert')).toBeHidden();
+  await page.locator('[data-map=hill]').click();
+  await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
+});
+
+test('opens a folder that the page may not read itself', async ({ page }) => {
+  await page.goto(gotoPath('/maps/'));
+  // The same way is used from then on.
+  for (const button of ['Folder doesn’t open?', 'Change folder']) {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: button }).click();
+    await (await chooser).setFiles(folder);
+    await expect(page.locator('[data-map=hill]')).toBeVisible();
+  }
+});
+
 test('shows that the folder is being read until it opens or the choice is cancelled', async ({ page }) => {
+  // As in Firefox and Safari, where only the browser can read a folder.
+  await page.addInitScript(() => { delete window.showDirectoryPicker; });
   await page.goto(gotoPath('/maps/'));
   const choose = async (button: string) => {
     const chooser = page.waitForEvent('filechooser');
