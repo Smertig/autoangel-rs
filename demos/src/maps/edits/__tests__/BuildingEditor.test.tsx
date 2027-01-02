@@ -41,7 +41,7 @@ function setup(name: string, { check = async () => {}, canDrag = true }: {
   let history: MapHistory;
   const readModel = async () => ({ dir: [0, 0, 1], up: [0, 1, 0] }) as unknown as BmdModel;
   function Page() {
-    const edits = useMapEdits(file, (message) => { throw new Error(message); });
+    const edits = useMapEdits(file, file, (message) => { throw new Error(message); });
     now = useMemo(() => currentBuildings(original, edits.history), [edits.history]);
     history = edits.history;
     return (

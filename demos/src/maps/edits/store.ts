@@ -1,13 +1,14 @@
-/** IndexedDB storage of edits of maps: one record per `.ecwld` file. */
+/** IndexedDB storage of edits of maps: one record per map as it is on the disk. */
 
 import { openIDB, reqAwait, txAwait } from '@shared/util/idb';
+import { fileFingerprint } from '../../pck/history/types';
 import type { MapHistory } from './types';
 
 const DB_NAME = 'autoangel-map-edits';
 const STORE = 'edits';
 
 export interface StoredEdits extends MapHistory {
-  /** See `fileFingerprint`. */
+  /** Fingerprints of the files of the map. See `mapFileId`. */
   fileId: string;
   /** Grows with every write, to notice writes of another tab. */
   revision: number;
@@ -19,9 +20,24 @@ const openDb = () =>
 const find = (tx: IDBTransaction, fileId: string) =>
   reqAwait<StoredEdits | undefined>(tx.objectStore(STORE).get(fileId));
 
-/** The edits of a file; of revision 0 if it has none. */
+/** Of a map. Moving a building may change only the `.ecbsd`. */
+export const mapFileId = (ecwld: File, ecbsd: File) => `${fileFingerprint(ecwld)}\n${fileFingerprint(ecbsd)}`;
+
+/** The edits of a map; of revision 0 if it has none. */
 export async function loadEdits(fileId: string): Promise<StoredEdits> {
-  const stored = await find((await openDb()).transaction(STORE, 'readonly'), fileId);
+  const tx = (await openDb()).transaction(STORE, 'readwrite');
+  const done = txAwait(tx);
+  let stored = await find(tx, fileId);
+  // Edits used to be kept by the `.ecwld` alone. Moved rather than copied, so that they do not
+  // come back once they are applied to the files.
+  const [oldId] = fileId.split('\n');
+  const old = stored ? undefined : await find(tx, oldId);
+  if (old) {
+    stored = { ...old, fileId };
+    tx.objectStore(STORE).put(stored);
+    tx.objectStore(STORE).delete(oldId);
+  }
+  await done;
   return stored ?? { fileId, steps: [], position: 0, revision: 0 };
 }
 

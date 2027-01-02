@@ -33,7 +33,7 @@ function setup(name: string) {
   const canvas = { current: document.body.appendChild(document.createElement('div')) };
   const editor = createRef<MapEditorHandle>();
   function Page() {
-    const edits = useMapEdits(file, (message) => { throw new Error(message); });
+    const edits = useMapEdits(file, file, (message) => { throw new Error(message); });
     const [selected, select] = useState<number | null>(7);
     return (
       <>
