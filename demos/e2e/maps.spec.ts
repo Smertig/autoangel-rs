@@ -73,10 +73,10 @@ test('shows how many maps of the folder are read', async ({ page }) => {
     };
   });
 
-  await page.getByRole('button', { name: 'Open game folder' }).click();
+  await page.getByRole('button', { name: 'Open client or element folder' }).click();
   await expect(page.getByRole('progressbar')).toHaveText('Reading maps · 1 of 2');
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
-  await expect(page.getByRole('button', { name: 'Open game folder' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Open client or element folder' })).toBeDisabled();
   await page.evaluate(() => window.dispatchEvent(new Event('test-go')));
   await expect(page.locator('[data-map]')).toHaveCount(2);
 
@@ -85,8 +85,8 @@ test('shows how many maps of the folder are read', async ({ page }) => {
     window.showDirectoryPicker = () => Promise.reject(new DOMException('Closed', 'AbortError'));
   });
   await page.getByRole('button', { name: 'Change folder' }).click();
-  await page.getByRole('button', { name: 'Open game folder' }).click();
-  await expect(page.getByRole('button', { name: 'Open game folder' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Open client or element folder' }).click();
+  await expect(page.getByRole('button', { name: 'Open client or element folder' })).toBeEnabled();
   await expect(page.getByRole('alert')).toBeHidden();
   await page.getByRole('button', { name: 'Back to maps' }).click();
   await page.locator('[data-map=hill]').click();
@@ -105,6 +105,8 @@ test('returns to folders from the history', async ({ page }) => {
   const cards = page.getByTestId('session-card');
   const main = page.getByRole('main');
   const rail = page.getByLabel('Session history');
+  // Screenshots wait for all fonts, and do not need those from the network.
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
   const fixFonts = () => page.addStyleTag({ content: FONT_CSS });
   const settled = page.locator('[data-settled]');
 
@@ -113,7 +115,7 @@ test('returns to folders from the history', async ({ page }) => {
   await expect(main).toHaveScreenshot('start-first.png', SHOT);
   await expect(rail).toHaveScreenshot('history-empty.png', SHOT);
   await provideFolder(page, 'Old client');
-  await page.getByRole('button', { name: 'Open game folder' }).click();
+  await page.getByRole('button', { name: 'Open client or element folder' }).click();
   await page.locator('[data-map=hill]').click();
   await expect(settled).toBeVisible({ timeout: 15000 });
   await expect(page).toHaveURL(/map=hill&eye=/);
@@ -154,6 +156,20 @@ test('returns to folders from the history', async ({ page }) => {
   await expect(settled).toBeVisible({ timeout: 15000 });
   expect(new URL(page.url()).hash).toBe(place);
 
+  // The page tells once that the folder opened by itself, where the user can choose another one.
+  const hint = page.getByRole('status').filter({ hasText: 'PW 1.5.5' });
+  await page.getByRole('link', { name: 'Maps' }).last().click();
+  await expect(hint).toContainText('opened automatically');
+  await fixFonts();
+  await expect(hint).toHaveScreenshot('auto-opened.png', SHOT);
+  await hint.click();
+  await page.getByRole('button', { name: 'Back to maps' }).click();
+  await expect(hint).toBeHidden();
+  await page.reload();
+  await expect(page.locator('[data-map]')).toHaveCount(2);
+  await expect(hint).toBeHidden();
+
+  await page.goBack();
   await allow('denied');
   await page.reload();
   await page.getByRole('button', { name: 'Resume hill' }).click();
@@ -174,7 +190,7 @@ test('opens a folder that the page may not read itself', async ({ page }) => {
   await choose('Folder doesn’t open?');
   // The same way is used from then on.
   await page.getByRole('button', { name: 'Change folder' }).click();
-  await choose('Open game folder');
+  await choose('Open client or element folder');
 });
 
 test('shows that the folder is being read until it opens or the choice is cancelled', async ({ page }) => {
@@ -188,14 +204,14 @@ test('shows that the folder is being read until it opens or the choice is cancel
   };
   const reading = page.getByText('Reading the folder…');
 
-  await choose('Open game folder');
+  await choose('Open client or element folder');
   await expect(reading).toBeVisible();
   await page.getByTestId('maps-folder').dispatchEvent('cancel');
   await expect(reading).toBeHidden();
 
   // The browser may tell nothing if the user declines, so the button has to open the picker again.
-  await choose('Open game folder');
-  const first = await choose('Open game folder');
+  await choose('Open client or element folder');
+  const first = await choose('Open client or element folder');
   await expect(reading).toBeVisible();
   await first.setFiles(folder);
   await expect(page.locator('[data-map=hill]')).toBeVisible();
@@ -959,7 +975,7 @@ test('applies the edits to the game folder, and the map opens with them', async 
     }
     window.showDirectoryPicker = async () => root;
   }, files);
-  await page.getByRole('button', { name: 'Open game folder to resume hill' }).click();
+  await page.getByRole('button', { name: 'Open client or element folder to resume hill' }).click();
   await expect(page.locator('[data-settled]')).toBeVisible({ timeout: 15000 });
 
   const card = page.getByTestId('map-selection');

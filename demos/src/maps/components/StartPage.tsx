@@ -54,11 +54,15 @@ export function StartPage({
           </>
         ) : (
           <button className={styles.primary} onClick={onChooseFolder} disabled={isBusy}>
-            {addressMap ? `Open game folder to resume ${addressMap}` : 'Open game folder'}
+            Open client or element folder{addressMap && ` to resume ${addressMap}`}
           </button>
         )}
         {reading && <LoadingRelief progress={reading} showPercent={false} />}
-        <p>Files stay on this device. Choose the folder of the game, or element inside it.</p>
+        <p>
+          Choose the whole client, such as <code>Perfect World</code>, or only <code>element</code> inside it.
+          <br />
+          Files stay on this device.
+        </p>
         {onChooseByInput && !reading && (
           <button className={styles.link} onClick={onChooseByInput}>Folder doesn’t open?</button>
         )}
