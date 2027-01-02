@@ -43,7 +43,7 @@ export function ListPanel({ lists, selectedIndex, onSelect, resetKey }: ListPane
       <div className={styles.panelHeader}>
         <input
           type="text"
-          placeholder="Filter lists\u2026"
+          placeholder="Filter lists…"
           value={inputValue}
           onChange={handleChange}
         />

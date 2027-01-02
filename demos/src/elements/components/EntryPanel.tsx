@@ -48,7 +48,7 @@ export function EntryPanel({ entries, selectedIndex, title, onSelect, resetKey }
         <span>{title}</span>
         <input
           type="text"
-          placeholder="Search ID or Name\u2026"
+          placeholder="Search ID or Name…"
           value={inputValue}
           onChange={handleChange}
         />
