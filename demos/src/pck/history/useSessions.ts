@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PickedItem } from '@shared/hooks/useFileDrop';
+import { fetchDemoFile } from '@shared/util/demo-file';
+import { DEMO_PACKAGE, isDemoPackage } from '../demo-package';
 import {
   clearSessions,
   deleteHandle,
@@ -286,6 +288,14 @@ export function useSessions(): SessionsApi {
     type FileOutcome = { ok: true; items: PickedItem[] } | { ok: false; file: SessionFile };
     const outcomes = await Promise.all(
       session.files.map<Promise<FileOutcome>>(async (file) => {
+        if (isDemoPackage(file.fileId)) {
+          try {
+            return { ok: true, items: [{ file: await fetchDemoFile(DEMO_PACKAGE) }] };
+          } catch (e) {
+            console.warn(e);
+            return { ok: false, file };
+          }
+        }
         let handles: FileSystemFileHandle[] = [];
         try {
           handles = await getHandles(file.fileId);

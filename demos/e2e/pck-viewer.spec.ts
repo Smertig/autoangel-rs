@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { gotoPath } from './helpers';
@@ -92,4 +92,63 @@ test('offers a reload when a part of the page is no longer on the server', async
   await open('.dds');
   await reload.click();
   await expect(page.getByTestId('empty-drop-panel')).toBeVisible({ timeout: 15000 });
+});
+
+/** Leaves the open demo data for the start page and returns its session there. */
+async function reloadToSessions(page: Page) {
+  // The session is saved a little after opening.
+  await expect.poll(() => page.evaluate(() => new Promise<number>((resolve, reject) => {
+    const open = indexedDB.open('autoangel-pck-history');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const count = open.result.transaction('sessions').objectStore('sessions').count();
+      count.onerror = () => reject(count.error);
+      count.onsuccess = () => {
+        open.result.close();
+        resolve(count.result);
+      };
+    };
+  })), { timeout: 15000 }).toBe(1);
+  await page.reload();
+  const session = page.getByLabel('Session history').getByText('demo_models');
+  await expect(session).toBeVisible({ timeout: 15000 });
+  return session;
+}
+
+test('loads the demo data and opens it again from the sessions', async ({ page }) => {
+  const model = page.getByText('利齿绿萼.ecm').first();
+  await page.getByRole('button', { name: 'Load demo data' }).click();
+  await expect(model).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 15000 });
+
+  const session = await reloadToSessions(page);
+  await session.click();
+  await expect(page.getByText('1 package · 7 files')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText('need a fresh drop')).toBeHidden();
+});
+
+test('a package opened while the demo session loads is not replaced', async ({ page }) => {
+  await page.getByRole('button', { name: 'Load demo data' }).click();
+  await expect(page.getByText('1 package · 7 files')).toBeVisible({ timeout: 15000 });
+  const session = await reloadToSessions(page);
+
+  let release = () => {};
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  const demo = (url: URL) => url.pathname.endsWith('.pck');
+  await page.route(demo, async (route) => {
+    await released;
+    await route.continue();
+  });
+  const requested = page.waitForRequest((request) => demo(new URL(request.url())));
+  const finished = page.waitForEvent('requestfinished', (request) => demo(new URL(request.url())));
+  await session.click();
+  await requested;
+  await page.getByTestId('package-add').locator('input[type="file"]').setInputFiles(PCK_FILE);
+  await expect(page.locator('footer')).toContainText('1 package · 77 files', { timeout: 15000 });
+  release();
+  await finished;
+
+  // A late answer would add the package soon after.
+  await page.waitForTimeout(1000);
+  await expect(page.locator('footer')).toContainText('1 package · 77 files');
 });

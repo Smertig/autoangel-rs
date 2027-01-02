@@ -19,6 +19,7 @@ import { KeysPanel, type KeyConfig } from '@shared/components/KeysPanel';
 import { SourceLink } from '@shared/components/SourceLink';
 import { clearHoverCache } from '@shared/components/hover-preview/hoverState';
 import { SharePanel } from '@shared/share/SharePanel';
+import { useDemoFile } from '@shared/hooks/useDemoFile';
 import { useNow } from '@shared/hooks/useNow';
 import {
   clearShareCodeFromHash,
@@ -29,6 +30,7 @@ import { RELAY_BASE_URL } from '@shared/share/relay';
 import { useShareHost } from '@shared/share/useShareHost';
 import { Breadcrumb } from './components/Breadcrumb';
 import { PackageChipRow } from './components/PackageChipRow';
+import { DEMO_MODEL, DEMO_PACKAGE } from './demo-package';
 import { EmptyState } from './components/EmptyState';
 import { RecentEntries } from './components/RecentEntries';
 import type { TaggedTreeFile } from './merge-tree';
@@ -441,9 +443,19 @@ function LocalPckApp() {
   });
 
 
+  const { download: downloadDemo, cancel: cancelDemo, isDownloading: isDemoLoading } = useDemoFile(DEMO_PACKAGE);
+
+  // The user may open something else while a session or the demo data is still being read.
+  const openingRef = useRef(0);
+  const startOpening = useCallback(() => {
+    cancelDemo();
+    return ++openingRef.current;
+  }, [cancelDemo]);
+
   // Handle file drop / picker
   const handleDrop = useCallback(
     async (items: PickedItem[]) => {
+      startOpening();
       const files = items.map((it) => it.file);
       const handleByName = new Map<string, FileSystemFileHandle>();
       for (const it of items) {
@@ -497,8 +509,21 @@ function LocalPckApp() {
 
       setError(errors.length > 0 ? errors.join('; ') : null);
     },
-    [slots, loadPackages, replaceSlot, customKeys, sessionsApi, setError],
+    [slots, loadPackages, replaceSlot, customKeys, sessionsApi, setError, startOpening],
   );
+
+  const handleLoadDemo = useCallback(async () => {
+    startOpening();
+    setError(null);
+    try {
+      const file = await downloadDemo();
+      if (!file) return;
+      setPendingSelection({ pckName: DEMO_PACKAGE.name, path: DEMO_MODEL, at: Date.now() });
+      await handleDrop([{ file }]);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [startOpening, downloadDemo, handleDrop, setError]);
 
   // Persist sessions only when loading has settled.
   const { upsertCurrent } = sessionsApi;
@@ -524,7 +549,9 @@ function LocalPckApp() {
 
   const handleOpenSession = useCallback(
     async (session: Session) => {
+      const opening = startOpening();
       const { items, failed, pendingSelection: nextPending } = await sessionsApi.openSession(session);
+      if (opening !== openingRef.current) return;
       setPendingSelection(nextPending);
       if (items.length > 0) await handleDrop(items);
       if (failed.length > 0) {
@@ -534,7 +561,7 @@ function LocalPckApp() {
         );
       }
     },
-    [sessionsApi, handleDrop, setError],
+    [sessionsApi, handleDrop, setError, startOpening],
   );
 
   useEffect(() => {
@@ -912,6 +939,8 @@ function LocalPckApp() {
           sessions={sessionsApi.sessions}
           loading={sessionsApi.loading}
           onDrop={handleDrop}
+          isDemoLoading={isDemoLoading}
+          onLoadDemo={handleLoadDemo}
           onPatchClient={() => setPatchingClient(true)}
           onOpenSession={handleOpenSession}
           changeCounts={edits.counts}

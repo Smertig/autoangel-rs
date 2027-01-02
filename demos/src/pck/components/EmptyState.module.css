@@ -13,26 +13,6 @@
   flex-direction: column;
 }
 
-.patch {
-  margin: 0 12px 16px;
-  color: var(--text-muted);
-  font-size: 13px;
-  text-align: center;
-}
-
-.patch button {
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  cursor: pointer;
-}
-
-.patch button:hover {
-  text-decoration: underline;
-}
-
 @media (max-width: 700px) {
   .layout {
     flex-direction: column;
