@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798887018904,
+  "lastUpdate": 1798888234975,
   "repoUrl": "https://github.com/Smertig/autoangel-rs",
   "entries": {
     "Rust Benchmark (Time)": [
@@ -7967,6 +7967,102 @@ window.BENCHMARK_DATA = {
             "name": "PackageInfo::save_to",
             "value": 2115717,
             "range": "± 8283",
+            "unit": "ns/iter"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "noreply@anthropic.com",
+            "name": "Claude",
+            "username": "claude"
+          },
+          "committer": {
+            "email": "Smertig@users.noreply.github.com",
+            "name": "Alexander Karaev",
+            "username": "Smertig"
+          },
+          "distinct": true,
+          "id": "8eafc855a62910a8214ff29ab78066ae7f15f154",
+          "message": "feat [map, wasm]: add, change and remove effects on maps\n\nEffects get their `export_id` and the attenuation flag, so that a copy of an\neffect keeps everything that the map stores about it.\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>",
+          "timestamp": "2027-01-02T13:07:40+02:00",
+          "tree_id": "fad6e2a9e4f52242e3915a9b6150cf789dfbeffd",
+          "url": "https://github.com/Smertig/autoangel-rs/commit/8eafc855a62910a8214ff29ab78066ae7f15f154"
+        },
+        "date": 1798888233264,
+        "tool": "cargo",
+        "benches": [
+          {
+            "name": "DataView::parse",
+            "value": 31139,
+            "range": "± 259",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::find_entry",
+            "value": 113,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::access_fields",
+            "value": 62,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::deep_clone",
+            "value": 161,
+            "range": "± 2",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::write",
+            "value": 21114,
+            "range": "± 71",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "Data::iterate_lists",
+            "value": 13454,
+            "range": "± 275",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "DataEntry::modify_field",
+            "value": 47,
+            "range": "± 0",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::parse",
+            "value": 291628,
+            "range": "± 734",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::find_prefix",
+            "value": 331,
+            "range": "± 8",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::get_file",
+            "value": 3379,
+            "range": "± 27",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::get_all_files",
+            "value": 9999606,
+            "range": "± 52701",
+            "unit": "ns/iter"
+          },
+          {
+            "name": "PackageInfo::save_to",
+            "value": 1951573,
+            "range": "± 11048",
             "unit": "ns/iter"
           }
         ]
