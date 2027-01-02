@@ -4,8 +4,9 @@ import { Modal } from '@shared/components/Modal';
 import type { CopiedModel } from '@shared/util/copied-model';
 import type { AutoangelModule } from '../../types/autoangel';
 import type { PackageSlot } from '../usePackageSlots';
+import type { EditedPackages } from './editedPackages';
 import { PatchDescription, PatchFiles, usePatchChoice } from './PatchFiles';
-import { findTargets, planPatch, type EditedPackages, type PlannedFile } from './planPatch';
+import { findTargets, patchStepTitle, planPatch, type PlannedFile } from './planPatch';
 import type { EditsApi } from './useEdits';
 import styles from './edits.module.css';
 
@@ -111,10 +112,7 @@ export function ApplyPatchDialog({
 
   const apply = async () => {
     setApplying(true);
-    await addStep(
-      `${text.done} ${name}${skipped > 0 ? ` \u00b7 ${skipped} skipped` : ''}`,
-      applied.map((f) => f.step),
-    );
+    await addStep(patchStepTitle(text.done, name, skipped), applied.map((f) => f.step));
     // If it failed, the error is on the page.
     onClose();
   };

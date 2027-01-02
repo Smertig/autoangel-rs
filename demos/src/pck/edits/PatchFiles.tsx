@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { DiffBadge } from '@shared/components/DiffBadge';
 import { FileGroup } from './FileGroup';
-import type { PlannedFile } from './planPatch';
+import { chooseFiles, type Outcome, type PlannedFile } from './planPatch';
 import styles from './edits.module.css';
 
 const LETTER = { added: 'A', modified: 'M', deleted: 'D' } as const;
@@ -10,8 +10,6 @@ const statusMark = ({ status }: PlannedFile<unknown>) => <DiffBadge status={stat
 
 /** More skipped files than this are folded, not to hide the ones that will be changed. */
 const MAX_OPEN_SKIPPED = 10;
-
-type Outcome<Step, O> = Extract<PlannedFile<Step>, { outcome: O }>;
 
 /** Which files of a patch to apply: the ready ones and the accepted conflicts. */
 export function usePatchChoice<Step>(files: readonly PlannedFile<Step>[] | null | undefined) {
@@ -25,8 +23,7 @@ export function usePatchChoice<Step>(files: readonly PlannedFile<Step>[] | null 
     };
   }, [files]);
 
-  const applied = [...groups.conflict.filter((f) => accepted.has(f.path)), ...groups.ready];
-  const skipped = groups.conflict.length + groups.ready.length + groups.impossible.length - applied.length;
+  const { applied, skipped: { length: skipped } } = chooseFiles(files ?? [], accepted);
   // A file added over another one changes it.
   const added = applied.filter((f) => f.status === 'added' && f.outcome === 'ready').length;
   const deleted = applied.filter((f) => f.status === 'deleted').length;

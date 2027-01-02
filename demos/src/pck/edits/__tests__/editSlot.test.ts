@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { buildTree } from '@shared/components/FileTree';
 import type { PackageSlot } from '../../usePackageSlots';
 import type { FileChange } from '../types';
-import { editSlot } from '../useEditedPackages';
+import { editSlot } from '../editedPackages';
 
 const fileList = ['a/x', 'a/y'];
 const slot = { fileList, tree: buildTree(fileList), fileCount: 2 } as PackageSlot;

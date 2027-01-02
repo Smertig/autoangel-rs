@@ -1,8 +1,9 @@
 import type { Patch } from '../../types/autoangel';
 import type { PackageSlot } from '../usePackageSlots';
 import { normalizePath } from '@shared/util/path';
+import type { EditedPackages } from './editedPackages';
 import { rootOf } from './newPath';
-import { changeTo, type Changes, type FileChange, type StepFile } from './types';
+import { changeTo, type FileChange, type StepFile } from './types';
 
 /** What a patch does to one file; `step` is what to do to apply it. */
 export type PlannedFile<Step = StepFile> = {
@@ -16,15 +17,6 @@ export type PlannedFile<Step = StepFile> = {
   | { outcome: 'done' }
   | { outcome: 'impossible'; reason: string }
 );
-
-/** The packages as they are now, with the edits. */
-export interface EditedPackages {
-  slots: PackageSlot[];
-  /** Packages with a file, by its path. */
-  pathIndex: ReadonlyMap<string, ReadonlyArray<{ pkgId: number }>>;
-  changes: Changes;
-  getFile: (pkgId: number, path: string) => Promise<Uint8Array>;
-}
 
 /**
  * Packages that the patch can be for, by root folder. Patches do not name packages, so there may
@@ -112,3 +104,23 @@ export async function comparePatch<Step>(
   }
   return [...plan.values()];
 }
+
+export type Outcome<Step, O> = Extract<PlannedFile<Step>, { outcome: O }>;
+
+/** Divide the planned files into those to change and those that are left out. */
+export function chooseFiles<Step>(
+  planned: readonly PlannedFile<Step>[],
+  /** Paths of the conflicts to change too. */
+  accepted: ReadonlySet<string>,
+) {
+  const isLeft = (f: PlannedFile<Step>) =>
+    f.outcome === 'impossible' || (f.outcome === 'conflict' && !accepted.has(f.path));
+  return {
+    applied: planned.filter((f) => 'step' in f && !isLeft(f)) as Outcome<Step, 'ready' | 'conflict'>[],
+    skipped: planned.filter(isLeft),
+  };
+}
+
+/** E.g. `Pasted sword.ecm · 2 skipped`. */
+export const patchStepTitle = (done: string, name: string, skipped: number) =>
+  `${done} ${name}${skipped > 0 ? ` \u00b7 ${skipped} skipped` : ''}`;

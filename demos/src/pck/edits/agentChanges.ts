@@ -1,5 +1,5 @@
 import { normalizePath } from '@shared/util/path';
-import type { PackageSlot } from '../usePackageSlots';
+import type { Originals } from './editedPackages';
 import { newPathError } from './newPath';
 import { changeTo, type Changes, type FileChange, type StepFile } from './types';
 
@@ -9,12 +9,6 @@ export type AgentChange = { pkgId: number; path: string } & (
   | { action: 'delete' }
   | { action: 'rename'; newPath: string }
 );
-
-/** The original archives and how to read them. */
-export interface Originals {
-  slots: PackageSlot[];
-  getFile: (pkgId: number, path: string) => Promise<Uint8Array>;
-}
 
 async function fetchContent(url: string, signal: AbortSignal): Promise<Blob> {
   let response: Response;
