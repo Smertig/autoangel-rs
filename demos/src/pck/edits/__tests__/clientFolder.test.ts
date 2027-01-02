@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as autoangel from 'autoangel';
 import wasmData from 'autoangel/autoangel_bg.wasm?url&inline';
 import type { AutoangelModule } from '../../../types/autoangel';
-import { ClientFolder, groupChanges, replaceInClient, type ClientChange } from '../clientFolder';
+import { ClientFolder, groupChanges, isClientFolder, replaceInClient, type ClientChange } from '../clientFolder';
 import { JOURNAL, isInterrupted, renameJournal, restoreInterrupted } from '../renameJournal';
 import { replaceFiles } from '../replace';
 import { directory, makePackage, type Folder } from './folder';
@@ -109,6 +109,18 @@ describe('replaceInClient', () => {
       'Maps/a33/A33.ecwld': 'changed',
       'Maps/b/': '',
       'Maps/b/new.txt': 'added',
+    });
+  });
+
+  it('changes an unpacked client, which has no packages', async () => {
+    const folder: Folder = new Map<string, Folder | File>([
+      ['Maps', new Map([['a33', new Map([['A33.ecwld', file('A33.ecwld', 'world')]])]])],
+    ]);
+    expect(await isClientFolder(directory(folder))).toBe(true);
+    expect(await isClientFolder(directory(new Map([['readme.txt', file('readme.txt', '')]])))).toBe(false);
+    await change(folder, { 'maps/a33/a33.ecwld': 'new world', 'litmodels/a33/castle.bmd': 'castle' });
+    expect(await contents(folder)).toMatchObject({
+      'Maps/a33/A33.ecwld': 'new world', 'litmodels/a33/castle.bmd': 'castle',
     });
   });
 

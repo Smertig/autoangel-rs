@@ -99,10 +99,10 @@ export class ClientFolder {
   }
 }
 
-/** Whether it looks like the folder of the game: with packages in it. */
+/** Whether it looks like the folder of the game: with packages in it, or with maps if it is unpacked. */
 export async function isClientFolder(folder: FileSystemDirectoryHandle): Promise<boolean> {
   for await (const name of folder.keys()) {
-    if (name.toLowerCase().endsWith('.pck')) return true;
+    if (/\.pck$|^maps$/i.test(name)) return true;
   }
   return false;
 }
