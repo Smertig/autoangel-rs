@@ -11,6 +11,7 @@ import { readBody, responseSize } from '@shared/share/relay';
 import { groupEffects } from './effect-kinds';
 import { type GroundSquare, overlap, scatterGrass } from './grass-scatter';
 import { packMasks } from './ground-masks';
+import { readHulls } from './hulls';
 import { mergeBuildings } from './merge-buildings';
 import { placeRelief } from './relief';
 import { stackImages } from './stack-images';
@@ -439,6 +440,10 @@ async function handle(request: WorkerRequest, onProgress: OnProgress): Promise<{
         p.positions.buffer, p.normals.buffer, p.uvs.buffer, p.colors.buffer, p.nightColors.buffer, p.indices.buffer,
       ]);
       return { result, transfer };
+    }
+    case 'hulls': {
+      const result = readHulls(request.models, wasm);
+      return { result, transfer: result.buildings.flatMap((b) => [b.triangles.buffer, b.edges.buffer]) };
     }
     case 'tree': {
       const model = wasm.TreeModel.grow(request.data);

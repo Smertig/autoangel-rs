@@ -107,6 +107,7 @@ export function MapView({
   const [clean, setClean] = useState(false);
   const [night, setNight] = useState(false);
   const [nightLoading, setNightLoading] = useState(false);
+  const [collidersShown, setCollidersShown] = useState(false);
 
   const edits = useMapEdits(editId, onWarning);
   /** As they are shown. */
@@ -212,6 +213,8 @@ export function MapView({
           grass: (row, col) => call({ type: 'grass', row, col }, [], countBytes),
           mergeBuildings: (models) =>
             call({ type: 'buildings', models }, [...new Set(models.map((m) => m.data.buffer as ArrayBuffer))]),
+          readHulls: (models) =>
+            call({ type: 'hulls', models }, [...new Set(models.map((m) => m.data.buffer as ArrayBuffer))]),
           growTree: (data) => call({ type: 'tree', data }, [data.buffer as ArrayBuffer]),
         },
         theme,
@@ -242,6 +245,7 @@ export function MapView({
 
   useEffect(() => { world?.setTheme(theme); }, [world, theme]);
   useEffect(() => { world?.setNight(Number(night)); }, [world, night]);
+  useEffect(() => { world?.showColliders(collidersShown); }, [world, collidersShown]);
   useEffect(() => {
     if (clean) world?.select(null);
     else if (selectedId !== null) world?.select({ kind: 'building', id: selectedId });
@@ -437,6 +441,14 @@ export function MapView({
               <button aria-pressed={!night} onClick={() => setNight(false)}>Day</button>
               <button aria-pressed={night} aria-busy={nightLoading} onClick={() => setNight(true)}>Night</button>
             </div>
+            <button
+              className={`${styles.panel} ${styles.toggle}`}
+              title="Show what characters collide with"
+              aria-pressed={collidersShown}
+              onClick={() => setCollidersShown(!collidersShown)}
+            >
+              Colliders
+            </button>
             <button
               className={styles.panel}
               title="Back to the start (Home)"
