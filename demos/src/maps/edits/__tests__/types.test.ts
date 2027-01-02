@@ -34,8 +34,8 @@ describe('steps of the map', () => {
 describe('placing', () => {
   it('turns a new model to the camera', () => {
     // North is where the game's Z grows and the scene's Z falls.
-    const placed = createModel(-1, 'models/npc/lion.ecm', [10, 1, 20], [110, 50, 20]);
-    expect(placed).toMatchObject({ model_path: 'models\\npc\\lion.ecm', pos: [10, 1, -20], dir: [1, 0, 0] });
+    const placed = createModel(-1, 'models/npc/lion.ecm', 'stand', [10, 1, 20], [110, 50, 20]);
+    expect(placed).toMatchObject({ model_path: 'models\\npc\\lion.ecm', action: 'stand', pos: [10, 1, -20], dir: [1, 0, 0] });
     expect(heading(placed)).toBe(90);
   });
 

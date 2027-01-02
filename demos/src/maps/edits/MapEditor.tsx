@@ -9,6 +9,7 @@ import { initWasm } from '../../wasm';
 import mapStyles from '../components/MapView.module.css';
 import { flipZ } from '../location';
 import type { MapWorld } from '../map-world';
+import { newModelAction } from '../model-actions';
 import { ModelCard } from './ModelCard';
 import { ModelPicker } from './ModelPicker';
 import { placeAt, SurfaceDrag } from './placing';
@@ -30,6 +31,8 @@ interface MapEditorProps {
   edits: MapEditsApi;
   /** `.ecm` files of the client. */
   modelFiles: readonly string[];
+  /** Names of the actions of an `.ecm` file. */
+  readActions: (path: string) => Promise<string[]>;
   containerRef: RefObject<HTMLElement | null>;
   selectedId: number | null;
   onSelect: (id: number | null) => void;
@@ -41,7 +44,7 @@ interface MapEditorProps {
 
 /** Shows the map with its edits, and the tools to change it, while it is mounted. */
 export function MapEditor({
-  world, original, file, edits, modelFiles, containerRef, selectedId, onSelect, onError, clickDistance, ref,
+  world, original, file, edits, modelFiles, readActions, containerRef, selectedId, onSelect, onError, clickDistance, ref,
 }: MapEditorProps) {
   const { history, add, goTo } = edits;
   /** Path of the model that the next click adds. */
@@ -101,10 +104,11 @@ export function MapEditor({
       setPlacing(path);
       return;
     }
+    const action = newModelAction(await readActions(path));
     let id = 0;
     const added = await add((before) => {
       id = newModelId(before);
-      return { title: `Added ${basename(path)}`, changes: [{ id, model: createModel(id, path, at, eye) }] };
+      return { title: `Added ${basename(path)}`, changes: [{ id, model: createModel(id, path, action, at, eye) }] };
     });
     if (added && !closed.aborted) onSelect(id);
   }
@@ -215,6 +219,7 @@ export function MapEditor({
         <ModelCard
           key={selected.export_id}
           model={selected}
+          readActions={readActions}
           onPreview={show}
           onChange={(title, edit) => void change(title, selected.export_id, edit)}
           onFrame={() => world.frameModel(selected.export_id)}

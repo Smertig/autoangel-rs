@@ -54,15 +54,14 @@ export function modelName({ model_path }: AnimatedModel): string {
 }
 
 /** A model that stands at a point of the scene and looks at the camera. */
-export function createModel(id: number, path: string, at: Vec3, eye: Vec3): AnimatedModel {
+export function createModel(id: number, path: string, action: string, at: Vec3, eye: Vec3): AnimatedModel {
   const [pos, camera] = [flipZ(at), flipZ(eye)];
   const [x, z] = [camera[0] - pos[0], camera[2] - pos[2]];
   const distance = Math.hypot(x, z);
   return {
     export_id: id,
     model_path: path.replace(/\//g, '\\'),
-    // The game plays the default one.
-    action: '',
+    action,
     pos,
     dir: distance > 0 ? [x / distance, 0, z / distance] : [0, 0, 1],
     up: [0, 1, 0],

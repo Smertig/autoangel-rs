@@ -11,14 +11,13 @@ import { resolvePath } from '@shared/util/model-dependencies';
 import type { AutoangelModule } from '../types/autoangel';
 import { actionAt, type ActionMoment, type ActionStep } from './action-timeline';
 import { type GameSpace, placeMatrix } from './game-space';
+import { actionNames, playedAction } from './model-actions';
 import { modelBounds } from './model-bounds';
 import { distanceTo, NearFiles, VIEW_DISTANCE } from './near-files';
 import type { ModelKind, ModelPlace } from './worker-protocol';
 import { lightByZone } from './zone-light';
 import type { LightUniforms } from './zones';
 
-/** The game plays it when a model lacks the action that the map names. */
-const DEFAULT_ACTION = '休闲';
 /** Start new models for this long in a frame, so that the picture doesn't stop. */
 const START_MS = 4;
 
@@ -381,8 +380,9 @@ function readEcm(wasm: AutoangelModule, data: Uint8Array, path: string, name: st
   action: { steps: ActionStep<string>[]; loops: number; events: AnimEvent[] };
 } {
   using ecm = wasm.EcmModel.parse(data);
-  const names = Array.from({ length: ecm.combineActionCount }, (_, i) => ecm.combineActionName(i));
-  const index = names.indexOf(names.includes(name) ? name : DEFAULT_ACTION);
+  const names = actionNames(ecm);
+  const played = playedAction(names, name);
+  const index = played === null ? -1 : names.indexOf(played);
   return {
     smd: resolvePath(ecm.skinModelPath, path),
     parts: { path, additionalSkins: [...ecm.additionalSkins], boneScales: readEcmBoneScales(ecm) },

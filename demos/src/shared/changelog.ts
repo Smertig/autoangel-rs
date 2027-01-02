@@ -23,6 +23,13 @@ export const LAST_SEEN_KEY = 'demos:changelogLastSeen';
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2027-01-02-map-model-animation',
+    date: '2027-01-02',
+    scope: 'maps',
+    title: 'Choose the animation of a model',
+    body: 'Select a model while editing a map. New models no longer freeze in a jump if they can stand.',
+  },
+  {
     id: '2027-01-01-maps-agent-edit',
     date: '2027-01-01',
     scope: 'maps',

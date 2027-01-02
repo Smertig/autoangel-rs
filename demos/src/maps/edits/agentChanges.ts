@@ -1,5 +1,7 @@
 import type { AnimatedModel } from 'autoangel';
+import { normalizePath } from '@shared/util/path';
 import { flipZ } from '../location';
+import { newModelAction } from '../model-actions';
 import type { Vec3 } from '../worker-protocol';
 import { newModelId, currentModels, turnTo, type MapHistory, type ModelChange } from './types';
 
@@ -12,19 +14,22 @@ export interface AgentModelChange {
   y?: number;
   z?: number;
   turn?: number;
+  animation?: string;
 }
 
 export interface PlanOptions {
   original: readonly AnimatedModel[];
   /** `.ecm` files of the client. */
   modelFiles: readonly string[];
+  /** Names of the actions of an `.ecm` file. */
+  readActions: (path: string) => Promise<string[]>;
   /** In scene space; null outside of the map. */
   getGroundHeight: (x: number, z: number) => Promise<number | null>;
 }
 
 /** Turns requests of an agent into changes of one step. Fails if any of them is not possible. */
 export async function planModelChanges(
-  requests: readonly AgentModelChange[], history: MapHistory, { original, modelFiles, getGroundHeight }: PlanOptions,
+  requests: readonly AgentModelChange[], history: MapHistory, { original, modelFiles, readActions, getGroundHeight }: PlanOptions,
 ): Promise<ModelChange[]> {
   const models = new Map(currentModels(original, history).map((model) => [model.export_id, model]));
   const files = new Map(modelFiles.map((path) => [path.toLowerCase(), path]));
@@ -43,7 +48,17 @@ export async function planModelChanges(
     return model;
   }
 
-  async function add({ path, x, y, z, turn = 0 }: AgentModelChange): Promise<AnimatedModel> {
+  /** The action to write to the map. */
+  async function chooseAction(path: string, animation: string | undefined): Promise<string> {
+    const names = await readActions(path);
+    if (animation === undefined) return newModelAction(names);
+    if (!names.includes(animation)) {
+      throw new Error(`"${normalizePath(path)}" has no animation "${animation}". It has: ${names.join(', ') || 'none'}.`);
+    }
+    return animation;
+  }
+
+  async function add({ path, x, y, z, turn = 0, animation }: AgentModelChange): Promise<AnimatedModel> {
     if (path === undefined || x === undefined || z === undefined) throw new Error('"add" needs path, x and z.');
     const file = files.get(path.toLowerCase().replace(/\\/g, '/'));
     if (file === undefined) throw new Error(`There is no model file "${path}". See find_model_files.`);
@@ -51,8 +66,7 @@ export async function planModelChanges(
     const model: AnimatedModel = {
       export_id: newId--,
       model_path: file.replace(/\//g, '\\'),
-      // The game plays the default one.
-      action: '',
+      action: await chooseAction(file, animation),
       pos: [x, y ?? ground, z],
       dir: [0, 0, 1],
       up: [0, 1, 0],
@@ -61,14 +75,15 @@ export async function planModelChanges(
     return turnTo(model, turn);
   }
 
-  async function change({ id, x, y, z, turn }: AgentModelChange): Promise<AnimatedModel> {
+  async function change({ id, x, y, z, turn, animation }: AgentModelChange): Promise<AnimatedModel> {
     const model = findModel(id);
     const pos: Vec3 = [x ?? model.pos[0], y ?? model.pos[1], z ?? model.pos[2]];
     if (x !== undefined || z !== undefined) {
       const ground = await groundAt(pos[0], pos[2]);
       if (y === undefined) pos[1] += ground - await groundAt(model.pos[0], model.pos[2]);
     }
-    const moved = { ...model, pos };
+    const action = animation === undefined ? model.action : await chooseAction(model.model_path, animation);
+    const moved = { ...model, pos, action };
     return turn === undefined ? moved : turnTo(moved, turn);
   }
 
