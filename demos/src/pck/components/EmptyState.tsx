@@ -1,3 +1,4 @@
+import { HintAction } from '@shared/components/HintAction';
 import { EmptyDropPanel } from './EmptyDropPanel';
 import { SessionsRail } from './SessionsRail';
 import type { Session } from '../history/types';
@@ -10,6 +11,8 @@ interface EmptyStateProps {
   /** Number of edited files by session id. */
   changeCounts: ReadonlyMap<string, number>;
   onDrop: (items: PickedItem[]) => void;
+  isDemoLoading: boolean;
+  onLoadDemo: () => void;
   onPatchClient: () => void;
   onOpenSession: (session: Session) => void;
   onRemoveSession: (id: string) => void;
@@ -21,6 +24,8 @@ export function EmptyState({
   loading,
   changeCounts,
   onDrop,
+  isDemoLoading,
+  onLoadDemo,
   onPatchClient,
   onOpenSession,
   onRemoveSession,
@@ -30,10 +35,13 @@ export function EmptyState({
     <div className={styles.layout}>
       <div className={styles.main}>
         <EmptyDropPanel onDrop={onDrop} />
-        <p className={styles.patch}>
-          Have a patch?{' '}
-          <button type="button" onClick={onPatchClient}>Apply it to the game folder</button>
-        </p>
+        <HintAction
+          question="No game files?"
+          action={isDemoLoading ? 'Loading demo data…' : 'Load demo data'}
+          disabled={isDemoLoading}
+          onClick={onLoadDemo}
+        />
+        <HintAction question="Have a patch?" action="Apply it to the game folder" onClick={onPatchClient} />
       </div>
       <SessionsRail
         sessions={sessions}

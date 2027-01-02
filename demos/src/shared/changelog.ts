@@ -30,11 +30,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     body: 'Chrome and Edge show how many maps are read, and skip the files that maps do not need.',
   },
   {
-    id: '2027-01-02-elements-demo-data',
+    id: '2027-01-02-demo-data',
     date: '2027-01-02',
-    scope: 'elements',
-    title: 'Try the viewer without your own files',
-    body: 'Load demo data opens a sample with up to 10 entries per list.',
+    scope: 'shared',
+    title: 'Try the viewers without your own files',
+    body: 'Load demo data opens a sample in the elements and PCK viewers.',
   },
   {
     id: '2027-01-02-maps-agent-buildings',
