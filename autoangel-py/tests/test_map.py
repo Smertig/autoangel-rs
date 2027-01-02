@@ -55,9 +55,19 @@ def box_bmd():
     return data
 
 
-def test_read_hulls():
+def test_hulls_follow_the_building():
     [hull] = autoangel.read_bmd_hulls(box_bmd())
     assert [len(face) for face in hull.faces] == [4] * 6
+
+    moved = autoangel.transform_bmd(box_bmd(), pos=(10, 0, 0), scale=3)
+    [hull] = autoangel.read_bmd_hulls(moved)
+    xs = [x for face in hull.faces for x, _, _ in face]
+    assert (min(xs), max(xs)) == (7, 13)
+    assert autoangel.transform_bmd(box_bmd()) == box_bmd()
+
+    edit = autoangel.MoveBuilding(7, box_bmd(), pos=(10, 0, 0), scale=3)
+    [model] = autoangel.edit_buildings(*map_files(True), [edit]).bmds
+    assert model.data == moved
 
 
 def test_edit_errors():

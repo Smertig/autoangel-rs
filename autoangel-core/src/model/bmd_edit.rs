@@ -1,4 +1,4 @@
-//! Moving and turning of building models together with their collision.
+//! Moving, turning and scaling of building models together with their collision.
 //!
 //! The game places the meshes by the transform in the model's own header, while convex hulls are
 //! stored where the building stands, as planes with outward normals: `normal · point = dist`.
@@ -6,7 +6,7 @@
 //! The game collides a box with a hull by moving each plane outwards by the extent of the box along
 //! the normal. That is exact for faces, but corners and edges would stick out, so more planes,
 //! "bevels", cut them off: six along the axes and some through the edges. They depend on the axes of
-//! the world, so a turned hull needs new ones.
+//! the world, so a turned hull needs new ones. Short edges get none, so a scaled hull does too.
 
 use super::bindable;
 use super::bmd::{BmdLayout, BmdModel};
@@ -17,7 +17,6 @@ use macro_rules_attribute::apply;
 /// The only version in clients whose hulls have this format.
 const VERSION: u32 = 0x10000002;
 
-const SCALE_SIZE: usize = 12;
 /// Distance in meters within which a point counts as lying on a plane. Coordinates on maps reach
 /// thousands, where `f32` has steps of up to half a millimeter.
 const ON_PLANE: f64 = 0.002;
@@ -42,6 +41,28 @@ const ALONG_AXIS: f64 = 1e-5;
 type Vec3 = [f64; 3];
 /// Images of the three axes.
 type Matrix = [Vec3; 3];
+
+/// Where the Z and Y axes of a building point.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "wasm", derive(serde::Deserialize, tsify_next::Tsify))]
+pub struct BuildingOrientation {
+    pub dir: [f32; 3],
+    pub up: [f32; 3],
+}
+
+/// Changes of the place of a building model. What is omitted stays as in the `.bmd`.
+#[derive(Clone, Copy, Default, Debug)]
+#[cfg_attr(feature = "wasm", derive(serde::Deserialize, tsify_next::Tsify))]
+#[cfg_attr(feature = "wasm", tsify(from_wasm_abi))]
+pub struct BmdTransform {
+    #[cfg_attr(feature = "wasm", tsify(optional))]
+    pub pos: Option<[f32; 3]>,
+    #[cfg_attr(feature = "wasm", tsify(optional))]
+    pub orientation: Option<BuildingOrientation>,
+    /// How many times larger to make the building around its position.
+    #[cfg_attr(feature = "wasm", tsify(optional))]
+    pub scale: Option<f32>,
+}
 
 /// A convex part of a building's collision, in the coordinates of the map.
 #[apply(bindable)]
@@ -79,34 +100,39 @@ async fn read_model(data: &[u8]) -> Result<(BmdModel, BmdLayout, Hulls)> {
 
 /// A copy of a model in its new place.
 #[derive(Debug)]
-pub(crate) struct TransformedBmd {
-    pub(crate) data: Vec<u8>,
-    pub(crate) pos: [f32; 3],
-    pub(crate) dir: [f32; 3],
-    pub(crate) up: [f32; 3],
+pub struct TransformedBmd {
+    pub data: Vec<u8>,
+    pub pos: [f32; 3],
+    pub dir: [f32; 3],
+    pub up: [f32; 3],
     /// Bounds in the world: of boxes around the meshes, as the game computes them. Of the hulls if
     /// there are no meshes.
-    pub(crate) min: [f32; 3],
-    pub(crate) max: [f32; 3],
+    pub min: [f32; 3],
+    pub max: [f32; 3],
     /// Whether `data` differs from the original.
-    pub(crate) changed: bool,
+    pub changed: bool,
 }
 
-/// Make a copy of a `.bmd` with another position or orientation (direction and up), moving its
-/// collision too. `None` keeps what the model has. Everything else stays byte for byte, including
-/// the baked light.
-pub(crate) async fn transform_bmd(
-    data: &[u8],
-    pos: Option<[f32; 3]>,
-    orientation: Option<([f32; 3], [f32; 3])>,
-) -> Result<TransformedBmd> {
+/// Make a copy of a `.bmd` in another place, moving its collision too. Everything else stays byte
+/// for byte, including the baked light.
+pub async fn transform_bmd(data: &[u8], transform: BmdTransform) -> Result<TransformedBmd> {
     let (model, layout, mut hulls) = read_model(data).await?;
     let hulls_start = layout.meshes_end as usize;
 
-    let (dir, up) = orientation.unwrap_or((model.dir, model.up));
-    let new_pos = pos.unwrap_or(model.pos);
+    let BuildingOrientation { dir, up } = transform.orientation.unwrap_or(BuildingOrientation {
+        dir: model.dir,
+        up: model.up,
+    });
+    let new_pos = transform.pos.unwrap_or(model.pos);
+    let factor = transform.scale.unwrap_or(1.0);
+    let new_scale = model.scale.map(|value| value * factor);
+    let is_valid = factor > 0.0 && new_scale.iter().all(|value| value.is_normal());
+    if transform.scale.is_some() && !is_valid {
+        bail!("BMD: wrong scale {factor}");
+    }
     let turned = (dir, up) != (model.dir, model.up);
-    let changed = turned || new_pos != model.pos;
+    let reshaped = turned || factor != 1.0;
+    let changed = reshaped || new_pos != model.pos;
     let old_basis = basis(model.dir, model.up)?;
     let new_basis = basis(dir, up)?;
     if turned {
@@ -117,19 +143,19 @@ pub(crate) async fn transform_bmd(
     if changed {
         let from = model.pos.map(f64::from);
         let to = new_pos.map(f64::from);
-        let turn = Turn::new(&old_basis, &new_basis);
+        let turn = Turn::new(&old_basis, &new_basis, factor.into());
         for (index, brush) in hulls.brushes.iter_mut().enumerate() {
-            if turned {
+            if reshaped {
                 brush
                     .turn(from, &turn, to)
-                    .wrap_err_with(|| format!("BMD: cannot turn hull {index}"))?;
+                    .wrap_err_with(|| format!("BMD: cannot rebuild hull {index}"))?;
             } else {
                 brush.shift(sub(to, from));
             }
         }
         out.truncate(hulls_start);
-        let mut at = layout.transform as usize + SCALE_SIZE;
-        for value in [dir, up, new_pos].as_flattened() {
+        let mut at = layout.transform as usize;
+        for value in [new_scale, dir, up, new_pos].as_flattened() {
             out[at..at + 4].copy_from_slice(&value.to_le_bytes());
             at += 4;
         }
@@ -152,7 +178,7 @@ pub(crate) async fn transform_bmd(
             corners(min, max)
         });
         Bounds::around(corners.map(|corner| {
-            let scaled = [0, 1, 2].map(|i| corner[i] * f64::from(model.scale[i]));
+            let scaled = [0, 1, 2].map(|i| corner[i] * f64::from(new_scale[i]));
             add(apply(scaled, &new_basis), new_pos.map(f64::from))
         }))
     };
@@ -319,7 +345,7 @@ impl Brush {
         }
     }
 
-    /// Turn around `from` and move that point to `to`.
+    /// Turn and scale around `from` and move that point to `to`.
     fn turn(&mut self, from: Vec3, turn: &Turn, to: Vec3) -> Result<()> {
         // Coordinates relative to the center are small, so they lose less precision.
         let center = self.bounds.center();
@@ -587,7 +613,7 @@ fn corners(min: Vec3, max: Vec3) -> [Vec3; 8] {
     })
 }
 
-/// How a hull turns with its model.
+/// How a hull turns and grows with its model.
 struct Turn {
     points: Matrix,
     normals: Matrix,
@@ -596,11 +622,11 @@ struct Turn {
 impl Turn {
     /// The bases may be slightly skewed, so the normals need a matrix of their own to stay
     /// perpendicular to the planes.
-    fn new(old_basis: &Matrix, new_basis: &Matrix) -> Self {
-        let product = |a: &Matrix, b: &Matrix| a.map(|row| apply(row, b));
+    fn new(old_basis: &Matrix, new_basis: &Matrix, factor: f64) -> Self {
+        let product = |a: &Matrix, b: &Matrix, by: f64| a.map(|row| scale(apply(row, b), by));
         Self {
-            points: product(&inverse(old_basis), new_basis),
-            normals: transpose(&product(&inverse(new_basis), old_basis)),
+            points: product(&inverse(old_basis), new_basis, factor),
+            normals: transpose(&product(&inverse(new_basis), old_basis, 1.0 / factor)),
         }
     }
 }
@@ -788,7 +814,21 @@ pub(crate) mod tests {
         pos: Option<[f32; 3]>,
         orientation: Option<([f32; 3], [f32; 3])>,
     ) -> Result<TransformedBmd> {
-        pollster::block_on(transform_bmd(data, pos, orientation))
+        let orientation = orientation.map(|(dir, up)| BuildingOrientation { dir, up });
+        let transform = BmdTransform {
+            pos,
+            orientation,
+            scale: None,
+        };
+        pollster::block_on(transform_bmd(data, transform))
+    }
+
+    fn rescale(data: &[u8], scale: f32) -> Result<TransformedBmd> {
+        let transform = BmdTransform {
+            scale: Some(scale),
+            ..Default::default()
+        };
+        pollster::block_on(transform_bmd(data, transform))
     }
 
     fn polygons(data: &[u8]) -> Vec<BmdHull> {
@@ -1031,6 +1071,78 @@ pub(crate) mod tests {
         assert!(overlaps(turned, [5.0, 3.0, -5.0], 1.0));
         assert!(!overlaps(turned, [7.5, 3.0, -7.5], 1.0));
         assert!(!overlaps(turned, [5.0, 3.0, -2.0], 1.0));
+    }
+
+    #[test]
+    fn scales_the_hull_with_the_model() {
+        let data = file(Z, &[wall(), house()]);
+        let half = rescale(&data, 0.5).unwrap();
+        assert!(half.changed);
+        assert_near(half.min, [96.0, 20.0, -301.0]);
+        assert_near(half.max, [104.0, 23.0, -299.0]);
+        assert_eq!(half.data[13..25], [1f32.to_le_bytes(); 3].concat());
+        for brush in &brushes(&half.data) {
+            assert_near(to_f32(brush.bounds.min), half.min);
+            assert_near(to_f32(brush.bounds.max), half.max);
+        }
+        let house = &brushes(&half.data)[1];
+        // Next to the slope, at half of the height of the ridge.
+        assert!(overlaps(house, [0.0, 2.9, 0.0], 0.0));
+        assert!(!overlaps(house, [0.0, 2.9, 0.2], 0.0));
+
+        let same = rescale(&data, 1.0).unwrap();
+        assert!(!same.changed);
+        assert_eq!(same.data, data);
+    }
+
+    #[test]
+    fn grown_edges_get_bevels() {
+        // A tilted box of 0.4 m is too small for bevels.
+        let tilt = normalize([1.0, 1.0, 1.0]);
+        let side_up = normalize([1.0, -1.0, 0.0]);
+        let axes = [tilt, side_up, cross(tilt, side_up)];
+        let sides = axes
+            .iter()
+            .flat_map(|&n| [side(n, 0.2), side(scale(n, -1.0), 0.2)]);
+        let mut small = brush(sides.collect(), [-1.0; 3], [1.0; 3]);
+        small.shift(POS.map(|value| -f64::from(value)));
+        let bounds = Bounds::around(polygon_points(&small.faces(0.0))).unwrap();
+        let faces = small.faces(0.0);
+        let points: Vec<_> = polygon_points(&faces).collect();
+        small.sides = add_bevels(faces, &points, &bounds);
+        small.bounds = bounds;
+        small.shift(POS.map(f64::from));
+        assert_eq!(small.sides.len(), 6 + 6);
+
+        let grown = rescale(&file(Z, &[small]), 10.0).unwrap();
+        assert!(brushes(&grown.data)[0].sides.len() > 6 + 6);
+    }
+
+    #[test]
+    fn scales_turns_and_moves_at_once() {
+        let data = file(Z, &[wall()]);
+        let transform = BmdTransform {
+            pos: Some([0.0; 3]),
+            orientation: Some(BuildingOrientation {
+                dir: [1.0, 0.0, 0.0],
+                up: Y,
+            }),
+            scale: Some(2.0),
+        };
+        let result = pollster::block_on(transform_bmd(&data, transform)).unwrap();
+        assert_near(result.min, [-4.0, 0.0, -16.0]);
+        assert_near(result.max, [4.0, 12.0, 16.0]);
+        let hull = &brushes(&result.data)[0];
+        assert_near(to_f32(hull.bounds.min), result.min);
+        assert_near(to_f32(hull.bounds.max), result.max);
+    }
+
+    #[test]
+    fn rejects_wrong_scales() {
+        let data = file(Z, &[wall()]);
+        for scale in [0.0, -1.0, f32::NAN, f32::INFINITY, f32::MAX, 1e-40] {
+            assert!(rescale(&data, scale).is_err(), "{scale}");
+        }
     }
 
     #[test]

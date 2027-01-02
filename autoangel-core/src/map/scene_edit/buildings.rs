@@ -7,7 +7,8 @@ use crate::map::scene::{
     read_water_ref,
 };
 use crate::map::zone::read_zone;
-use crate::model::bmd_edit::{TransformedBmd, transform_bmd};
+pub use crate::model::bmd_edit::BuildingOrientation;
+use crate::model::bmd_edit::{BmdTransform, TransformedBmd, transform_bmd};
 use crate::model::common::{detect_moxb_offset, read_count};
 use crate::pck::package::FileEntry;
 use crate::util::data_source::{DataReader, DataSource};
@@ -18,14 +19,6 @@ use std::ops::Range;
 
 const VERSION: u32 = 12;
 const NUM_BUILDINGS: u64 = 16;
-
-/// Where the Z and Y axes of a building point.
-#[derive(Clone, Copy)]
-#[cfg_attr(feature = "wasm", derive(serde::Deserialize, tsify_next::Tsify))]
-pub struct BuildingOrientation {
-    pub dir: [f32; 3],
-    pub up: [f32; 3],
-}
 
 /// One change relative to the input map. Each existing ID may be changed once.
 #[derive(Clone)]
@@ -46,10 +39,13 @@ pub enum BuildingEdit {
         pos: [f32; 3],
         #[cfg_attr(feature = "wasm", tsify(optional))]
         orientation: Option<BuildingOrientation>,
+        /// How many times larger than `bmd` to make the building around its position.
+        #[cfg_attr(feature = "wasm", tsify(optional))]
+        scale: Option<f32>,
         reflect: bool,
         refract: bool,
     },
-    /// At least one of position and orientation is needed.
+    /// At least one of position, orientation and scale is needed.
     Move {
         export_id: u32,
         /// The current .bmd bytes for this building.
@@ -64,6 +60,9 @@ pub enum BuildingEdit {
         pos: Option<[f32; 3]>,
         #[cfg_attr(feature = "wasm", tsify(optional))]
         orientation: Option<BuildingOrientation>,
+        /// How many times larger than `bmd` to make the building around its position.
+        #[cfg_attr(feature = "wasm", tsify(optional))]
+        scale: Option<f32>,
         /// An available path for a copy. If omitted, the current path is used when
         /// it belongs to only this building, and a fresh path is chosen otherwise.
         #[cfg_attr(feature = "wasm", tsify(optional))]
@@ -491,13 +490,19 @@ async fn plan_edits(
                 bmd,
                 pos,
                 orientation,
+                scale,
                 new_path,
                 ..
             } => {
-                if pos.is_none() && orientation.is_none() {
-                    bail!("Building {export_id}: move requires a position or orientation");
+                let transform = BmdTransform {
+                    pos: *pos,
+                    orientation: *orientation,
+                    scale: *scale,
+                };
+                if pos.is_none() && orientation.is_none() && scale.is_none() {
+                    bail!("Building {export_id}: move requires a position, orientation or scale");
                 }
-                let model = transform_bmd(bmd, *pos, orientation_pair(*orientation))
+                let model = transform_bmd(bmd, transform)
                     .await
                     .wrap_err_with(|| format!("Building {export_id}"))?;
                 if !model.changed && new_path.is_none() {
@@ -529,11 +534,17 @@ async fn plan_edits(
                 bmd,
                 pos,
                 orientation,
+                scale,
                 reflect,
                 refract,
             } => {
                 let path = reserve_path(&mut paths, path)?;
-                let model = transform_bmd(bmd, Some(*pos), orientation_pair(*orientation))
+                let transform = BmdTransform {
+                    pos: Some(*pos),
+                    orientation: *orientation,
+                    scale: *scale,
+                };
+                let model = transform_bmd(bmd, transform)
                     .await
                     .wrap_err_with(|| format!("Building {export_id}"))?;
                 let record = new_record(&model, &path, *reflect, *refract)?;
@@ -555,10 +566,6 @@ async fn plan_edits(
         });
     }
     Ok(changes)
-}
-
-fn orientation_pair(orientation: Option<BuildingOrientation>) -> Option<([f32; 3], [f32; 3])> {
-    orientation.map(|o| (o.dir, o.up))
 }
 
 fn check_path(path: &str) -> Result<String> {
@@ -810,6 +817,7 @@ mod tests {
                 bmd: collision_only_wall([0.0, 0.0, 1.0]),
                 pos: [0.0, 2.0, 0.0],
                 orientation: None,
+                scale: None,
                 reflect: true,
                 refract: false,
             }],
@@ -866,6 +874,7 @@ mod tests {
                     dir: [0.6, 0.0, 0.8],
                     up: [0.0, 1.0, 0.0],
                 }),
+                scale: None,
                 new_path: None,
             }],
         )
@@ -891,6 +900,30 @@ mod tests {
     }
 
     #[test]
+    fn scaled_building_reaches_more_blocks() {
+        let (world, shared) = scene_files(12, 12);
+        let scale = |scale| {
+            let edit_scale = BuildingEdit::Move {
+                export_id: 7,
+                bmd: collision_only_wall([0.0, 0.0, 1.0]),
+                pos: Some([-10.0, 0.0, 0.0]),
+                orientation: None,
+                scale,
+                new_path: None,
+            };
+            let changed = edit(&world, &shared, &[edit_scale]).unwrap();
+            let map = parse(&changed.ecwld, &changed.ecbsd);
+            let has_building = |&&i: &&usize| map.buildings[i].export_id == 7;
+            let blocks = map.blocks.iter();
+            blocks
+                .filter_map(|b| b.buildings.iter().find(has_building))
+                .count()
+        };
+        assert_eq!(scale(None), 1);
+        assert_eq!(scale(Some(2.0)), 2);
+    }
+
+    #[test]
     fn copies_a_shared_model_for_only_the_moved_id() {
         let (mut world, shared) = scene_files(12, 12);
         let offsets = DataSource::from_bytes(world.clone());
@@ -911,6 +944,7 @@ mod tests {
                 bmd: collision_only_wall([0.0, 0.0, 1.0]),
                 pos: Some([-30.0, 5.0, 0.0]),
                 orientation: None,
+                scale: None,
                 new_path: None,
             }],
         )
@@ -934,6 +968,7 @@ mod tests {
             bmd: collision_only_wall([0.0, 0.0, 1.0]),
             pos: Some([-30.0, 5.0, 0.0]),
             orientation: None,
+            scale: None,
             new_path,
         };
         let moved = edit(&world, &shared, &[edit_move(Some("copy.bmd".into()))]).unwrap();

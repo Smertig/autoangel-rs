@@ -26,6 +26,7 @@ import {
   parseAnimation,
   parseBmd,
   parseBmdHulls,
+  transformBmd,
   parseMapScene,
   replaceAnimatedModels,
   editBuildings,
@@ -1615,9 +1616,17 @@ describe("map files", () => {
     ]);
   };
 
-  it("reads the collision of a building", () => {
+  it("reads and scales the collision of a building", () => {
     const [hull] = parseBmdHulls(boxBmd());
     assert.deepEqual(hull.faces.map((face) => face.length), [4, 4, 4, 4, 4, 4]);
+
+    const moved = transformBmd(boxBmd(), { pos: [10, 0, 0], scale: 3 });
+    assert.ok(moved instanceof Uint8Array);
+    assert.deepEqual(parseBmd(moved).scale, [3, 3, 3]);
+    const xs = parseBmdHulls(moved)[0].faces.flat().map(([x]) => x);
+    assert.deepEqual([Math.min(...xs), Math.max(...xs)], [7, 13]);
+    assert.deepEqual(transformBmd(boxBmd(), {}), boxBmd());
+    assert.throws(() => transformBmd(boxBmd(), { scale: 0 }), /scale/);
   });
 
   it("edits buildings", () => {
@@ -1665,6 +1674,9 @@ describe("map files", () => {
       [placed.export_id, placed.model_path, placed.pos, placed.reflect, placed.refract],
       [model.export_id, "new.bmd", [4, 5, 6], false, true],
     );
+
+    const grown = editBuildings(ecwld, ecbsd, [{ type: "move", export_id: 7, bmd: boxBmd(), scale: 2 }]);
+    assert.deepEqual(grown.bmds[0].data, transformBmd(boxBmd(), { scale: 2 }));
 
     const bmd = new Uint8Array();
     assert.throws(() => editBuildings(ecwld, ecbsd, [{ type: "delete", export_id: 8 }]), /8/);

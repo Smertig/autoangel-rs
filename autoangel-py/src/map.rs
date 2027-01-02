@@ -2,7 +2,7 @@ use autoangel_core::map::scene::{self, Building};
 use autoangel_core::map::scene_edit::{
     self, BuildingEdit, BuildingEditResult, BuildingOrientation, EditedBmd,
 };
-use autoangel_core::model::bmd_edit::{self, BmdHull};
+use autoangel_core::model::bmd_edit::{self, BmdHull, BmdTransform};
 use autoangel_core::util::data_source::DataSource;
 use pyo3::prelude::*;
 
@@ -31,12 +31,13 @@ struct PyAddBuilding(BuildingEdit);
 #[pymethods]
 impl PyAddBuilding {
     #[new]
-    #[pyo3(signature = (path, bmd, pos, orientation=None, *, reflect, refract))]
+    #[pyo3(signature = (path, bmd, pos, orientation=None, scale=None, *, reflect, refract))]
     fn new(
         path: String,
         bmd: Vec<u8>,
         pos: [f32; 3],
         orientation: Option<PyBuildingOrientation>,
+        scale: Option<f32>,
         reflect: bool,
         refract: bool,
     ) -> Self {
@@ -45,6 +46,7 @@ impl PyAddBuilding {
             bmd,
             pos,
             orientation: orientation.map(|o| o.0),
+            scale,
             reflect,
             refract,
         })
@@ -58,19 +60,21 @@ struct PyMoveBuilding(BuildingEdit);
 #[pymethods]
 impl PyMoveBuilding {
     #[new]
-    #[pyo3(signature = (export_id, bmd, pos=None, orientation=None, new_path=None))]
+    #[pyo3(signature = (export_id, bmd, pos=None, orientation=None, new_path=None, scale=None))]
     fn new(
         export_id: u32,
         bmd: Vec<u8>,
         pos: Option<[f32; 3]>,
         orientation: Option<PyBuildingOrientation>,
         new_path: Option<String>,
+        scale: Option<f32>,
     ) -> Self {
         Self(BuildingEdit::Move {
             export_id,
             bmd,
             pos,
             orientation: orientation.map(|o| o.0),
+            scale,
             new_path,
         })
     }
@@ -134,6 +138,23 @@ fn read_bmd_hulls(data: &[u8]) -> PyResult<Vec<BmdHull>> {
     Ok(pollster::block_on(bmd_edit::parse_bmd_hulls(data))?)
 }
 
+/// Move, turn and scale a ``.bmd`` with its collision.
+#[pyfunction]
+#[pyo3(signature = (data, pos=None, orientation=None, scale=None))]
+fn transform_bmd(
+    data: &[u8],
+    pos: Option<[f32; 3]>,
+    orientation: Option<PyBuildingOrientation>,
+    scale: Option<f32>,
+) -> PyResult<Vec<u8>> {
+    let transform = BmdTransform {
+        pos,
+        orientation: orientation.map(|o| o.0),
+        scale,
+    };
+    Ok(pollster::block_on(bmd_edit::transform_bmd(data, transform))?.data)
+}
+
 pub fn fill_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Building>()?;
     m.add_class::<PyBuildingOrientation>()?;
@@ -146,5 +167,6 @@ pub fn fill_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(read_buildings, m)?)?;
     m.add_function(wrap_pyfunction!(edit_buildings, m)?)?;
     m.add_function(wrap_pyfunction!(read_bmd_hulls, m)?)?;
+    m.add_function(wrap_pyfunction!(transform_bmd, m)?)?;
     Ok(())
 }
