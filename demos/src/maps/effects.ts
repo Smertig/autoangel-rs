@@ -71,6 +71,7 @@ export class Effects {
   constructor(private readonly THREE: typeof ThreeModule, private readonly options: EffectsOptions) {
     this.files = new NearFiles({
       kinds: options.kinds,
+      key: ({ path, time }) => `${path}|${time}`,
       load: (kind, cancelled) => this.load(kind, cancelled),
       close: (file) => this.close(file),
       onChange: options.onChange,
