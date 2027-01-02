@@ -1,3 +1,4 @@
+import { readGivenFile } from '@shared/agent/files';
 import { normalizePath } from '@shared/util/path';
 import type { Originals } from './editedPackages';
 import { newPathError } from './newPath';
@@ -10,28 +11,9 @@ export type AgentChange = { pkgId: number; path: string } & (
   | { action: 'rename'; newPath: string }
 );
 
-async function fetchContent(url: string, signal: AbortSignal): Promise<Blob> {
-  let response: Response;
-  try {
-    response = await fetch(url, { signal });
-  } catch (e) {
-    throw new Error(
-      `Failed to fetch ${url}: ${e instanceof Error ? e.message : String(e)}. Check that the server is running `
-        + 'and sends "Access-Control-Allow-Origin: *", and that the user has allowed access to the local network.',
-    );
-  }
-  if (!response.ok) throw new Error(`Failed to fetch ${url}: HTTP ${response.status}`);
-  return new Blob([await response.arrayBuffer()]);
-}
-
 async function readContent(change: AgentChange, signal: AbortSignal): Promise<Blob | null> {
   if (change.action !== 'write') return null;
-  const { path, text, url } = change;
-  if ((text === undefined) === (url === undefined)) {
-    throw new Error(`Give either text or url to write ${path}.`);
-  }
-  if (url !== undefined) return fetchContent(url, signal);
-  return new Blob([text!]);
+  return readGivenFile(change.path, change, signal);
 }
 
 /** New contents of the files that `changes` write, in the same order. */

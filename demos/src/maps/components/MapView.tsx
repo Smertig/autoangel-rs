@@ -9,10 +9,13 @@ import { resolveCDN } from '../../cdn';
 import { initWasm } from '../../wasm';
 import type { AddableFiles, MapFiles } from '../client-files';
 import { BuildingEditor } from '../edits/BuildingEditor';
+import { addedFiles, withAddedFiles } from '../edits/files';
 import { MapEditor, type MapEditorHandle } from '../edits/MapEditor';
 import { countChanges, currentBuildings, currentModels, type MapHistory } from '../edits/types';
 import { useMapEdits } from '../edits/useMapEdits';
 import { editFiles, writeEdits, type MapToWrite } from '../edits/write';
+import { importBuilding } from '../import/import-building';
+import { useModelImport } from '../import/useModelImport';
 import { buildingPath, flipZ, formatLocation, type MapLocation } from '../location';
 import type { CameraView } from '../map-camera';
 import { MapWorld } from '../map-world';
@@ -80,8 +83,8 @@ export interface MapViewHandle {
 }
 
 export function MapView({
-  location, files, archives, previews, editId, addable, call, onApplyPatch, connectionError, onWarning, onMove,
-  ref,
+  location, files, archives: clientArchives, previews, editId, addable, call, onApplyPatch, connectionError, onWarning,
+  onMove, ref,
 }: MapViewProps) {
   const name = location.map;
   const theme = useTheme();
@@ -115,6 +118,14 @@ export function MapView({
   const [collidersShown, setCollidersShown] = useState(false);
 
   const edits = useMapEdits(editId, onWarning);
+  const added = useMemo(() => addedFiles(edits.history), [edits.history]);
+  const addedRef = useRef(added);
+  addedRef.current = added;
+  /** With the files of imported models. */
+  const archives = useMemo<Archives>(
+    () => ({ ...clientArchives, pkg: withAddedFiles(clientArchives.pkg, () => addedRef.current) }),
+    [clientArchives],
+  );
   /** As they are shown. */
   const buildings = useMemo(
     () => (map && edits.editing ? currentBuildings(map.buildings, edits.history) : map?.buildings ?? []),
@@ -134,10 +145,10 @@ export function MapView({
       ecbsd: files.get(`${name}.ecbsd`)!,
       models: map.models,
       buildings: map.buildings,
-      pkg: archives.pkg,
+      pkg: clientArchives.pkg,
       buildingFiles: addable.buildings,
     },
-    [map, name, files, archives, addable],
+    [map, name, files, clientArchives, addable],
   );
   const readBuilding = useCallback(async (path: string) => {
     const [wasm, data] = await Promise.all([initWasm(resolveCDN()), archives.pkg.read(path)]);
@@ -288,6 +299,10 @@ export function MapView({
     }
   }
 
+  const { dragOver, importing, importModel, dropProps } = useModelImport({
+    world: original && edits.ready ? world : null, containerRef: canvasRef, edits, check, onImported: select, onWarning,
+  });
+
   function show(id: number) {
     select(id);
     world!.frame(id);
@@ -312,7 +327,7 @@ export function MapView({
         getModelBounds: (id) => world.modelBounds(id),
         edits: edits.ready && original && addable ? {
           api: edits, original, modelFiles: addable.models, readActions, buildingFiles: addable.buildings, readBuilding,
-          check,
+          importBuilding: async (files) => importBuilding(files, await initWasm(resolveCDN())), check,
         } : null,
         isBusy: () =>
           !buildingsShownRef.current || world.camera.active || Object.values(world.pending).some((count) => count > 0),
@@ -372,6 +387,7 @@ export function MapView({
       data-settled={(buildingsShown && !streaming) || undefined}
       data-clean={clean || undefined}
       data-selected={selected !== null || selectedModelId !== null || undefined}
+      {...dropProps}
     >
       <div
         ref={canvasRef}
@@ -408,6 +424,12 @@ export function MapView({
           />
         )}
       </div>
+
+      {(dragOver || importing) && (
+        <div className={`${styles.panel} ${styles.importing}`} role="status">
+          {importing ? 'Importing the model…' : 'Drop an .fbx or .obj model with its textures'}
+        </div>
+      )}
 
       {!world && !error && (
         <div className={styles.opening}><LoadingRelief progress={progress} /></div>
@@ -491,6 +513,7 @@ export function MapView({
           modelFiles={addable.models}
           ofHost={typeof original.ecwld === 'string'}
           onApplyPatch={onApplyPatch}
+          onImport={importModel}
           readActions={readActions}
           containerRef={canvasRef}
           selectedId={selectedModelId}

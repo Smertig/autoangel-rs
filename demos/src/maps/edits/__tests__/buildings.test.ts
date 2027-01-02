@@ -7,7 +7,7 @@ import building from '../../../../../test_data/models/bmd/v4_litmodel_268.bmd?ur
 import type { AutoangelModule } from '../../../types/autoangel';
 import type { EditedBuilding } from '../../worker-protocol';
 import { measure, planBuildingChanges, type AgentBuildingChange } from '../agentBuildings';
-import { countChanges, createModel, currentBuildings, footOf, NO_HISTORY, type MapHistory } from '../types';
+import { countChanges, createBuilding, createModel, currentBuildings, footOf, NO_HISTORY, type MapHistory } from '../types';
 import { editFiles, writeEdits, type MapToWrite } from '../write';
 
 const wasm = autoangel as unknown as AutoangelModule;
@@ -195,4 +195,28 @@ describe('buildings', () => {
     const history = await plan(NO_HISTORY, { action: 'add', path: PATHS[2], x: 1, z: 1 }, { action: 'delete', id: -1 });
     expect(await editFiles(wasm, map, history)).toEqual([]);
   });
+});
+
+it('puts the files of an imported model in the patch, unless the client has them', async () => {
+  const path = 'litmodels/import/1/castle.bmd';
+  const texture = normalizePath(autoangel.parseBmd(BUILDING).meshes[0].texture_map);
+  const history: MapHistory = {
+    steps: [{
+      at: 0, title: 'Imported', changes: [], buildings: [{ id: -1, building: { ...createBuilding(path, [1, 2, 3]), size: 2 } }],
+      files: [{ path, data: new Blob([BUILDING.slice()]) }, { path: texture, data: new Blob(['dds']) }],
+    }],
+    position: 1,
+  };
+  const newFiles = async (pkg: MapToWrite['pkg']) =>
+    (await editFiles(wasm, { ...map, pkg }, history)).filter(({ before }) => !before);
+  const [bmd, dds, ...rest] = await newFiles(EMPTY_PACKAGE_VIEW);
+  expect(rest).toEqual([]);
+  expect(bmd.path).toBe('litmodels/hill/castle_1.bmd');
+  const original = autoangel.parseBmd(BUILDING);
+  expect(autoangel.parseBmd(await bmd.after!() as Uint8Array)).toMatchObject({ pos: [1, 2, 3], scale: original.scale.map((v) => v * 2) });
+  expect([dds.path, new TextDecoder().decode(await dds.after!())]).toEqual([texture, 'dds']);
+  const client = { ...EMPTY_PACKAGE_VIEW, read: async (file: string) => (file === texture ? new Uint8Array(1) : null) };
+  expect((await newFiles(client)).map((file) => file.path)).toEqual([bmd.path]);
+  // Without the step, the files are gone too.
+  expect(await editFiles(wasm, { ...map, pkg: EMPTY_PACKAGE_VIEW }, { ...history, position: 0 })).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AnimatedModel } from 'autoangel';
+import type { AnimatedModel, BmdModel } from 'autoangel';
 import { createMapsAgentTools, type ShownMap } from '../agent-tools';
 import { currentModels, type MapHistory } from '../edits/types';
 import type { CameraView } from '../map-camera';
@@ -9,6 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const CASTLE = 'litmodels/import/1/castle.bmd';
 const HORSE: AnimatedModel = {
   export_id: 40, model_path: 'Models\\马\\Horse.ecm', action: 'rest', pos: [10, 7, 4], dir: [1, 0, 0], up: [0, 1, 0], scale: 1,
 };
@@ -176,6 +177,16 @@ function setupEdits() {
     readActions: async (path: string) => (path.includes('lion') ? ['跳', '站立'] : path.includes('cat') ? [] : ['rest', 'run']),
     buildingFiles: [],
     readBuilding: async () => { throw new Error('No buildings'); },
+    importBuilding: async (files: File[]) => ({
+      name: 'castle', path: CASTLE, files: [{ path: CASTLE, data: files[0] }], missing: ['stone.png'],
+      model: {
+        scale: [1, 1, 1], pos: [0, 0, 0], dir: [0, 0, 1], up: [0, 1, 0],
+        meshes: [{
+          texture_map: '', color: [1, 1, 1], positions: [[-1, 0, -2], [1, 3, 2]], normals: [[0, 1, 0], [0, 1, 0]],
+          uvs: [[0, 0], [0, 0]], day_colors: [0, 0], night_colors: [0, 0], indices: [0, 1, 1],
+        }],
+      } as unknown as BmdModel,
+    }),
     check: async () => {},
   };
   shown.edits = edits;
@@ -187,6 +198,7 @@ function setupEdits() {
   const change = (...changes: object[]) => call('change_models', { title: 'Did\nit', changes });
   return {
     page, mayEdit, call, change, edits,
+    steps: () => history.steps,
     models: () => currentModels([HORSE], history).map((m) => [m.export_id, ...m.pos]),
     addUserStep: () => {
       history = { steps: [...history.steps, { at: 0, title: 'Mine', changes: [] }], position: history.position + 1 };
@@ -195,6 +207,23 @@ function setupEdits() {
 }
 
 describe('tools that change maps', () => {
+  it('import a model as a building on the ground', async () => {
+    const { call, steps } = setupEdits();
+    const castle = { title: 'Build', files: [{ name: 'castle.obj', text: 'v 0 0 0' }], x: 20, z: 30 };
+    expect(await call('import_building', { ...castle, size: 2 })).toEqual({
+      building: {
+        id: -1, path: CASTLE, position: [20, 20, 30], turn: 0, size: 2, bounds: { min: [18, 20, 26], max: [22, 26, 34] },
+      },
+      missingFiles: ['stone.png'],
+    });
+    const [{ files }] = steps();
+    expect(files![0].path).toBe(CASTLE);
+    expect(await files![0].data.text()).toBe('v 0 0 0');
+    await expect(call('import_building', { ...castle, size: 0 })).rejects.toThrow('size has to be greater');
+    await expect(call('import_building', { ...castle, x: 90 })).rejects.toThrow('outside of the map');
+    expect(steps()).toHaveLength(1);
+  });
+
   it('add, move and delete models as one step', async () => {
     const { call, change, models } = setupEdits();
     expect(await call('find_model_files', { query: '狮子 ecm' })).toEqual({ files: ['models/npc/狮子/lion.ecm'], hasMore: false });

@@ -17,10 +17,19 @@ export interface BuildingChange {
   building: EditedBuilding | null;
 }
 
+/** A file that the archives do not have. */
+export interface StepFile {
+  /** Normalized, in the client's folder. */
+  path: string;
+  data: Blob;
+}
+
 export interface MapStep extends Step {
   /** Of animated models. */
   changes: ModelChange[];
   buildings?: BuildingChange[];
+  /** Imported models, which added buildings are copies of, with their textures. */
+  files?: StepFile[];
 }
 
 export type MapHistory = History<MapStep>;
@@ -63,6 +72,11 @@ export function currentBuildings(original: readonly BuildingInfo[], history: Map
   });
   const added = [...changed].flatMap(([id, edited]) => (id < 0 && edited ? [edit({ id, path: edited.file }, edited)] : []));
   return [...kept, ...added];
+}
+
+/** A building of an imported model, whose origin is at the middle of its bottom. */
+export function createBuilding(file: string, pos: Vec3): EditedBuilding {
+  return { file, pos, dir: [0, 0, 1], up: [0, 1, 0], reflect: false, refract: false };
 }
 
 /** Number of models that are added, changed or deleted by the steps in effect. */

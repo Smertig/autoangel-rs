@@ -46,7 +46,7 @@ function setup(name: string) {
           <MapEditor
             ref={editor} world={world as unknown as MapWorld} original={[lion]} name={name} write={async () => new Blob()}
             edits={edits}
-            modelFiles={['models/cat.ecm']} ofHost={false} readActions={readActions} containerRef={canvas}
+            onImport={async () => {}} modelFiles={['models/cat.ecm']} ofHost={false} readActions={readActions} containerRef={canvas}
             selectedId={selected} onSelect={select} onError={(message) => { throw new Error(message); }} clickDistance={5}
           />
         )}

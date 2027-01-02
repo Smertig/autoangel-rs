@@ -1,15 +1,19 @@
 import type { AnimatedModel, BmdModel } from 'autoangel';
 import { CHANGE_TIMEOUT_MS, checkAllowed, createUndoTool, describeLastStep, toStepTitle } from '@shared/agent/changes';
 import type { AgentTool } from '@shared/agent/connect';
+import { readGivenFile } from '@shared/agent/files';
 import { captureWhenLoaded } from '@shared/agent/screenshot';
 import { addStep } from '@shared/edits/history';
 import { normalizePath } from '@shared/util/path';
-import { measure, planBuildingChanges, type AgentBuildingChange } from './edits/agentBuildings';
+import { checkSize, measure, planBuildingChanges, type AgentBuildingChange } from './edits/agentBuildings';
+import { checkNumbers, createGroundAt, type AgentPlace } from './edits/agentPlaces';
 import { planModelChanges, type AgentModelChange } from './edits/agentChanges';
+import { addedFiles } from './edits/files';
 import { searchModels } from './edits/ModelPicker';
-import { buildingChanges, countModelChanges, heading, type MapHistory, type MapStep } from './edits/types';
+import { buildingChanges, countModelChanges, createBuilding, heading, newId, turnTo, type MapHistory, type MapStep } from './edits/types';
 import type { MapEditsApi } from './edits/useMapEdits';
 import type { MapToWrite } from './edits/write';
+import type { ImportedBuilding } from './import/import-building';
 import { buildingPath, flipZ } from './location';
 import type { CameraView } from './map-camera';
 import { playedAction } from './model-actions';
@@ -43,6 +47,8 @@ export interface ShownMap {
     /** The same for buildings. */
     buildingFiles: readonly string[];
     readBuilding: (path: string) => Promise<BmdModel>;
+    /** Makes a building of a model of another program and its textures. */
+    importBuilding: (files: File[]) => Promise<ImportedBuilding>;
     /** Fails if the map cannot be written with these edits. */
     check: (history: MapHistory) => Promise<void>;
   } | null;
@@ -133,6 +139,14 @@ function findPlaces<T extends { id: number; path: string }>(
 
 const withBounds = <T>(item: T, bounds: { min: Vec3; max: Vec3 } | null) =>
   (bounds ? { ...item, bounds: gameBounds(bounds) } : item);
+
+const describeEdited = (id: number, edited: EditedBuilding, model: BmdModel) => withBounds({
+  id,
+  path: normalizePath(edited.file),
+  position: edited.pos.map((v) => Number(v.toFixed(2))),
+  turn: heading(edited),
+  size: edited.size ?? 1,
+}, measure(model, edited));
 
 const describeModel = (model: AnimatedModel) => ({
   id: model.export_id,
@@ -374,13 +388,13 @@ function createEditTools(
 
   /** Adds a step with what `plan` returns to the edits of the open map, if the user allows it. */
   async function addAgentStep(
-    title: string, plan: (history: MapHistory, edits: Edits) => Promise<Pick<MapStep, 'changes' | 'buildings'>>,
+    title: string, plan: (history: MapHistory, edits: Edits, signal: AbortSignal) => Promise<Pick<MapStep, 'changes' | 'buildings' | 'files'>>,
   ): Promise<Edits> {
     checkAllowed(mayEdit());
     const signal = AbortSignal.timeout(CHANGE_TIMEOUT_MS);
     const edits = await waitForEdits();
     await edits.api.change(async (history) => {
-      const planned = await plan(history, edits);
+      const planned = await plan(history, edits, signal);
       const next = addStep(history, { at: Date.now(), title: toStepTitle(title), ...planned, byAgent: true });
       if (planned.buildings) await edits.check(next);
       // All of this took time, in which the user may have taken the permission back or left the map.
@@ -526,19 +540,73 @@ function createEditTools(
         let result: object[] = [];
         await addAgentStep(title, async (history, { original, buildingFiles: files, readBuilding: readModel, getGroundHeight }) => {
           const buildings = await planBuildingChanges(changes, history, {
-            map: original.name, original: original.buildings, files, readModel, getGroundHeight,
+            map: original.name, original: original.buildings, files: [...files, ...addedFiles(history).keys()], readModel, getGroundHeight,
           });
-          const describe = async (id: number, edited: EditedBuilding) => withBounds({
-            id,
-            path: normalizePath(edited.file),
-            position: edited.pos.map((v) => Number(v.toFixed(2))),
-            turn: heading(edited),
-            size: edited.size ?? 1,
-          }, measure(await readModel(edited.file), edited));
+          const describe = async (id: number, edited: EditedBuilding) =>
+            describeEdited(id, edited, await readModel(edited.file));
           result = await Promise.all(buildings.flatMap(({ id, building }) => (building ? [describe(id, building)] : [])));
           return { changes: [], buildings };
         });
         return { buildings: result };
+      },
+    },
+    {
+      name: 'import_building',
+      description: 'Import a model of another program, such as Blender, from an .fbx or .obj file as a new building of '
+        + 'the open map, as one step of the edit history. You can also write an .obj yourself. 1 unit of an .obj is a '
+        + 'meter, and y is up. The origin is put at the middle of the bottom. Light and shadows are painted on the '
+        + 'building. Characters walk through it, as it has no collision yet. Then change_buildings can move, turn, '
+        + 'resize, copy and delete it. Returns the building with its bounds, and missingFiles that the model refers to.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'What is done, for the history, e.g. "Put a castle on the hill"' },
+          files: {
+            type: 'array',
+            minItems: 1,
+            description: 'One .fbx or .obj, the .mtl of the .obj, and textures (.png, .jpg, .tga, .dds), unless they '
+              + 'are inside of the .fbx',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string', description: 'Name as the model refers to it, e.g. "castle.obj"' },
+                text: { type: 'string', description: 'Contents of a text file, such as .obj or .mtl' },
+                url: {
+                  type: 'string',
+                  description: 'Instead of text: where the page fetches the file, e.g. '
+                    + '"http://127.0.0.1:8123/castle.fbx". The server must send "Access-Control-Allow-Origin: *".',
+                },
+              },
+              required: ['name'],
+            },
+          },
+          x: { type: 'number' },
+          z: { type: 'number' },
+          y: { type: 'number', description: 'Height of the bottom; on the ground if absent' },
+          turn: { type: 'number', description: 'In degrees: 0 by default, and 90 turns its +z side to +x' },
+          size: { type: 'number', exclusiveMinimum: 0, description: 'How many times larger to make it than in the file' },
+        },
+        required: ['title', 'files', 'x', 'z'],
+      },
+      annotations: { untrustedContentHint: true },
+      async execute(input) {
+        const { title, files, ...place } = input as unknown as {
+          title: string; files: Array<{ name: string; text?: string; url?: string }>;
+        } & AgentPlace & { x: number; z: number; size?: number };
+        checkNumbers(place);
+        checkSize(place.size);
+        let result: object = {};
+        await addAgentStep(title, async (history, { importBuilding, getGroundHeight }, signal) => {
+          const given = await Promise.all(files.map(async (file) =>
+            new File([await readGivenFile(file.name, file, signal)], file.name)));
+          const { x, z, y = await createGroundAt(getGroundHeight)(x, z), turn = 0, size } = place;
+          const { path, model, missing, files: added } = await importBuilding(given);
+          const building = turnTo({ ...createBuilding(path, [x, y, z]), size }, turn);
+          const id = newId(history);
+          result = { building: describeEdited(id, building, model), missingFiles: missing };
+          return { changes: [], buildings: [{ id, building }], files: added };
+        });
+        return result;
       },
     },
     createUndoTool<MapStep>(mayEdit, async (make) => (await waitForEdits()).api.change(make, true)),

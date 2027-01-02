@@ -71,6 +71,31 @@
   padding: 7px 12px;
 }
 
+.import {
+  position: relative;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.import:hover,
+.import:focus-within {
+  background: var(--bg);
+}
+
+.import input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.import input::file-selector-button {
+  cursor: pointer;
+}
+
 .placing {
   display: flex;
   align-items: center;

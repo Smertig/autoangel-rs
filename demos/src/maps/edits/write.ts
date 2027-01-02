@@ -7,6 +7,7 @@ import { fetchMapFile } from '../client-files';
 import { bmdTransform } from '../game-space';
 import { buildingPath } from '../location';
 import type { BuildingInfo } from '../worker-protocol';
+import { addedFiles, withAddedFiles } from './files';
 import { buildingChanges, countModelChanges, currentModels, modelsToWrite, type MapHistory } from './types';
 
 /** The map without the edits. */
@@ -46,8 +47,10 @@ export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history:
     taken.add(folder + path);
     return path;
   };
+  const added = addedFiles(history);
+  const edited = withAddedFiles(pkg, () => added);
   const readModel = async (path: string) => {
-    const data = await pkg.read(path);
+    const data = await edited.read(path);
     if (!data) throw new Error(`The archives have no ${path}.`);
     return data;
   };
@@ -68,17 +71,25 @@ export async function editFiles(wasm: AutoangelModule, map: MapToWrite, history:
     return { type: 'move', export_id: id, bmd, ...transform, new_path };
   }));
   // Maps of some versions can only have their models changed.
-  const edited = edits.length > 0 ? wasm.editBuildings(world, ecbsd, edits) : { ecwld: world, ecbsd, bmds: [] };
+  const result = edits.length > 0 ? wasm.editBuildings(world, ecbsd, edits) : { ecwld: world, ecbsd, bmds: [] };
 
   const files: PatchedFile[] = [
-    { path: `maps/${name}/${name}.ecwld`, before: ecwld, after: edited.ecwld },
-    { path: `maps/${name}/${name}.ecbsd`, before: ecbsd, after: edited.ecbsd },
+    { path: `maps/${name}/${name}.ecwld`, before: ecwld, after: result.ecwld },
+    { path: `maps/${name}/${name}.ecbsd`, before: ecbsd, after: result.ecbsd },
   ]
     .filter(({ before, after }) => before.length !== after.length || before.some((byte, i) => byte !== after[i]))
     .map(({ path, before, after }) => ({ path, before: async () => before, after: async () => after }));
-  for (const { path: file, data, is_new } of edited.bmds) {
+  const textures = new Set<string>();
+  for (const { path: file, data, is_new } of result.bmds) {
     const path = folder + normalizePath(file);
+    if (added.size > 0) wasm.parseBmd(data).meshes.forEach((mesh) => textures.add(normalizePath(mesh.texture_map)));
     files.push({ path, before: is_new ? null : () => readModel(path), after: async () => data });
+  }
+  for (const path of textures) {
+    const file = added.get(path);
+    // The client may have it since an earlier import of the same model.
+    if (!file || await pkg.read(path)) continue;
+    files.push({ path, before: null, after: async () => new Uint8Array(await file.arrayBuffer()) });
   }
   return files;
 }
