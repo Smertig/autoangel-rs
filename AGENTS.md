@@ -224,6 +224,8 @@ Demos load WASM from the published npm CDN (`demos/src/cdn.ts` reads the version
 2. **Version bump commit** — bump version in all crates + `autoangel-wasm/README.md`, but do **NOT** bump `demos/package.json`'s `autoangel` devDependency (demos still resolve the old published version via the CDN)
 3. **Demo commits** — bump `demos/package.json`'s `autoangel` to the new version + demo code using the new API
 
+`demos/e2e/generate-fixtures.py` belongs to batch 3 too: CI runs it with the published `autoangel` Python package of the version in `demos/node_modules`, not with the library built from the branch. If the script needs a new function of the library, publish that first, even if the demos don't use it.
+
 The owner pushes each batch manually after verifying CI passes on the previous one.
 
 ## Worktrees
